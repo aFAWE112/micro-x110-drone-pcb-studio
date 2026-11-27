@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MICRO-X110 • DIY 600฿ Drone 3D CAD Studio (0.2mm Support-Free)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <!-- Full-bleed WebGL 3D Studio Canvas -->
+    <canvas id="viewport"></canvas>
+
+    <!-- Top Floating Header HUD -->
+    <header class="hud-header">
+      <div class="brand-cluster">
+        <div class="brand-badge">CAD 3D</div>
+        <div class="brand-titles">
+          <h1>MICRO-X110 <span class="accent">DIY DRONE</span></h1>
+          <p>Hyper PLA 0.2mm (No Support) • ESP32-S2 PID & Autonomous FC</p>
+        </div>
+      </div>
+
+      <div class="telemetry-strip">
+        <div class="stat-pill">
+          <span class="stat-label">งบรวม BOM</span>
+          <strong id="hud-cost" class="stat-val green">฿570</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">น้ำหนักรวม</span>
+          <strong id="hud-weight" class="stat-val">65.5 g</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">แรงยก / น้ำหนัก</span>
+          <strong id="hud-twr" class="stat-val cyan">1.89 : 1</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">หัวฉีด / Support</span>
+          <strong class="stat-val orange">0.2mm • OFF</strong>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-pcb-3d" class="btn btn-secondary" title="สลับโหมดดูแผ่น PCB 3D แบบแยกชั้นเลเยอร์ (Stackup Peel Lv.1–Lv.4)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          3D PCB Stackup
+        </button>
+        <button id="btn-pcb-lab" class="btn btn-pcb-accent" title="เปิดห้องเรียนออกแบบ PCB ตั้งแต่พื้นฐาน (Lv.1) จนถึงระดับ Senior (Lv.4) พร้อมเครื่องคำนวณ IPC-2221 & ตรวจ DRC">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+          เรียน PCB (Lv.1 → Senior)
+        </button>
+        <button id="btn-print-bed" class="btn btn-secondary" title="สลับดูการจัดวางบนฐานพิมพ์ 3D แบบไม่ใช้ Support">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          ฐานพิมพ์ 3D
+        </button>
+        <button id="btn-schematic" class="btn btn-secondary" title="เปิดคู่มือผังสายไฟ บัดกรี จูน PID และตั้งค่า Slicer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+          คู่มือ & ผังวงจร
+        </button>
+        <button id="btn-export-stl" class="btn btn-primary" title="เปิดเมนูส่งออกไฟล์ .STL แยกชิ้นหรือรวมแผ่น">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Export .STL
+        </button>
+      </div>
+    </header>
+
+    <!-- Left Floating CAD Control Dock -->
+    <aside class="panel panel-left" id="panel-left">
+      <div class="panel-header">
+        <span>เครื่องมือควบคุม CAD & จำลองบิน</span>
+        <button class="icon-btn" id="toggle-left" title="ย่อ/ขยายแผงซ้าย">◀</button>
+      </div>
+      <div class="panel-body">
+        <!-- Exploded View -->
+        <section class="control-block">
+          <div class="block-head">
+            <label for="slider-explode">โหมดแยกชิ้นส่วน (Exploded)</label>
+            <span id="val-explode" class="mono-val">0%</span>
+          </div>
+          <input id="slider-explode" type="range" min="0" max="100" value="0" />
+          <div class="segmented">
+            <button id="btn-assemble" class="seg-btn active">ประกอบสมบูรณ์</button>
+            <button id="btn-explode" class="seg-btn">แยกชิ้น 4 ส่วน</button>
+          </div>
+        </section>
+
+        <!-- Display Overlays & 3D Print Customizer -->
+        <section class="control-block">
+          <div class="block-head">
+            <span>ชิ้นส่วนเสริม & เลเยอร์ CAD</span>
+          </div>
+          <div class="toggle-grid">
+            <button id="tog-canopy" class="chip active">ฝาครอบ Canopy</button>
+            <button id="tog-leds" class="chip active">ไฟ LED นำร่อง</button>
+            <button id="tog-guards" class="chip active">การ์ดใบพัด 360°</button>
+            <button id="tog-dims" class="chip">เส้นบอกขนาด</button>
+            <button id="tog-arrows" class="chip">ทิศ CW / CCW</button>
+            <button id="tog-wiring" class="chip">เน้นแนวสายไฟ</button>
+          </div>
+          <div class="swatch-row">
+            <span class="mini-label">Hyper PLA:</span>
+            <div id="filament-swatches" class="swatches"></div>
+          </div>
+        </section>
+
+        <!-- Live Motor & Flight Physics Simulator -->
+        <section class="control-block">
+          <div class="block-head">
+            <span>จำลองมอเตอร์ & PID Hover</span>
+            <button id="btn-hover" class="mini-pill-btn">▶ Auto Hover</button>
+          </div>
+
+          <div class="slider-item">
+            <div class="slider-meta">
+              <label for="slider-throttle">คันเร่ง (Throttle)</label>
+              <span id="val-throttle" class="mono-val">0%</span>
+            </div>
+            <input id="slider-throttle" type="range" min="0" max="100" value="0" />
+          </div>
+
+          <div class="attitude-grid">
+            <div class="slider-item compact">
+              <div class="slider-meta">
+                <label for="slider-pitch">Pitch</label>
+                <span id="val-pitch" class="mono-val">0</span>
+              </div>
+              <input id="slider-pitch" type="range" min="-100" max="100" value="0" />
+            </div>
+            <div class="slider-item compact">
+              <div class="slider-meta">
+                <label for="slider-roll">Roll</label>
+                <span id="val-roll" class="mono-val">0</span>
+              </div>
+              <input id="slider-roll" type="range" min="-100" max="100" value="0" />
+            </div>
+            <div class="slider-item compact">
+              <div class="slider-meta">
+                <label for="slider-yaw">Yaw</label>
+                <span id="val-yaw" class="mono-val">0</span>
+              </div>
+              <input id="slider-yaw" type="range" min="-100" max="100" value="0" />
+            </div>
+          </div>
+
+          <!-- Real-time 4-Motor Output Bars -->
+          <div class="motor-bars">
+            <div class="m-bar"><span class="m-tag cw">M1</span><div class="bar-track"><div id="bar-m1" class="bar-fill cw"></div></div></div>
+            <div class="m-bar"><span class="m-tag ccw">M2</span><div class="bar-track"><div id="bar-m2" class="bar-fill ccw"></div></div></div>
+            <div class="m-bar"><span class="m-tag ccw">M3</span><div class="bar-track"><div id="bar-m3" class="bar-fill ccw"></div></div></div>
+            <div class="m-bar"><span class="m-tag cw">M4</span><div class="bar-track"><div id="bar-m4" class="bar-fill cw"></div></div></div>
+          </div>
+        </section>
+
+        <!-- 3D PCB Stackup & Level Quick Control Dock -->
+        <section class="control-block pcb-quick-block">
+          <div class="block-head">
+            <span>วิวัฒนาการ PCB (Lv.1 → Senior)</span>
+            <button id="btn-quick-peel" class="mini-pill-btn">แยกชั้น PCB</button>
+          </div>
+          <div class="pcb-level-pills" id="quick-pcb-levels">
+            <button class="chip active" data-pcb-lv="1">Lv.1 THT</button>
+            <button class="chip" data-pcb-lv="2">Lv.2 SMD</button>
+            <button class="chip" data-pcb-lv="3">Lv.3 MCU+IMU</button>
+            <button class="chip" data-pcb-lv="4">Lv.4 Senior 4L</button>
+          </div>
+          <div class="slider-item">
+            <div class="slider-meta">
+              <label for="slider-pcb-peel">แยกชั้นทองแดง (Stackup Peel)</label>
+              <span id="val-pcb-peel" class="mono-val">0%</span>
+            </div>
+            <input id="slider-pcb-peel" type="range" min="0" max="100" value="0" />
+          </div>
+          <button id="btn-open-pcb-studio-side" class="btn btn-pcb-accent" style="width:100%;justify-content:center;">
+            เปิดห้องเรียน & ผังลายทองแดง 2D
+          </button>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Right Floating Part Inspector & BOM Panel -->
+    <aside class="panel panel-right" id="panel-right">
+      <div class="panel-header">
+        <span>รายการชิ้นส่วน (BOM) & สเปก</span>
+        <button class="icon-btn" id="toggle-right" title="ย่อ/ขยายแผงขวา">▶</button>
+      </div>
+      <div class="panel-body">
+        <!-- Budget & Weight Health Meters -->
+        <div class="budget-meters">
+          <div class="meter-row">
+            <span>งบจัดซื้อใหม่ทั้งหมด (เป้า ≤ ฿600)</span>
+            <strong id="bom-cost-label" class="green">฿570 / ฿600</strong>
+          </div>
+          <div class="meter-track"><div id="bom-cost-bar" class="meter-fill green" style="width: 95%"></div></div>
+          <div class="meter-row" style="margin-top: 6px;">
+            <span>น้ำหนักบินรวม (เป้า ≤ 70g)</span>
+            <strong id="bom-weight-label" class="cyan">65.5g / 70g</strong>
+          </div>
+          <div class="meter-track"><div id="bom-weight-bar" class="meter-fill cyan" style="width: 93%"></div></div>
+        </div>
+
+        <!-- Clickable Parts List -->
+        <div id="parts-list" class="parts-list"></div>
+
+        <!-- Selected Part Detail Card -->
+        <div id="part-detail" class="part-detail">
+          <div class="detail-head">
+            <div>
+              <span id="detail-cat" class="detail-cat">INSPECTOR</span>
+              <h2 id="detail-name">คลิกชิ้นส่วนบนโมเดล 3D</h2>
+            </div>
+            <button id="btn-isolate" class="mini-pill-btn" style="display:none;">X-Ray เฉพาะชิ้น</button>
+          </div>
+          <div id="detail-metrics" class="detail-metrics" style="display:none;">
+            <span id="detail-price"></span>
+            <span id="detail-weight"></span>
+            <span id="detail-qty"></span>
+          </div>
+          <div id="detail-body" class="detail-body">
+            <p class="hint-text">คลิกที่ส่วนใดก็ได้ของโดรน หรือเลือกรายการด้านบนเพื่อดูสเปก ขาต่อวงจร (Pinout) และวิธีพิมพ์แบบไม่ใช้ Support ครับ</p>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom Camera Presets Floating Bar -->
+    <footer class="camera-dock">
+      <div class="cam-buttons">
+        <button class="cam-btn active" data-cam="iso">Isometric</button>
+        <button class="cam-btn" data-cam="top">มุมบน (Top)</button>
+        <button class="cam-btn" data-cam="front">ด้านหน้า</button>
+        <button class="cam-btn" data-cam="side">ด้านข้าง</button>
+        <button class="cam-btn" data-cam="bottom">ใต้ท้อง / แบต</button>
+        <button class="cam-btn" data-cam="close">ซูมวงจร PCB</button>
+      </div>
+      <div class="controls-hint">ลากซ้าย: หมุน • ลากขวา: เลื่อน • สกรอลล์: ซูม • คลิกชิ้นส่วน: ดูรายละเอียด</div>
+    </footer>
+
+    <!-- Hover Tooltip -->
+    <div id="hover-tooltip" class="hover-tooltip" style="display:none;"></div>
+
+    <!-- Engineering Guide Modal (4 Tabs: Wiring | Soldering & Safety | PID & Autonomous | 0.2mm Slicer) -->
+    <div id="schematic-modal" class="modal-backdrop" style="display:none;">
+      <div class="modal-card modal-wide">
+        <div class="modal-head">
+          <div>
+            <h2>คู่มือวิศวกรรม MICRO-X110 • ต่อสาย บัดกรี จูน PID & พิมพ์ 0.2 มม.</h2>
+            <p>ครบจบตั้งแต่บัดกรี เช็กไฟด้วยมัลติมิเตอร์ ตั้งค่า Slicer จนถึงจูน PID & Autonomous ผ่าน Wi-Fi</p>
+          </div>
+          <button id="btn-close-modal" class="icon-btn">✕</button>
+        </div>
+
+        <div class="modal-tabs" id="guide-tabs">
+          <button class="tab-btn active" data-tab="tab-wiring">1. ผังต่อสาย & Pinout</button>
+          <button class="tab-btn" data-tab="tab-solder">2. ลำดับบัดกรี & เช็กไฟ</button>
+          <button class="tab-btn" data-tab="tab-pid">3. จูน PID & Autonomous</button>
+          <button class="tab-btn" data-tab="tab-slicer">4. ตั้งค่า Slicer 0.2mm</button>
+        </div>
+
+        <div class="modal-content">
+          <!-- TAB 1: Wiring & Schematic -->
+          <div class="tab-pane active" id="tab-wiring">
+            <div class="schematic-box">
+              <div class="schematic-title">วงจรขับมอเตอร์ 1 ช่อง (ทำซ้ำ 4 ช่องสำหรับ M1–M4 บน Perfboard)</div>
+              <svg viewBox="0 0 640 215" class="schematic-svg">
+                <defs>
+                  <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                  </marker>
+                </defs>
+                <line x1="70" y1="30" x2="570" y2="30" stroke="#ef4444" stroke-width="2.5"/>
+                <text x="20" y="34" fill="#ef4444" font-family="JetBrains Mono" font-size="12" font-weight="700">+3.7V</text>
+                <text x="580" y="34" fill="#ef4444" font-family="JetBrains Mono" font-size="11">LiPo 1S</text>
+
+                <line x1="130" y1="30" x2="130" y2="92" stroke="#ef4444" stroke-width="2"/>
+                <line x1="112" y1="92" x2="148" y2="92" stroke="#f8fafc" stroke-width="3"/>
+                <path d="M 112 106 Q 130 98 148 106" fill="none" stroke="#f8fafc" stroke-width="2.5"/>
+                <line x1="130" y1="103" x2="130" y2="185" stroke="#94a3b8" stroke-width="2"/>
+                <text x="155" y="96" fill="#fde68a" font-family="JetBrains Mono" font-size="11" font-weight="700">470µF 10V</text>
+                <text x="155" y="112" fill="#94a3b8" font-family="Noto Sans Thai" font-size="10">กันไฟตกวูบ</text>
+
+                <line x1="410" y1="30" x2="410" y2="55" stroke="#ef4444" stroke-width="2"/>
+                <circle cx="410" cy="75" r="20" fill="#1e293b" stroke="#f97316" stroke-width="2.5"/>
+                <text x="410" y="79" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono" font-size="13" font-weight="700">M</text>
+                <text x="358" y="79" text-anchor="end" fill="#fb923c" font-family="JetBrains Mono" font-size="11">8520</text>
+                <line x1="410" y1="95" x2="410" y2="128" stroke="#38bdf8" stroke-width="2"/>
+
+                <line x1="410" y1="45" x2="505" y2="45" stroke="#ef4444" stroke-width="1.8"/>
+                <line x1="505" y1="45" x2="505" y2="66" stroke="#cbd5e1" stroke-width="1.8"/>
+                <polygon points="495,84 515,84 505,66" fill="#cbd5e1"/>
+                <line x1="494" y1="66" x2="516" y2="66" stroke="#f8fafc" stroke-width="2.5"/>
+                <line x1="505" y1="84" x2="505" y2="108" stroke="#cbd5e1" stroke-width="1.8"/>
+                <line x1="505" y1="108" x2="410" y2="108" stroke="#38bdf8" stroke-width="1.8"/>
+                <text x="524" y="73" fill="#e2e8f0" font-family="JetBrains Mono" font-size="11" font-weight="700">1N5819</text>
+                <text x="524" y="88" fill="#94a3b8" font-family="Noto Sans Thai" font-size="10">แถบเงินฝั่ง +</text>
+
+                <rect x="380" y="128" width="60" height="34" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+                <text x="410" y="143" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="10" font-weight="700">SI2302</text>
+                <text x="410" y="155" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">MOSFET</text>
+                <text x="448" y="132" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10">D (Drain)</text>
+                <text x="448" y="172" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10">S (Source)</text>
+                <text x="360" y="140" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10">G</text>
+                <line x1="410" y1="162" x2="410" y2="185" stroke="#94a3b8" stroke-width="2"/>
+
+                <rect x="200" y="131" width="95" height="28" rx="4" fill="#3b1b5e" stroke="#a855f7" stroke-width="1.8"/>
+                <text x="247" y="149" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono" font-size="11" font-weight="700">ESP32 PWM</text>
+                <line x1="295" y1="145" x2="376" y2="145" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+                <line x1="335" y1="145" x2="335" y2="156" stroke="#94a3b8" stroke-width="1.8"/>
+                <rect x="326" y="156" width="18" height="20" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.5"/>
+                <line x1="335" y1="176" x2="335" y2="185" stroke="#94a3b8" stroke-width="1.8"/>
+                <text x="285" y="174" fill="#fbbf24" font-family="JetBrains Mono" font-size="10">10kΩ</text>
+
+                <line x1="70" y1="185" x2="570" y2="185" stroke="#94a3b8" stroke-width="2.5"/>
+                <text x="20" y="189" fill="#94a3b8" font-family="JetBrains Mono" font-size="12" font-weight="700">GND</text>
+              </svg>
+            </div>
+            <table class="pinout-table" style="margin-top:12px;">
+              <thead>
+                <tr><th>สัญญาณ / หน้าที่</th><th>ขา ESP32-S2 Mini</th><th>ปลายทางที่เชื่อมต่อ</th></tr>
+              </thead>
+              <tbody id="pinout-tbody"></tbody>
+            </table>
+          </div>
+
+          <!-- TAB 2: Soldering Order & Multimeter Safety Check -->
+          <div class="tab-pane" id="tab-solder">
+            <div class="guide-steps">
+              <div class="guide-step">
+                <span class="step-num">1</span>
+                <div>
+                  <h3>บัดกรีรางไฟหลัก (+3.7V และ GND) + คาปาซิเตอร์ 470µF</h3>
+                  <p>ตัดแผ่น Perfboard ขนาด 32×34 มม. บัดกรีปลั๊ก <code>PH2.0</code> ที่ขอบหลัง เดินเส้นตะกั่วหนาสำหรับราง <code>+3.7V</code> และ <code>GND</code> แล้วบัดกรี Cap <code>470µF</code> นอนราบ (เช็กแถบสีขาวขั้วลบให้ลง GND)</p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">2</span>
+                <div>
+                  <h3>บัดกรีชุด MOSFET SI2302 + R 10kΩ + ไดโอด 1N5819 ทั้ง 4 มุม</h3>
+                  <p>บัดกรี <code>SI2302</code> โดยแต้มตะกั่วที่ขากลางก่อน ใช้แหนบคีบวางแล้วค่อยบัดกรีอีก 2 ขา จากนั้นต่อ <code>R 10kΩ</code> จาก Gate→GND และ <code>1N5819</code> คร่อมช่องมอเตอร์ (<strong>แถบสีเงินหันไปทาง +3.7V เสมอ!</strong>)</p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">3</span>
+                <div>
+                  <h3>เช็กไฟด้วยมัลติมิเตอร์ (ห้ามข้ามขั้นตอนนี้!)</h3>
+                  <p>ตั้งโหมดเสียง (Continuity/Ohm) จิ้มที่ขั้ว <code>+</code> และ <code>-</code> ของปลั๊ก PH2.0 ต้อง<strong>ไม่ร้องช็อต</strong> (ค่าความต้านทานจะวิ่งขึ้นเรื่อยๆ เพราะ Cap ชาร์จ) แล้ววัดขา Gate กับ GND ของทุกตัวต้องได้ ~<code>10kΩ</code></p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">4</span>
+                <div>
+                  <h3>เสียบ ESP32-S2 Mini + MPU6050 และทดสอบทีละมอเตอร์ (ถอดใบพัด!)</h3>
+                  <p>แฟลชโค้ดใน <code>firmware/micro_x110_fc</code> ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> เช็กค่าเอียง Roll/Pitch บนหน้าจอ และกดเทสต์มอเตอร์ M1–M4 ทีละตัวว่าหมุนถูกทิศก่อนใส่ใบพัดจริง</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: PID Tuning & Autonomous Experiments -->
+          <div class="tab-pane" id="tab-pid">
+            <div class="guide-steps">
+              <div class="guide-step">
+                <span class="step-num">A</span>
+                <div>
+                  <h3>ตั้งค่าเริ่มต้นปลอดภัย (ผูกเชือกทดสอบ 1 แกนก่อน!)</h3>
+                  <p>ใช้เชือกเอ็นหรือหลอดดูดร้อยผ่านกึ่งกลางลำให้โดรนเอียงได้เฉพาะแกน Roll หรือ Pitch (Tethered Test Rig) ตั้ง <code>Ki = 0</code>, <code>Kd = 0</code> และเริ่มจาก <code>Kp = 1.2</code></p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">B</span>
+                <div>
+                  <h3>จูน P (Proportional) — แรงดีดกลับสู่ระนาบ</h3>
+                  <p>เปิดหน้าเว็บ <code>192.168.4.1</code> เร่งคันเร่งจนเกือบลอย (~45–50%) แล้วค่อยๆ เพิ่ม <code>Kp</code> ทีละ 0.2 จนลำดีดกลับมาตรงได้ไวและเริ่มสั่นช้าๆ จากนั้นลด <code>Kp</code> ลง ~20%</p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">C</span>
+                <div>
+                  <h3>จูน D (Derivative) — ตัวเบรกกันสั่น (Damping)</h3>
+                  <p>ค่อยๆ เพิ่ม <code>Kd</code> ทีละ 0.05 (ช่วงแนะนำ <code>0.15 – 0.45</code>) เพื่อหยุดอาการแกว่งเลยจุดศูนย์ หากใส่ D มากเกินไปมอเตอร์จะร้อนและสั่นถี่ๆ ให้ลดลงทันที</p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">D</span>
+                <div>
+                  <h3>จูน I (Integral) + ทดสอบโหมด Autonomous Step Response</h3>
+                  <p>ใส่ <code>Ki</code> เล็กน้อย (<code>0.02 – 0.08</code>) เพื่อแก้ลำเอียงค้างจากจุดศูนย์ถ่วงไม่ตรง กดปุ่ม <strong>PID Step Test (+10°)</strong> ในหน้าเว็บ ESP32 เพื่อดูกราฟการตอบสนองแบบเรียลไทม์ และกด <strong>Save to Flash</strong> เมื่อลงตัว!</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 4: Hyper PLA 0.2mm Slicer Settings -->
+          <div class="tab-pane" id="tab-slicer">
+            <div class="slicer-banner">
+              ออกแบบเฉพาะสำหรับ <strong>Hyper PLA + หัวฉีด 0.2 มม.</strong> แยกพิมพ์ 4 ชิ้นเรียบติดฐานพิมพ์ (<strong>Support: OFF 100%</strong>)
+            </div>
+            <table class="pinout-table" style="margin-top:10px;">
+              <thead>
+                <tr><th>พารามิเตอร์ Slicer (Bambu Studio / Creality Print / Cura)</th><th>ค่าที่แนะนำ</th></tr>
+              </thead>
+              <tbody id="slicer-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multi-STL Support-Free Export Modal -->
+    <div id="stl-modal" class="modal-backdrop" style="display:none;">
+      <div class="modal-card" style="width: min(560px, 100%);">
+        <div class="modal-head">
+          <div>
+            <h2>Export ไฟล์ .STL พร้อมปริ้นต์ (Hyper PLA 0.2mm • ไม่ใช้ Support)</h2>
+            <p>ทุกไฟล์จัดแกน Z-Up (หน่วยมิลลิเมตร) และวางหน้าเรียบลงฐานพิมพ์ Z=0 ให้เรียบร้อยแล้ว</p>
+          </div>
+          <button id="btn-close-stl" class="icon-btn">✕</button>
+        </div>
+        <div class="modal-content">
+          <button class="stl-card primary" data-stl="plate">
+            <div>
+              <strong>ดาวน์โหลดรวมทั้งแผ่น (Full Print Plate — 4 ชิ้น)</strong>
+              <span>จัดวางครบทั้งเฟรมหลัก + ขาตั้งแบต + ฝาครอบ Canopy + การ์ด 4 วง บนฐาน 256×256mm</span>
+            </div>
+            <span class="stl-badge">แนะนำ</span>
+          </button>
+
+          <div class="stl-grid">
+            <button class="stl-card" data-stl="frame">
+              <strong>1. Main Honeycomb X-Frame</strong>
+              <span>วางหงายปกติ • 9.2g • Support OFF</span>
+            </button>
+            <button class="stl-card" data-stl="skidCradle">
+              <strong>2. Battery Skid Cradle (45°)</strong>
+              <span>วางคว่ำเรียบ • 2.4g • Support OFF</span>
+            </button>
+            <button class="stl-card" data-stl="canopy">
+              <strong>3. Aero Protective Canopy</strong>
+              <span>ผนัง 1.0mm • 1.9g • Support OFF</span>
+            </button>
+            <button class="stl-card" data-stl="guards">
+              <strong>4. Prop Guards 360° (4 ชิ้น)</strong>
+              <span>วางคว่ำเรียบ • 5.2g • Support OFF</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast"></div>
+
+    <!-- Interactive PCB Engineering & Learning Studio Modal (Beginner Lv.1 -> Senior Lv.4) -->
+    <div id="pcb-lab-modal" class="modal-backdrop" style="display:none;">
+      <div class="modal-card modal-pcb-xl">
+        <div class="modal-head">
+          <div>
+            <h2>หลักสูตรออกแบบ PCB โดรน & ระบบสมองกลฝังตัว (Beginner Lv.1 → Senior Hardware Engineer Lv.4)</h2>
+            <p>เรียนรู้จากผังลายทองแดงจริง เปรียบเทียบจุดที่มือใหม่พลาดบ่อย vs มาตรฐาน Senior พร้อมเครื่องคำนวณ IPC-2221 และดาวน์โหลดไฟล์ KiCad (.kicad_pcb)</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button id="btn-download-kicad" class="btn btn-primary" title="ดาวน์โหลดไฟล์ KiCad (.kicad_pcb) ของระดับที่เลือก">
+              ⬇ ดาวน์โหลด .kicad_pcb
+            </button>
+            <button id="btn-close-pcb-lab" class="icon-btn">✕</button>
+          </div>
+        </div>
+
+        <!-- 4-Stage Level Progression Bar -->
+        <div class="pcb-stage-bar" id="pcb-modal-levels">
+          <button class="pcb-stage-btn active" data-lv="1">
+            <span class="stage-tag">LV.1 BEGINNER</span>
+            <strong>1-Layer THT & โมดูลเสียบ</strong>
+            <small>เข้าใจ MOSFET, R 10k Pull-down & Flyback Diode</small>
+          </button>
+          <button class="pcb-stage-btn" data-lv="2">
+            <span class="stage-tag">LV.2 INTERMEDIATE</span>
+            <strong>2-Layer SMD + Ground Plane</strong>
+            <small>อะไหล่ SMD 0805, เทกราวด์เต็มแผ่น & IPC-2221</small>
+          </button>
+          <button class="pcb-stage-btn" data-lv="3">
+            <span class="stage-tag">LV.3 ADVANCED</span>
+            <strong>Integrated ESP32 + IMU + LDO</strong>
+            <small>รวมชิป QFN บนแผ่นเดียว, เสา Wi-Fi Keep-out & ESD</small>
+          </button>
+          <button class="pcb-stage-btn" data-lv="4">
+            <span class="stage-tag">LV.4 SENIOR ENGINEER</span>
+            <strong>4-Layer AIO • 90Ω & Star-GND</strong>
+            <small>Stackup 4 ชั้น, บีบ Hot Loop EMI & แยก AGND/PGND</small>
+          </button>
+        </div>
+
+        <div class="pcb-studio-grid">
+          <!-- Left Column: Interactive 2D Copper Blueprint & Layer / Net Controls -->
+          <div class="pcb-canvas-col">
+            <div class="pcb-canvas-toolbar">
+              <div class="layer-toggles">
+                <button class="chip active" data-pcb-layer="topCu">F.Cu (ทองแดงบน)</button>
+                <button class="chip active" data-pcb-layer="botCu">B.Cu (ทองแดงล่าง/GND)</button>
+                <button class="chip active" data-pcb-layer="in1Gnd">In1.Cu (L2 GND)</button>
+                <button class="chip active" data-pcb-layer="in2Pwr">In2.Cu (L3 PWR)</button>
+                <button class="chip active" data-pcb-layer="silk">F.SilkS (สกรีน)</button>
+              </div>
+              <button id="btn-toggle-mistakes" class="chip chip-danger" title="จำลองข้อผิดพลาดที่มือใหม่ทำบ่อย vs วิธีแก้ของ Senior">
+                ⚠ จำลองจุดพลาดมือใหม่ (Bad Layout)
+              </button>
+            </div>
+
+            <div class="pcb-blueprint-wrap">
+              <canvas id="pcb-2d-canvas" width="540" height="574"></canvas>
+              <div class="pcb-canvas-legend">
+                <span>คลิกเลือกสัญญาณ (Net Highlight):</span>
+                <div id="pcb-net-buttons" class="pcb-net-pills"></div>
+              </div>
+            </div>
+
+            <div class="pcb-mask-row">
+              <span class="mini-label">สี Solder Mask:</span>
+              <div id="pcb-mask-swatches" class="swatches"></div>
+              <button id="btn-view-in-3d" class="mini-pill-btn" style="margin-left:auto;">
+                🔍 ซูมดูแผ่นนี้แบบ 3D แยกชั้นเลเยอร์
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Column: Thai Engineering Explanation, Stackup, DRC & IPC-2221 Calculator -->
+          <div class="pcb-learn-col">
+            <div class="modal-tabs" id="pcb-sub-tabs">
+              <button class="tab-btn active" data-pcbtab="ptab-lesson">1. บทเรียน & เทคนิค Senior</button>
+              <button class="tab-btn" data-pcbtab="ptab-stackup">2. โครงสร้างชั้น Stackup & Nets</button>
+              <button class="tab-btn" data-pcbtab="ptab-calc">3. คำนวณลายทองแดง IPC-2221</button>
+              <button class="tab-btn" data-pcbtab="ptab-drc">4. ตรวจจับจุดเสีย DRC (6 จุด)</button>
+            </div>
+
+            <!-- Sub-tab 1: Lesson & Mistake vs Senior Comparison -->
+            <div class="pcb-tab-pane active" id="ptab-lesson">
+              <div id="pcb-lesson-header" class="pcb-lesson-banner"></div>
+              <div class="pcb-section-title">ทักษะวิศวกรรมที่ต้องรู้ในระดับนี้ (Key Engineering Takeaways)</div>
+              <ul id="pcb-skills-list" class="pcb-skills-list"></ul>
+
+              <div class="pcb-compare-grid">
+                <div class="compare-card bad">
+                  <div class="compare-tag">❌ ข้อผิดพลาดที่มือใหม่เจอบ่อย (Beginner Pitfall)</div>
+                  <p id="pcb-mistake-text"></p>
+                </div>
+                <div class="compare-card good">
+                  <div class="compare-tag">✅ วิธีออกแบบระดับ Senior (Senior Best Practice)</div>
+                  <p id="pcb-senior-text"></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-tab 2: Stackup Cross-Section & Net Inspector -->
+            <div class="pcb-tab-pane" id="ptab-stackup">
+              <div class="pcb-section-title">โครงสร้างชั้นแผ่นวงจรพิมพ์ (PCB Layer Stackup Cross-Section)</div>
+              <div id="pcb-stackup-list" class="pcb-stackup-list"></div>
+
+              <div class="pcb-section-title" style="margin-top:12px;">เจาะลึกหน้าที่และกฎการเดินสายแต่ละสัญญาณ (Netlist Rules)</div>
+              <div id="pcb-net-detail-list" class="pcb-net-detail-list"></div>
+            </div>
+
+            <!-- Sub-tab 3: Interactive IPC-2221 Trace Width & Via Calculator -->
+            <div class="pcb-tab-pane" id="ptab-calc">
+              <div class="pcb-lesson-banner">
+                <strong>เครื่องคำนวณความกว้างลายทองแดงมาตรฐาน IPC-2221 & Via Current</strong>
+                <p>มือใหม่มักเดาขนาดเส้นทองแดงเอาเอง ส่วน Senior จะคำนวณจากกระแสสูงสุด (Amp), ความหนาทองแดง (oz/ft²) และอุณหภูมิที่ยอมให้เพิ่มขึ้น (ΔT °C)</p>
+              </div>
+
+              <div class="calc-grid">
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="calc-current">กระแสไฟฟ้าสูงสุด (Current I)</label>
+                    <span id="calc-current-val" class="mono-val">8.0 A</span>
+                  </div>
+                  <input id="calc-current" type="range" min="0.5" max="15" step="0.5" value="8.0" />
+                </div>
+
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="calc-temp">อุณหภูมิที่ยอมให้เพิ่ม (Temp Rise ΔT)</label>
+                    <span id="calc-temp-val" class="mono-val">15 °C</span>
+                  </div>
+                  <input id="calc-temp" type="range" min="5" max="40" step="5" value="15" />
+                </div>
+
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="calc-length">ความยาวเส้นทองแดง (Trace Length)</label>
+                    <span id="calc-length-val" class="mono-val">30 mm</span>
+                  </div>
+                  <input id="calc-length" type="range" min="5" max="80" step="5" value="30" />
+                </div>
+
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label>ความหนาทองแดง (Copper Weight)</label>
+                    <div class="segmented" style="width:150px;">
+                      <button id="calc-cu-1oz" class="seg-btn active">1 oz (35µm)</button>
+                      <button id="calc-cu-2oz" class="seg-btn">2 oz (70µm)</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="calc-results">
+                <div class="calc-stat">
+                  <span>ความกว้างขั้นต่ำ (External Trace)</span>
+                  <strong id="res-trace-mm" class="cyan">2.42 mm</strong>
+                  <small id="res-trace-mil">95.3 mil</small>
+                </div>
+                <div class="calc-stat">
+                  <span>แรงดันตกคร่อม (Voltage Drop)</span>
+                  <strong id="res-vdrop" class="orange">44.2 mV</strong>
+                  <small id="res-resistance">R = 5.5 mΩ</small>
+                </div>
+                <div class="calc-stat">
+                  <span>จำนวนรู Via ขั้นต่ำ (Ø0.3mm)</span>
+                  <strong id="res-vias" class="green">6 Vias ขนานกัน</strong>
+                  <small>~1.5A ต่อ 1 รู Via</small>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-tab 4: 6-Point DRC (Design Rule Check) Interactive Inspector -->
+            <div class="pcb-tab-pane" id="ptab-drc">
+              <div class="drc-toolbar">
+                <div>
+                  <strong>รายการตรวจสอบ Design Rule Check (DRC & EMI Audit)</strong>
+                  <p style="font-size:11.5px;color:#94a3b8;">คลิกที่แต่ละข้อเพื่อดูตำแหน่งบนบอร์ดและวิธีแก้ไขระดับ Senior</p>
+                </div>
+                <button id="btn-drc-autofix" class="btn btn-primary">✨ แก้ไขทุกจุดตามกฎ Senior</button>
+              </div>
+              <div id="drc-list" class="drc-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

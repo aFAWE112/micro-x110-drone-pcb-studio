@@ -1,0 +1,945 @@
+import './style.css';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { DroneAssembly } from './models/droneAssembly.js';
+import {
+  PARTS_CATALOG,
+  FILAMENT_COLORS,
+  WIRING_CONNECTIONS,
+  SLICER_PROFILE_02MM,
+  DRONE_SPECS,
+} from './data/partsData.js';
+import {
+  PCB_LEVELS,
+  PCB_SOLDER_MASKS,
+  PCB_NET_INSPECTOR,
+  DRC_CHALLENGES,
+} from './data/pcbLearningData.js';
+import {
+  PCBStudio3D,
+  renderPCBCanvasLayout,
+  generateKiCadPCBContent,
+} from './models/pcbStudioBuilder.js';
+
+// ---------------------------------------------------------------------------
+// 1. Studio WebGL Renderer, Scene, Camera, Lighting & Environment
+// ---------------------------------------------------------------------------
+const canvas = document.getElementById('viewport');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b101b);
+scene.fog = new THREE.Fog(0x0b101b, 320, 760);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.72;
+
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.5, 1400);
+camera.position.set(164, 116, 176);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.target.set(0, 16, 0);
+controls.minDistance = 36;
+controls.maxDistance = 520;
+controls.maxPolarAngle = Math.PI * 0.88;
+
+// Studio 3-Point Lighting
+const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.15);
+keyLight.position.set(110, 185, 120);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 20;
+keyLight.shadow.camera.far = 520;
+const d = 155;
+keyLight.shadow.camera.left = -d;
+keyLight.shadow.camera.right = d;
+keyLight.shadow.camera.top = d;
+keyLight.shadow.camera.bottom = -d;
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.radius = 2.8;
+scene.add(keyLight);
+
+const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
+rimLight.position.set(-135, 85, -115);
+scene.add(rimLight);
+
+const fillLight = new THREE.DirectionalLight(0xfde68a, 0.45);
+fillLight.position.set(-80, -40, 95);
+scene.add(fillLight);
+
+const hemiLight = new THREE.HemisphereLight(0xcbd5e1, 0x0f172a, 0.45);
+scene.add(hemiLight);
+
+// Studio Shadow Floor + Engineering Grid (hidden cleanly when Print Bed Preview is active)
+const studioFloorGroup = new THREE.Group();
+const floorPlane = new THREE.Mesh(
+  new THREE.CircleGeometry(300, 72),
+  new THREE.MeshStandardMaterial({ color: 0x0e1524, roughness: 0.88, metalness: 0.12 })
+);
+floorPlane.rotation.x = -Math.PI / 2;
+floorPlane.position.y = -0.08;
+floorPlane.receiveShadow = true;
+studioFloorGroup.add(floorPlane);
+
+const gridMinor = new THREE.GridHelper(320, 32, 0x1e3a5f, 0x162238);
+gridMinor.position.y = 0.02;
+gridMinor.material.transparent = true;
+gridMinor.material.opacity = 0.55;
+studioFloorGroup.add(gridMinor);
+
+const padRing = new THREE.Mesh(
+  new THREE.RingGeometry(82.5, 83.4, 72),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+);
+padRing.rotation.x = -Math.PI / 2;
+padRing.position.y = 0.05;
+studioFloorGroup.add(padRing);
+scene.add(studioFloorGroup);
+
+// ---------------------------------------------------------------------------
+// 2. Instantiate Detailed Modular 3D Drone Assembly & 3D PCB Stackup Workbench
+// ---------------------------------------------------------------------------
+const drone = new DroneAssembly();
+scene.add(drone.root);
+
+const pcbStudio3D = new PCBStudio3D();
+scene.add(pcbStudio3D.root);
+let pcbWorkbenchMode = false;
+
+// ---------------------------------------------------------------------------
+// 3. Camera Presets & Smooth Transition
+// ---------------------------------------------------------------------------
+const CAMERA_PRESETS = {
+  iso:      { pos: [164, 116, 176], target: [0, 16, 0] },
+  exploded: { pos: [218, 142, 232], target: [0, 52, 0] },
+  printbed: { pos: [0, 395, 290],   target: [10, 0, 12] },
+  top:      { pos: [0, 238, 0.01],  target: [0, 14, 0] },
+  front:    { pos: [0, 34, -195],   target: [0, 18, 0] },
+  side:     { pos: [198, 36, 0],    target: [0, 18, 0] },
+  bottom:   { pos: [88, -54, 98],   target: [0, 10, 0] },
+  close:    { pos: [54, 56, 56],    target: [0, 24, 0] },
+};
+
+let camTransition = null;
+function animateCameraTo(posArr, targetArr, duration = 0.65) {
+  camTransition = {
+    startPos: camera.position.clone(),
+    endPos: new THREE.Vector3(...posArr),
+    startTarget: controls.target.clone(),
+    endTarget: new THREE.Vector3(...targetArr),
+    elapsed: 0,
+    duration,
+  };
+}
+
+controls.addEventListener('start', () => {
+  camTransition = null;
+});
+
+// ---------------------------------------------------------------------------
+// 4. Simulation & UI Wiring
+// ---------------------------------------------------------------------------
+const simState = { throttle: 0, pitch: 0, roll: 0, yaw: 0, autoHover: false };
+let selectedPartId = null;
+let isolateMode = false;
+
+const elCost = document.getElementById('hud-cost');
+const elWeight = document.getElementById('hud-weight');
+const elTwr = document.getElementById('hud-twr');
+const elBomCostLabel = document.getElementById('bom-cost-label');
+const elBomCostBar = document.getElementById('bom-cost-bar');
+const elBomWeightLabel = document.getElementById('bom-weight-label');
+const elBomWeightBar = document.getElementById('bom-weight-bar');
+const elPartsList = document.getElementById('parts-list');
+const elToast = document.getElementById('toast');
+
+function showToast(msg) {
+  elToast.textContent = msg;
+  elToast.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => elToast.classList.remove('show'), 3200);
+}
+
+function updateBOMTotals() {
+  let totalCost = 0;
+  let totalWeight = 0;
+
+  Object.values(PARTS_CATALOG).forEach((p) => {
+    if (p.id === 'guards' && !drone.guardsEnabled) return;
+    if (p.id === 'canopy' && !drone.canopyEnabled) return;
+    totalCost += p.priceThb;
+    totalWeight += p.weightG;
+  });
+
+  const maxThrust = DRONE_SPECS.maxThrustPerMotorG * 4;
+  const twr = maxThrust / totalWeight;
+
+  elCost.textContent = `฿${totalCost}`;
+  elWeight.textContent = `${totalWeight.toFixed(1)} g`;
+  elTwr.textContent = `${twr.toFixed(2)} : 1`;
+
+  elBomCostLabel.textContent = `฿${totalCost} / ฿600`;
+  elBomCostBar.style.width = `${Math.min(100, (totalCost / 600) * 100)}%`;
+
+  elBomWeightLabel.textContent = `${totalWeight.toFixed(1)}g / 70g`;
+  elBomWeightBar.style.width = `${Math.min(100, (totalWeight / 70) * 100)}%`;
+}
+
+function renderPartsList() {
+  elPartsList.innerHTML = '';
+  Object.values(PARTS_CATALOG).forEach((part) => {
+    const isOff =
+      (part.id === 'guards' && !drone.guardsEnabled) ||
+      (part.id === 'canopy' && !drone.canopyEnabled);
+    const btn = document.createElement('button');
+    btn.className = `part-row${selectedPartId === part.id ? ' active' : ''}${isOff ? ' disabled' : ''}`;
+    btn.dataset.partId = part.id;
+    btn.innerHTML = `
+      <div>
+        <div class="part-row-name">${part.nameTh}</div>
+        <div class="part-row-sub">${part.name}</div>
+      </div>
+      <div class="part-row-right">
+        <div class="part-price">฿${part.priceThb}</div>
+        <div class="part-weight">${part.weightG.toFixed(1)}g</div>
+      </div>
+    `;
+    btn.addEventListener('click', () => {
+      if (drone.printBedMode) setPrintBedUI(false);
+      selectPart(part.id, true);
+    });
+    elPartsList.appendChild(btn);
+  });
+}
+
+function selectPart(partId, focusCamera = false) {
+  selectedPartId = selectedPartId === partId && !focusCamera ? null : partId;
+  drone.setSelection(selectedPartId, isolateMode);
+  renderPartsList();
+
+  const detailCat = document.getElementById('detail-cat');
+  const detailName = document.getElementById('detail-name');
+  const detailMetrics = document.getElementById('detail-metrics');
+  const detailBody = document.getElementById('detail-body');
+  const btnIsolate = document.getElementById('btn-isolate');
+
+  if (!selectedPartId) {
+    detailCat.textContent = 'INSPECTOR';
+    detailName.textContent = 'คลิกชิ้นส่วนบนโมเดล 3D';
+    detailMetrics.style.display = 'none';
+    btnIsolate.style.display = 'none';
+    detailBody.innerHTML = `<p class="hint-text">คลิกที่ส่วนใดก็ได้ของโดรน หรือเลือกรายการด้านบนเพื่อดูสเปก ขาต่อวงจร (Pinout) และวิธีพิมพ์แบบไม่ใช้ Support ครับ</p>`;
+    return;
+  }
+
+  const p = PARTS_CATALOG[selectedPartId];
+  detailCat.textContent = p.category;
+  detailName.textContent = p.nameTh;
+  detailMetrics.style.display = 'flex';
+  btnIsolate.style.display = 'inline-block';
+  btnIsolate.classList.toggle('active', isolateMode);
+
+  document.getElementById('detail-price').textContent = `ราคา ~฿${p.priceThb}`;
+  document.getElementById('detail-weight').textContent = `น้ำหนัก ${p.weightG}g`;
+  document.getElementById('detail-qty').textContent = p.qty;
+
+  detailBody.innerHTML = `
+    <div class="detail-kv"><strong>สเปกหลัก:</strong>${p.spec}</div>
+    <div class="detail-kv"><strong>การต่อสาย / Pinout:</strong>${p.pinout}</div>
+    <div class="detail-kv"><strong>เทคนิค 3D Print / ประกอบ:</strong>${p.tips}</div>
+  `;
+
+  if (focusCamera && p.cameraPos && p.cameraTarget) {
+    animateCameraTo(p.cameraPos, p.cameraTarget, 0.7);
+  }
+}
+
+document.getElementById('btn-isolate').addEventListener('click', (e) => {
+  isolateMode = !isolateMode;
+  e.currentTarget.classList.toggle('active', isolateMode);
+  drone.setSelection(selectedPartId, isolateMode);
+});
+
+// Print Bed Preview Toggle (256x256mm Virtual Slicer Plate!)
+const btnPrintBed = document.getElementById('btn-print-bed');
+const camBtns = document.querySelectorAll('.cam-btn');
+
+function setPrintBedUI(enabled) {
+  drone.setPrintBedMode(enabled);
+  studioFloorGroup.visible = !enabled;
+  btnPrintBed.classList.toggle('active', enabled);
+  if (enabled) {
+    if (simState.autoHover) toggleAutoHover(false);
+    camBtns.forEach((b) => b.classList.remove('active'));
+    animateCameraTo(CAMERA_PRESETS.printbed.pos, CAMERA_PRESETS.printbed.target, 0.75);
+    showToast('โหมดฐานพิมพ์ 3D (256×256mm) — ทุกชิ้นวางเรียบไม่ใช้ Support!');
+  } else {
+    camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === 'iso'));
+    animateCameraTo(CAMERA_PRESETS.iso.pos, CAMERA_PRESETS.iso.target, 0.65);
+  }
+}
+
+btnPrintBed.addEventListener('click', () => setPrintBedUI(!drone.printBedMode));
+
+// Exploded View controls
+const sliderExplode = document.getElementById('slider-explode');
+const valExplode = document.getElementById('val-explode');
+const btnAssemble = document.getElementById('btn-assemble');
+const btnExplode = document.getElementById('btn-explode');
+
+function setExplodeUI(pct) {
+  if (drone.printBedMode) setPrintBedUI(false);
+  sliderExplode.value = pct;
+  valExplode.textContent = `${pct}%`;
+  drone.setExplodeTarget(pct / 100);
+  btnAssemble.classList.toggle('active', pct < 50);
+  btnExplode.classList.toggle('active', pct >= 50);
+  if (pct > 5 && simState.autoHover) toggleAutoHover(false);
+}
+
+sliderExplode.addEventListener('input', (e) => setExplodeUI(Number(e.target.value)));
+btnAssemble.addEventListener('click', () => {
+  setExplodeUI(0);
+  camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === 'iso'));
+  animateCameraTo(CAMERA_PRESETS.iso.pos, CAMERA_PRESETS.iso.target, 0.65);
+});
+btnExplode.addEventListener('click', () => {
+  setExplodeUI(100);
+  camBtns.forEach((b) => b.classList.remove('active'));
+  animateCameraTo(CAMERA_PRESETS.exploded.pos, CAMERA_PRESETS.exploded.target, 0.75);
+});
+
+// Display Toggles (Canopy, LEDs, Guards, Dimensions, CW/CCW Arrows, Wiring Highlight)
+document.getElementById('tog-canopy').addEventListener('click', (e) => {
+  const next = !drone.canopyEnabled;
+  drone.setCanopyVisible(next);
+  e.currentTarget.classList.toggle('active', next);
+  updateBOMTotals();
+  renderPartsList();
+});
+
+document.getElementById('tog-leds').addEventListener('click', (e) => {
+  const next = !drone.ledsEnabled;
+  drone.setLedsEnabled(next);
+  e.currentTarget.classList.toggle('active', next);
+});
+
+document.getElementById('tog-guards').addEventListener('click', (e) => {
+  const next = !drone.guardsEnabled;
+  drone.setGuardsVisible(next);
+  e.currentTarget.classList.toggle('active', next);
+  updateBOMTotals();
+  renderPartsList();
+});
+
+document.getElementById('tog-dims').addEventListener('click', (e) => {
+  const next = !e.currentTarget.classList.contains('active');
+  e.currentTarget.classList.toggle('active', next);
+  drone.setDimensionsVisible(next);
+});
+
+document.getElementById('tog-arrows').addEventListener('click', (e) => {
+  const next = !e.currentTarget.classList.contains('active');
+  e.currentTarget.classList.toggle('active', next);
+  drone.setRotationArrowsVisible(next);
+});
+
+document.getElementById('tog-wiring').addEventListener('click', (e) => {
+  const next = !e.currentTarget.classList.contains('active');
+  e.currentTarget.classList.toggle('active', next);
+  drone.setWiringHighlight(next);
+  if (next && Number(sliderExplode.value) > 20) setExplodeUI(0);
+});
+
+// Hyper PLA Swatches
+const swatchWrap = document.getElementById('filament-swatches');
+FILAMENT_COLORS.forEach((c, idx) => {
+  const dot = document.createElement('button');
+  dot.className = `swatch${idx === 0 ? ' active' : ''}`;
+  dot.title = `${c.nameTh} (${c.name})`;
+  dot.style.background = `#${c.hex.toString(16).padStart(6, '0')}`;
+  dot.addEventListener('click', () => {
+    swatchWrap.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+    dot.classList.add('active');
+    drone.setFilamentColor(c.id);
+    showToast(`เปลี่ยนสีเส้น Hyper PLA เป็น "${c.nameTh}"`);
+  });
+  swatchWrap.appendChild(dot);
+});
+
+// Live Flight & PID Hover Simulator
+const sliderThrottle = document.getElementById('slider-throttle');
+const valThrottle = document.getElementById('val-throttle');
+const sliderPitch = document.getElementById('slider-pitch');
+const valPitch = document.getElementById('val-pitch');
+const sliderRoll = document.getElementById('slider-roll');
+const valRoll = document.getElementById('val-roll');
+const sliderYaw = document.getElementById('slider-yaw');
+const valYaw = document.getElementById('val-yaw');
+const btnHover = document.getElementById('btn-hover');
+
+function toggleAutoHover(force) {
+  simState.autoHover = typeof force === 'boolean' ? force : !simState.autoHover;
+  btnHover.classList.toggle('active', simState.autoHover);
+  btnHover.textContent = simState.autoHover ? '■ Stop Hover' : '▶ Auto Hover';
+  if (simState.autoHover) {
+    if (drone.printBedMode) setPrintBedUI(false);
+    setExplodeUI(0);
+    sliderThrottle.value = 54;
+    valThrottle.textContent = '54%';
+  } else {
+    simState.throttle = 0;
+    sliderThrottle.value = 0;
+    valThrottle.textContent = '0%';
+  }
+}
+
+btnHover.addEventListener('click', () => toggleAutoHover());
+sliderThrottle.addEventListener('input', (e) => {
+  if (simState.autoHover) toggleAutoHover(false);
+  if (drone.printBedMode) setPrintBedUI(false);
+  const v = Number(e.target.value);
+  simState.throttle = v / 100;
+  valThrottle.textContent = `${v}%`;
+  if (v > 0 && Number(sliderExplode.value) > 0) setExplodeUI(0);
+});
+sliderPitch.addEventListener('input', (e) => {
+  simState.pitch = Number(e.target.value) / 100;
+  valPitch.textContent = e.target.value;
+});
+sliderRoll.addEventListener('input', (e) => {
+  simState.roll = Number(e.target.value) / 100;
+  valRoll.textContent = e.target.value;
+});
+sliderYaw.addEventListener('input', (e) => {
+  simState.yaw = Number(e.target.value) / 100;
+  valYaw.textContent = e.target.value;
+});
+
+// Camera Presets
+camBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (drone.printBedMode) {
+      drone.setPrintBedMode(false);
+      studioFloorGroup.visible = true;
+      btnPrintBed.classList.remove('active');
+    }
+    camBtns.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const preset = CAMERA_PRESETS[btn.dataset.cam];
+    if (preset) animateCameraTo(preset.pos, preset.target);
+  });
+});
+
+// Panel Collapses
+document.getElementById('toggle-left').addEventListener('click', (e) => {
+  const col = document.getElementById('panel-left').classList.toggle('collapsed');
+  e.currentTarget.textContent = col ? '▶' : '◀';
+});
+document.getElementById('toggle-right').addEventListener('click', (e) => {
+  const col = document.getElementById('panel-right').classList.toggle('collapsed');
+  e.currentTarget.textContent = col ? '◀' : '▶';
+});
+
+// 4-Tab Engineering Guide Modal
+const guideModal = document.getElementById('schematic-modal');
+const tbody = document.getElementById('pinout-tbody');
+WIRING_CONNECTIONS.forEach((row) => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><span class="sig-dot" style="background:${row.color}"></span>${row.signal}</td>
+    <td><span class="pin-badge">${row.espPin}</span></td>
+    <td>${row.target}</td>
+  `;
+  tbody.appendChild(tr);
+});
+
+const slicerTbody = document.getElementById('slicer-tbody');
+SLICER_PROFILE_02MM.forEach((row) => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><strong>${row.key}</strong></td><td>${row.val}</td>`;
+  slicerTbody.appendChild(tr);
+});
+
+const tabBtns = document.querySelectorAll('#guide-tabs .tab-btn');
+const tabPanes = document.querySelectorAll('.tab-pane');
+tabBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    tabBtns.forEach((b) => b.classList.remove('active'));
+    tabPanes.forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.tab).classList.add('active');
+  });
+});
+
+document.getElementById('btn-schematic').addEventListener('click', () => (guideModal.style.display = 'grid'));
+document.getElementById('btn-close-modal').addEventListener('click', () => (guideModal.style.display = 'none'));
+guideModal.addEventListener('click', (e) => {
+  if (e.target === guideModal) guideModal.style.display = 'none';
+});
+
+// Multi-STL Support-Free Export Modal
+const stlModal = document.getElementById('stl-modal');
+document.getElementById('btn-export-stl').addEventListener('click', () => (stlModal.style.display = 'grid'));
+document.getElementById('btn-close-stl').addEventListener('click', () => (stlModal.style.display = 'none'));
+stlModal.addEventListener('click', (e) => {
+  if (e.target === stlModal) stlModal.style.display = 'none';
+});
+
+document.querySelectorAll('[data-stl]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.stl;
+    const filename = drone.exportSTL(mode);
+    stlModal.style.display = 'none';
+    showToast(`ดาวน์โหลด ${filename} เรียบร้อย (วางเรียบ Z=0, Support: OFF)`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Raycasting Click & Hover Inspection
+// ---------------------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const tooltip = document.getElementById('hover-tooltip');
+let pointerDownPos = { x: 0, y: 0 };
+
+function getHitPart(clientX, clientY) {
+  if (drone.printBedMode) return null;
+  pointer.x = (clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+
+  const hits = raycaster.intersectObjects(drone.flightGroup.children, true);
+  for (const h of hits) {
+    if (h.object.visible && h.object.userData.partId) return h.object.userData.partId;
+  }
+  return null;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) return;
+  const partId = getHitPart(e.clientX, e.clientY);
+  if (partId) selectPart(partId, false);
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (e.buttons !== 0) {
+    tooltip.style.display = 'none';
+    return;
+  }
+  const partId = getHitPart(e.clientX, e.clientY);
+  if (partId && PARTS_CATALOG[partId]) {
+    const p = PARTS_CATALOG[partId];
+    tooltip.textContent = `${p.nameTh} • ฿${p.priceThb} (${p.weightG}g)`;
+    tooltip.style.left = `${e.clientX + 14}px`;
+    tooltip.style.top = `${e.clientY - 12}px`;
+    tooltip.style.display = 'block';
+    canvas.style.cursor = 'pointer';
+  } else {
+    tooltip.style.display = 'none';
+    canvas.style.cursor = 'grab';
+  }
+});
+
+updateBOMTotals();
+renderPartsList();
+
+// ---------------------------------------------------------------------------
+// 6. Main 60fps Animation Loop
+// ---------------------------------------------------------------------------
+const barEls = [
+  document.getElementById('bar-m1'),
+  document.getElementById('bar-m2'),
+  document.getElementById('bar-m3'),
+  document.getElementById('bar-m4'),
+];
+
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (camTransition) {
+    camTransition.elapsed += dt;
+    const t = Math.min(1, camTransition.elapsed / camTransition.duration);
+    const ease = 1 - Math.pow(1 - t, 3);
+    camera.position.lerpVectors(camTransition.startPos, camTransition.endPos, ease);
+    controls.target.lerpVectors(camTransition.startTarget, camTransition.endTarget, ease);
+    if (t >= 1) camTransition = null;
+  }
+
+  drone.update(dt, simState);
+  pcbStudio3D.update(dt);
+
+  for (let i = 0; i < 4; i++) {
+    barEls[i].style.width = `${Math.round(drone.motorOutputs[i] * 100)}%`;
+  }
+
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+// ---------------------------------------------------------------------------
+// 7. Interactive PCB Engineering & Learning Studio (Beginner Lv.1 -> Senior Lv.4)
+// ---------------------------------------------------------------------------
+const pcbLabModal = document.getElementById('pcb-lab-modal');
+const pcb2DCanvas = document.getElementById('pcb-2d-canvas');
+const pcb2DCtx = pcb2DCanvas.getContext('2d');
+const btnPcb3D = document.getElementById('btn-pcb-3d');
+const sliderPcbPeel = document.getElementById('slider-pcb-peel');
+const valPcbPeel = document.getElementById('val-pcb-peel');
+
+function setPCBWorkbenchMode(enabled) {
+  pcbWorkbenchMode = enabled;
+  if (enabled && drone.printBedMode) setPrintBedUI(false);
+  drone.root.visible = !enabled;
+  pcbStudio3D.root.visible = enabled;
+  btnPcb3D.classList.toggle('active', enabled);
+
+  if (enabled) {
+    if (simState.autoHover) toggleAutoHover(false);
+    animateCameraTo([115, 92, 122], [0, 22, 0], 0.7);
+    showToast(`โหมด 3D PCB Stackup Workbench — ระดับ Lv.${pcbStudio3D.level}`);
+  } else {
+    animateCameraTo(CAMERA_PRESETS.iso.pos, CAMERA_PRESETS.iso.target, 0.65);
+  }
+}
+
+btnPcb3D.addEventListener('click', () => setPCBWorkbenchMode(!pcbWorkbenchMode));
+
+document.getElementById('btn-quick-peel').addEventListener('click', () => {
+  if (!pcbWorkbenchMode) setPCBWorkbenchMode(true);
+  const nextPct = Number(sliderPcbPeel.value) > 30 ? 0 : 85;
+  sliderPcbPeel.value = nextPct;
+  valPcbPeel.textContent = `${nextPct}%`;
+  pcbStudio3D.setLayerExplode(nextPct / 100);
+});
+
+sliderPcbPeel.addEventListener('input', (e) => {
+  if (!pcbWorkbenchMode) setPCBWorkbenchMode(true);
+  const pct = Number(e.target.value);
+  valPcbPeel.textContent = `${pct}%`;
+  pcbStudio3D.setLayerExplode(pct / 100);
+});
+
+function syncPCBLevelUI(lv) {
+  const levelNum = Number(lv) || 1;
+  pcbStudio3D.setLevel(levelNum);
+
+  // Sync quick pills & modal stage buttons
+  document.querySelectorAll('[data-pcb-lv]').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.pcbLv) === levelNum);
+  });
+  document.querySelectorAll('#pcb-modal-levels .pcb-stage-btn').forEach((b) => {
+    b.classList.toggle('active', Number(b.dataset.lv) === levelNum);
+  });
+
+  // Update perfboard catalog item dynamically so BOM reflects active PCB level!
+  const info = PCB_LEVELS[levelNum];
+  PARTS_CATALOG.perfboard.name = info.titleEn;
+  PARTS_CATALOG.perfboard.nameTh = info.titleTh;
+  PARTS_CATALOG.perfboard.priceThb = info.costThb;
+  PARTS_CATALOG.perfboard.weightG = info.weightG;
+  updateBOMTotals();
+  renderPartsList();
+
+  // Render Lesson & Stackup Content in Modal
+  document.getElementById('pcb-lesson-header').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <strong style="font-size:14px;color:#fff;">${info.titleTh}</strong>
+      <span class="pin-badge">${info.badge}</span>
+    </div>
+    <p style="margin-top:5px;">${info.summaryTh}</p>
+    <div class="pcb-lesson-metrics">
+      <span class="pcb-metric-pill">จำนวนชั้น: ${info.layersCount} Layers</span>
+      <span class="pcb-metric-pill">ขนาดบอร์ด: ${info.boardSizeMm}</span>
+      <span class="pcb-metric-pill">เส้นสัญญาณต่ำสุด: ${info.minTraceMm} mm</span>
+      <span class="pcb-metric-pill">รางไฟกำลัง: ${info.powerTraceMm} mm</span>
+      <span class="pcb-metric-pill">น้ำหนัก: ${info.weightG} g (~฿${info.costThb})</span>
+    </div>
+  `;
+
+  const skillsUl = document.getElementById('pcb-skills-list');
+  skillsUl.innerHTML = info.keySkillsTh.map((s) => `<li>${s}</li>`).join('');
+
+  document.getElementById('pcb-mistake-text').textContent = info.mistakesVsSeniorTh.mistake;
+  document.getElementById('pcb-senior-text').textContent = info.mistakesVsSeniorTh.seniorFix;
+
+  const stackupEl = document.getElementById('pcb-stackup-list');
+  stackupEl.innerHTML = info.stackup
+    .map(
+      (st) => `
+      <div class="stackup-row">
+        <div class="stackup-color-bar" style="background:${st.color}"></div>
+        <div class="stackup-meta">
+          <strong>${st.name}</strong>
+          <span>${st.descTh}</span>
+        </div>
+        <span class="stackup-thick">${st.thickness}</span>
+      </div>
+    `
+    )
+    .join('');
+
+  redraw2DPCBBlueprint();
+}
+
+function redraw2DPCBBlueprint() {
+  const mask =
+    PCB_SOLDER_MASKS.find((m) => m.id === pcbStudio3D.maskId) || PCB_SOLDER_MASKS[0];
+  renderPCBCanvasLayout(pcb2DCtx, pcb2DCanvas.width, pcb2DCanvas.height, {
+    level: pcbStudio3D.level,
+    maskColor: mask.css,
+    showTopCu: pcbStudio3D.layerVis.topCu,
+    showBotCu: pcbStudio3D.layerVis.botCu,
+    showIn1Gnd: pcbStudio3D.layerVis.in1Gnd,
+    showIn2Pwr: pcbStudio3D.layerVis.in2Pwr,
+    showSilk: pcbStudio3D.layerVis.silk,
+    showPads: true,
+    showMistakes: pcbStudio3D.showMistakes,
+    highlightNet: pcbStudio3D.highlightNet,
+    time: clock.getElapsedTime(),
+  });
+}
+
+// Level buttons (Left dock + Modal bar)
+document.querySelectorAll('[data-pcb-lv]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    syncPCBLevelUI(Number(btn.dataset.pcbLv));
+    if (!pcbWorkbenchMode) setPCBWorkbenchMode(true);
+  });
+});
+
+document.querySelectorAll('#pcb-modal-levels .pcb-stage-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    syncPCBLevelUI(Number(btn.dataset.lv));
+  });
+});
+
+// Layer Toggles in PCB Modal
+document.querySelectorAll('[data-pcb-layer]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.pcbLayer;
+    const active = pcbStudio3D.toggleLayer(key);
+    btn.classList.toggle('active', active);
+    redraw2DPCBBlueprint();
+  });
+});
+
+// Beginner Mistake vs Senior Fix Toggle
+const btnMistakes = document.getElementById('btn-toggle-mistakes');
+btnMistakes.addEventListener('click', () => {
+  const next = !pcbStudio3D.showMistakes;
+  pcbStudio3D.setMistakesMode(next);
+  btnMistakes.classList.toggle('active', next);
+  btnMistakes.textContent = next
+    ? '✅ กำลังแสดงจุดพลาดมือใหม่ (คลิกเพื่อแก้แบบ Senior)'
+    : '⚠ จำลองจุดพลาดมือใหม่ (Bad Layout)';
+  redraw2DPCBBlueprint();
+});
+
+// Net Highlight Buttons & Netlist Detail Table
+const netBtnsWrap = document.getElementById('pcb-net-buttons');
+const netDetailList = document.getElementById('pcb-net-detail-list');
+PCB_NET_INSPECTOR.forEach((net) => {
+  const b = document.createElement('button');
+  b.className = 'chip';
+  b.dataset.netId = net.id;
+  b.innerHTML = `<span class="sig-dot" style="background:${net.color}"></span>${net.id}`;
+  b.addEventListener('click', () => {
+    const activeNet = pcbStudio3D.setHighlightNet(net.id);
+    netBtnsWrap.querySelectorAll('.chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.netId === activeNet);
+    });
+    redraw2DPCBBlueprint();
+  });
+  netBtnsWrap.appendChild(b);
+
+  const row = document.createElement('div');
+  row.className = 'stackup-row';
+  row.innerHTML = `
+    <div class="stackup-color-bar" style="background:${net.color}"></div>
+    <div class="stackup-meta">
+      <strong>${net.name} • กระแสสูงสุด ${net.currentMaxA}A (แนะนำ: ${net.recWidthMm})</strong>
+      <span>${net.roleTh}<br/><em style="color:#7dd3fc;">กฎ Senior: ${net.seniorRuleTh}</em></span>
+    </div>
+  `;
+  netDetailList.appendChild(row);
+});
+
+// Solder Mask Swatches
+const maskSwatches = document.getElementById('pcb-mask-swatches');
+PCB_SOLDER_MASKS.forEach((m, idx) => {
+  const dot = document.createElement('button');
+  dot.className = `swatch${idx === 0 ? ' active' : ''}`;
+  dot.title = m.nameTh;
+  dot.style.background = m.css;
+  dot.addEventListener('click', () => {
+    maskSwatches.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+    dot.classList.add('active');
+    pcbStudio3D.setSolderMask(m.id);
+    redraw2DPCBBlueprint();
+  });
+  maskSwatches.appendChild(dot);
+});
+
+// Sub-tabs inside PCB Learning Modal
+const pcbSubTabBtns = document.querySelectorAll('#pcb-sub-tabs .tab-btn');
+const pcbSubTabPanes = document.querySelectorAll('.pcb-tab-pane');
+pcbSubTabBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    pcbSubTabBtns.forEach((b) => b.classList.remove('active'));
+    pcbSubTabPanes.forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(btn.dataset.pcbtab).classList.add('active');
+  });
+});
+
+// IPC-2221 Live Trace Width & Via Calculator
+let calcCopperOz = 1;
+const elCalcCurrent = document.getElementById('calc-current');
+const elCalcTemp = document.getElementById('calc-temp');
+const elCalcLength = document.getElementById('calc-length');
+
+function updateIPC2221Calculator() {
+  const currentA = Number(elCalcCurrent.value);
+  const tempRiseC = Number(elCalcTemp.value);
+  const lengthMm = Number(elCalcLength.value);
+
+  document.getElementById('calc-current-val').textContent = `${currentA.toFixed(1)} A`;
+  document.getElementById('calc-temp-val').textContent = `${tempRiseC} °C`;
+  document.getElementById('calc-length-val').textContent = `${lengthMm} mm`;
+
+  // IPC-2221 External Layer Formula: I = k * (dT^0.44) * (Area_mils2^0.725), k = 0.048
+  const k = 0.048;
+  const areaMils2 = Math.pow(currentA / (k * Math.pow(tempRiseC, 0.44)), 1 / 0.725);
+  const thicknessMils = calcCopperOz * 1.378;
+  const widthMils = areaMils2 / thicknessMils;
+  const widthMm = widthMils * 0.0254;
+
+  // Copper resistance & voltage drop at 25C (rho = 1.72e-5 ohm*mm)
+  const thicknessMm = calcCopperOz * 0.035;
+  const crossSectionMm2 = Math.max(0.01, widthMm * thicknessMm);
+  const resistanceOhm = (1.72e-5 * lengthMm) / crossSectionMm2;
+  const vDropMv = currentA * resistanceOhm * 1000;
+  const minVias = Math.max(1, Math.ceil(currentA / 1.5));
+
+  document.getElementById('res-trace-mm').textContent = `${widthMm.toFixed(2)} mm`;
+  document.getElementById('res-trace-mil').textContent = `${widthMils.toFixed(1)} mil (${calcCopperOz} oz)`;
+  document.getElementById('res-vdrop').textContent = `${vDropMv.toFixed(1)} mV`;
+  document.getElementById('res-resistance').textContent = `R = ${(resistanceOhm * 1000).toFixed(1)} mΩ`;
+  document.getElementById('res-vias').textContent = `${minVias} Vias ขนานกัน`;
+}
+
+[elCalcCurrent, elCalcTemp, elCalcLength].forEach((el) =>
+  el.addEventListener('input', updateIPC2221Calculator)
+);
+document.getElementById('calc-cu-1oz').addEventListener('click', (e) => {
+  calcCopperOz = 1;
+  e.currentTarget.classList.add('active');
+  document.getElementById('calc-cu-2oz').classList.remove('active');
+  updateIPC2221Calculator();
+});
+document.getElementById('calc-cu-2oz').addEventListener('click', (e) => {
+  calcCopperOz = 2;
+  e.currentTarget.classList.add('active');
+  document.getElementById('calc-cu-1oz').classList.remove('active');
+  updateIPC2221Calculator();
+});
+
+// 6-Point DRC Interactive Inspector
+const drcListEl = document.getElementById('drc-list');
+DRC_CHALLENGES.forEach((d) => {
+  const item = document.createElement('div');
+  item.className = 'drc-item';
+  item.innerHTML = `
+    <div class="drc-head">
+      <span class="drc-code">${d.code}</span>
+      <span class="pin-badge">${d.severity}</span>
+    </div>
+    <strong style="font-size:12.5px;color:#fff;">${d.titleTh}</strong>
+    <p style="font-size:11.5px;color:#cbd5e1;margin-top:3px;">${d.problemTh}</p>
+    <div class="drc-fix">✔ วิธีแก้ระดับ Senior: ${d.fixTh}</div>
+  `;
+  item.addEventListener('click', () => {
+    pcbStudio3D.setMistakesMode(true);
+    btnMistakes.classList.add('active');
+    btnMistakes.textContent = '✅ กำลังแสดงจุดพลาดมือใหม่ (คลิกเพื่อแก้แบบ Senior)';
+    redraw2DPCBBlueprint();
+  });
+  drcListEl.appendChild(item);
+});
+
+document.getElementById('btn-drc-autofix').addEventListener('click', () => {
+  pcbStudio3D.setMistakesMode(false);
+  btnMistakes.classList.remove('active');
+  btnMistakes.textContent = '⚠ จำลองจุดพลาดมือใหม่ (Bad Layout)';
+  syncPCBLevelUI(4);
+  showToast('แก้ไข DRC ครบทั้ง 6 จุด และอัปเกรดเป็นสถาปัตยกรรม 4-Layer Senior เรียบร้อย!');
+});
+
+// Open / Close PCB Studio Modal & KiCad File Download
+function openPCBLabModal() {
+  pcbLabModal.style.display = 'grid';
+  redraw2DPCBBlueprint();
+}
+
+document.getElementById('btn-pcb-lab').addEventListener('click', openPCBLabModal);
+document.getElementById('btn-open-pcb-studio-side').addEventListener('click', openPCBLabModal);
+document.getElementById('btn-close-pcb-lab').addEventListener('click', () => {
+  pcbLabModal.style.display = 'none';
+});
+pcbLabModal.addEventListener('click', (e) => {
+  if (e.target === pcbLabModal) pcbLabModal.style.display = 'none';
+});
+
+document.getElementById('btn-view-in-3d').addEventListener('click', () => {
+  pcbLabModal.style.display = 'none';
+  setPCBWorkbenchMode(true);
+  sliderPcbPeel.value = 75;
+  valPcbPeel.textContent = '75%';
+  pcbStudio3D.setLayerExplode(0.75);
+});
+
+document.getElementById('btn-download-kicad').addEventListener('click', () => {
+  const lv = pcbStudio3D.level;
+  const content = generateKiCadPCBContent(lv);
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `micro_x110_fc_lv${lv}.kicad_pcb`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`ดาวน์โหลดไฟล์ KiCad "micro_x110_fc_lv${lv}.kicad_pcb" เรียบร้อย!`);
+});
+
+syncPCBLevelUI(1);
+updateIPC2221Calculator();
+
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
