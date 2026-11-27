@@ -39,7 +39,22 @@ function thermalColor(tempC) {
 // LAB 1: LIVE MOSFET PWM, BACK-EMF SPIKE & BULK CAP OSCILLOSCOPE SIMULATOR
 // ============================================================================
 export class MosfetOscilloscopeSim {
-  constructor(canvas) {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  state: {
+    duty: number;
+    freqKhz: number;
+    rGate: number;
+    hasDiode: boolean;
+    hasPullDown: boolean;
+    hasBulkCap: boolean;
+    bootPulseTimer: number;
+    loadStepTimer: number;
+  };
+  time: number;
+  motorAngle: number;
+
+  constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.state = {
@@ -495,7 +510,19 @@ export class MosfetOscilloscopeSim {
 // LAB 2: FLIR THERMAL CAMERA & IPC-2221 TRACE BURNOUT SIMULATOR
 // ============================================================================
 export class ThermalTraceSim {
-  constructor(canvas) {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  state: {
+    currentA: number;
+    traceWidthMm: number;
+    copperOz: number;
+    viaCount: number;
+    lengthMm: number;
+    ambientC: number;
+  };
+  time: number;
+
+  constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.state = {
@@ -647,10 +674,11 @@ export class ThermalTraceSim {
     }
 
     // Left Battery Pad (+3.7V) & Right Motor Stage Pad
-    for (const [px, lbl] of [
+    const terminalPads: Array<[number, string]> = [
       [padLeftX, '+BATT IN'],
       [padRightX, '4× MOTORS'],
-    ]) {
+    ];
+    for (const [px, lbl] of terminalPads) {
       ctx.fillStyle = '#e5be4a';
       ctx.beginPath();
       ctx.roundRect(px - 28, midY - 26, 56, 52, 8);
@@ -748,7 +776,17 @@ export class ThermalTraceSim {
 // LAB 3: RETURN CURRENT, EMI HOT-LOOP, GYRO NOISE & 2.4GHz RF SIMULATOR
 // ============================================================================
 export class EMISignalIntegritySim {
-  constructor(canvas) {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  state: {
+    arch: string;
+    copperUnderAnt: boolean;
+    motorThrottle: number;
+  };
+  time: number;
+  gyroHistory: number[];
+
+  constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.state = {
@@ -1024,7 +1062,23 @@ export class EMISignalIntegritySim {
 // LAB 4: INTERACTIVE HANDS-ON PCB ROUTING & LIVE DRC SANDBOX
 // ============================================================================
 export class InteractiveRouterSandbox {
-  constructor(canvas, onChange) {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  onChange: (report: { score: number; errors: string[]; passed: boolean }) => void;
+  gridCols: number;
+  gridRows: number;
+  toolWidthMm: number;
+  toolNet: string;
+  segments: Array<{ c1: number; r1: number; c2: number; r2: number; net: string; widthMm: number }>;
+  activeStart: { col: number; row: number } | null;
+  hoverCell: { col: number; row: number } | null;
+  pads: Array<{ id: string; net: string; col: number; row: number; label: string; color: string }>;
+  keepOut: { c1: number; r1: number; c2: number; r2: number };
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    onChange: (report: { score: number; errors: string[]; passed: boolean }) => void
+  ) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.onChange = onChange;

@@ -1,24 +1,64 @@
 import * as THREE from 'three';
-import { FILAMENT_COLORS } from '../data/partsData.js';
-import { create3DPrintBumpTexture } from '../textures/proceduralTextures.js';
+import { FILAMENT_COLORS } from '../data/partsData';
+import { create3DPrintBumpTexture } from '../textures/proceduralTextures';
 import {
   buildFrame,
   buildSkidCradle,
   buildAeroCanopy,
   buildPropGuards,
-} from './frameBuilder.js';
-import { buildMotors, buildPropellers, MOTOR_LAYOUT } from './motorsAndProps.js';
+} from './frameBuilder';
+import { buildMotors, buildPropellers, MOTOR_LAYOUT } from './motorsAndProps';
 import {
   buildPerfboardDriver,
   buildESP32Board,
   buildMPU6050Module,
   buildLiPoBattery,
-} from './electronicsBuilder.js';
-import { buildWiringHarness } from './wiringBuilder.js';
-import { buildDimensionOverlay } from './dimensionOverlay.js';
-import { buildPrintBedScene, exportSupportFreeSTL } from './printBedPreview.js';
+} from './electronicsBuilder';
+import { buildWiringHarness } from './wiringBuilder';
+import { buildDimensionOverlay } from './dimensionOverlay';
+import { buildPrintBedScene, exportSupportFreeSTL } from './printBedPreview';
 
 export class DroneAssembly {
+  root: THREE.Group;
+  flightGroup: THREE.Group;
+  filamentMat: THREE.MeshStandardMaterial;
+  frameGroup: THREE.Group;
+  skidCradleGroup: THREE.Group;
+  canopyGroup: THREE.Group;
+  frontLedMat: THREE.MeshStandardMaterial;
+  rearLedMat: THREE.MeshStandardMaterial;
+  guardsGroup: THREE.Group;
+  perfboardGroup: THREE.Group;
+  esp32Group: THREE.Group;
+  wifiLedMat: THREE.MeshStandardMaterial;
+  mpu6050Group: THREE.Group;
+  batteryGroup: THREE.Group;
+  motorsGroup: THREE.Group;
+  motorUnits: THREE.Group[];
+  propsGroup: THREE.Group;
+  propSpinners: any[];
+  blurDiscs: THREE.Mesh[];
+  thrustRings: THREE.Mesh[];
+  rotationOverlay: THREE.Group;
+  wiringGroup: THREE.Group;
+  wiringMats: any[];
+  dimensionOverlay: THREE.Group;
+  printBedGroup: THREE.Group;
+  guideLines: THREE.Group;
+  partGroups: Record<string, THREE.Group>;
+  _materialCache: Map<any, any>;
+  explodeFactor: number;
+  targetExplode: number;
+  selectedPart: string | null;
+  isolateMode: boolean;
+  wiringHighlight: boolean;
+  guardsEnabled: boolean;
+  canopyEnabled: boolean;
+  ledsEnabled: boolean;
+  printBedMode: boolean;
+  motorOutputs: number[];
+  _time: number;
+
   constructor() {
     this.root = new THREE.Group();
     this.root.name = 'MicroDroneRoot';
@@ -116,7 +156,7 @@ export class DroneAssembly {
 
     // Store original material properties for X-Ray isolate mode
     this._materialCache = new Map();
-    this.flightGroup.traverse((obj) => {
+    this.flightGroup.traverse((obj: any) => {
       if (obj.isMesh && obj.userData.partId) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => {
@@ -239,7 +279,7 @@ export class DroneAssembly {
     const focusPart = this.wiringHighlight ? 'wiring' : this.selectedPart;
 
     if (dimOthers && focusPart) {
-      this.flightGroup.traverse((obj) => {
+      this.flightGroup.traverse((obj: any) => {
         if (!obj.isMesh || !obj.userData.partId) return;
         const isTarget = obj.userData.partId === focusPart;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -256,7 +296,7 @@ export class DroneAssembly {
     if (this.selectedPart && !this.wiringHighlight) {
       const targetGroup = this.partGroups[this.selectedPart];
       if (targetGroup) {
-        targetGroup.traverse((obj) => {
+        targetGroup.traverse((obj: any) => {
           if (!obj.isMesh) return;
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           mats.forEach((m) => {
@@ -348,7 +388,8 @@ export class DroneAssembly {
       spinner.rotation.y += dir * radPerSec * dt;
 
       const blur = this.blurDiscs[idx];
-      blur.material.opacity = mOut > 0.15 ? Math.min(0.32, (mOut - 0.15) * 0.42) : 0;
+      (blur.material as THREE.MeshBasicMaterial).opacity =
+        mOut > 0.15 ? Math.min(0.32, (mOut - 0.15) * 0.42) : 0;
 
       const wash = this.thrustRings[idx];
       if (mOut > 0.2 && e < 0.05) {
@@ -356,9 +397,9 @@ export class DroneAssembly {
         wash.position.y = -3.0 - phase * 22.0;
         const s = 0.72 + phase * 0.42;
         wash.scale.set(s, s, 1);
-        wash.material.opacity = (1.0 - phase) * mOut * 0.26;
+        (wash.material as THREE.MeshBasicMaterial).opacity = (1.0 - phase) * mOut * 0.26;
       } else {
-        wash.material.opacity = 0;
+        (wash.material as THREE.MeshBasicMaterial).opacity = 0;
       }
     });
 

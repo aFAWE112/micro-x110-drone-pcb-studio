@@ -5,8 +5,8 @@ import {
   buildSkidCradle,
   buildAeroCanopy,
   buildPropGuards,
-} from './frameBuilder.js';
-import { createLabelSprite } from '../textures/proceduralTextures.js';
+} from './frameBuilder';
+import { createLabelSprite } from '../textures/proceduralTextures';
 
 /**
  * Helper to snap any group's lowest Y bounding point cleanly onto y = 0 (Virtual Print Bed Surface)

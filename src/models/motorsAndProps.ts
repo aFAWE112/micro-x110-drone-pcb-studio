@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DRONE_SPECS } from '../data/partsData.js';
-import { createBrushedMetalTexture, createLabelSprite } from '../textures/proceduralTextures.js';
+import { DRONE_SPECS } from '../data/partsData';
+import { createBrushedMetalTexture, createLabelSprite } from '../textures/proceduralTextures';
 
 export const MOTOR_LAYOUT = [
   { id: 'M1', label: 'M1 • CW', sub: 'หน้าซ้าย', x: -DRONE_SPECS.armHalfSpan, z: -DRONE_SPECS.armHalfSpan, cw: true, isFront: true, wireA: 0xdc2626, wireB: 0x2563eb, capColor: 0x1d4ed8 },
@@ -191,7 +191,7 @@ export function buildMotors() {
     tabB.position.set(0.75, 4.1, 0);
     unit.add(tabA, tabB);
 
-    unit.traverse((c) => {
+    unit.traverse((c: any) => {
       if (c.isMesh) c.userData.partId = 'motors';
     });
 
@@ -346,7 +346,7 @@ export function buildPropellers() {
     arcGroup.add(badge);
     rotationOverlay.add(arcGroup);
 
-    mountGroup.traverse((c) => {
+    mountGroup.traverse((c: any) => {
       if (c.isMesh && c !== blurDisc && c !== washRing) {
         c.userData.partId = 'propellers';
       }

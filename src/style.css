@@ -1555,3 +1555,75 @@ input[type="range"]::-webkit-slider-thumb {
   .sim-lab-switcher { grid-template-columns: 1fr 1fr; }
   .sim-sliders-3, .sim-sliders-2 { grid-template-columns: 1fr; }
 }
+
+
+/* ==========================================================================
+   tscircuit Live Compiler Views (PCB SVG / Schematic / Assembly / TSX)
+   ========================================================================== */
+.tscircuit-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tscircuit-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(14, 165, 233, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.30);
+  font-size: 11px;
+}
+
+.tsc-badge {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #7dd3fc;
+  letter-spacing: 0.03em;
+}
+
+.tscircuit-stage {
+  background: #060a12;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px;
+  min-height: 390px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.tsc-svg-host {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tsc-svg-host svg {
+  width: 100%;
+  max-height: 410px;
+  height: auto;
+  border-radius: 7px;
+  display: block;
+}
+
+.tsc-code-host {
+  width: 100%;
+  max-height: 400px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #0b1120;
+  color: #bae6fd;
+  font-family: var(--font-mono);
+  font-size: 10.8px;
+  line-height: 1.5;
+  white-space: pre;
+  user-select: text;
+}

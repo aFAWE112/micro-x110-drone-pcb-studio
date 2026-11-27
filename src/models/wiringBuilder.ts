@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MOTOR_LAYOUT } from './motorsAndProps.js';
+import { MOTOR_LAYOUT } from './motorsAndProps';
 
 /**
  * Helper to create a smooth silicone wire tube along 3D control points

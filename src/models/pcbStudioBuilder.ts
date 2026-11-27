@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PCB_LEVELS, PCB_SOLDER_MASKS } from '../data/pcbLearningData.js';
+import { PCB_LEVELS, PCB_SOLDER_MASKS } from '../data/pcbLearningData';
 
 function createCanvas(w, h) {
   const canvas = document.createElement('canvas');
@@ -12,7 +12,12 @@ function createCanvas(w, h) {
  * Draws a rich procedural 2D PCB CAD layout on a <canvas> for both the 3D PCB texture
  * AND the interactive 2D PCB Blueprint modal inspector!
  */
-export function renderPCBCanvasLayout(ctx, w, h, options = {}) {
+export function renderPCBCanvasLayout(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  options: Record<string, any> = {}
+) {
   const {
     level = 1,
     maskColor = '#0f5e36',
@@ -514,6 +519,27 @@ export function renderPCBCanvasLayout(ctx, w, h, options = {}) {
  * Allows peeling apart Top Components, F.Cu, Inner GND Plane, Inner PWR Plane, FR-4 Core, and B.Cu.
  */
 export class PCBStudio3D {
+  root: THREE.Group;
+  stackGroup: THREE.Group;
+  level: number;
+  maskId: string;
+  layerExplode: number;
+  targetLayerExplode: number;
+  showMistakes: boolean;
+  highlightNet: string | null;
+  layerVis: Record<string, boolean>;
+  topCanvas: HTMLCanvasElement;
+  topCtx: CanvasRenderingContext2D;
+  topTexture: THREE.CanvasTexture;
+  fr4Mat: THREE.MeshStandardMaterial;
+  topFaceMat: THREE.MeshStandardMaterial;
+  coreMesh: THREE.Mesh;
+  fcuMesh: THREE.Mesh;
+  in1GndMesh: THREE.Mesh;
+  in2PwrMesh: THREE.Mesh;
+  bcuMesh: THREE.Mesh;
+  compsGroup: THREE.Group;
+
   constructor() {
     this.root = new THREE.Group();
     this.root.name = 'PCBStudio3DWorkbench';

@@ -456,12 +456,15 @@
       <div class="modal-card modal-pcb-xl">
         <div class="modal-head">
           <div>
-            <h2>หลักสูตรออกแบบ PCB โดรน & ระบบสมองกลฝังตัว (Beginner Lv.1 → Senior Hardware Engineer Lv.4)</h2>
-            <p>เรียนรู้จากผังลายทองแดงจริง เปรียบเทียบจุดที่มือใหม่พลาดบ่อย vs มาตรฐาน Senior พร้อมเครื่องคำนวณ IPC-2221 และดาวน์โหลดไฟล์ KiCad (.kicad_pcb)</p>
+            <h2>tscircuit × TypeScript PCB Studio (Beginner Lv.1 → Senior Hardware Engineer Lv.4)</h2>
+            <p>ขับเคลื่อนด้วย <strong>tscircuit (The framework for AI-generated electronics)</strong> คอมไพล์โค้ด TSX เป็น Schematic, PCB SVG, Circuit JSON สดๆ พร้อม 4 ห้องทดลองจำลองฟิสิกส์</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;">
+            <button id="btn-download-cjson" class="btn btn-secondary" title="ดาวน์โหลดไฟล์ Circuit JSON มาตรฐาน tscircuit (.circuit.json)">
+              ⬇ .circuit.json
+            </button>
             <button id="btn-download-kicad" class="btn btn-primary" title="ดาวน์โหลดไฟล์ KiCad (.kicad_pcb) ของระดับที่เลือก">
-              ⬇ ดาวน์โหลด .kicad_pcb
+              ⬇ .kicad_pcb
             </button>
             <button id="btn-close-pcb-lab" class="icon-btn">✕</button>
           </div>
@@ -492,34 +495,55 @@
         </div>
 
         <div class="pcb-studio-grid">
-          <!-- Left Column: Interactive 2D Copper Blueprint & Layer / Net Controls -->
+          <!-- Left Column: Live tscircuit Compiler Views (PCB SVG / Schematic / Assembly / TSX) & Interactive Net Canvas -->
           <div class="pcb-canvas-col">
-            <div class="pcb-canvas-toolbar">
-              <div class="layer-toggles">
-                <button class="chip active" data-pcb-layer="topCu">F.Cu (ทองแดงบน)</button>
-                <button class="chip active" data-pcb-layer="botCu">B.Cu (ทองแดงล่าง/GND)</button>
-                <button class="chip active" data-pcb-layer="in1Gnd">In1.Cu (L2 GND)</button>
-                <button class="chip active" data-pcb-layer="in2Pwr">In2.Cu (L3 PWR)</button>
-                <button class="chip active" data-pcb-layer="silk">F.SilkS (สกรีน)</button>
-              </div>
-              <button id="btn-toggle-mistakes" class="chip chip-danger" title="จำลองข้อผิดพลาดที่มือใหม่ทำบ่อย vs วิธีแก้ของ Senior">
-                ⚠ จำลองจุดพลาดมือใหม่ (Bad Layout)
-              </button>
+            <div class="tscircuit-mode-bar" id="tscircuit-mode-bar">
+              <button class="chip active" data-tview="tsc-pcb">⚡ tscircuit PCB</button>
+              <button class="chip" data-tview="tsc-sch">📐 Schematic</button>
+              <button class="chip" data-tview="tsc-asm">🏭 Assembly</button>
+              <button class="chip" data-tview="tsc-code">💻 TSX Code</button>
+              <button class="chip" data-tview="net-sim">🎨 Net & Mistake</button>
             </div>
 
-            <div class="pcb-blueprint-wrap">
-              <canvas id="pcb-2d-canvas" width="540" height="574"></canvas>
-              <div class="pcb-canvas-legend">
-                <span>คลิกเลือกสัญญาณ (Net Highlight):</span>
-                <div id="pcb-net-buttons" class="pcb-net-pills"></div>
+            <div class="tscircuit-status-bar" id="tscircuit-status-bar">
+              <span class="tsc-badge">tscircuit • @tscircuit/core</span>
+              <span id="tsc-stats-text" class="mono-val">กำลังคอมไพล์วงจร TSX...</span>
+            </div>
+
+            <!-- Live tscircuit SVG / TSX Code Stage -->
+            <div id="tscircuit-stage" class="tscircuit-stage">
+              <div id="tsc-svg-host" class="tsc-svg-host"></div>
+              <pre id="tsc-code-host" class="tsc-code-host" style="display:none;"></pre>
+            </div>
+
+            <!-- Interactive Animated Net Highlight & Beginner Mistake Blueprint (shown in Net & Mistake view) -->
+            <div id="net-sim-stage" style="display:none;">
+              <div class="pcb-canvas-toolbar">
+                <div class="layer-toggles">
+                  <button class="chip active" data-pcb-layer="topCu">F.Cu (บน)</button>
+                  <button class="chip active" data-pcb-layer="botCu">B.Cu (ล่าง)</button>
+                  <button class="chip active" data-pcb-layer="in1Gnd">In1 (GND)</button>
+                  <button class="chip active" data-pcb-layer="in2Pwr">In2 (PWR)</button>
+                  <button class="chip active" data-pcb-layer="silk">Silk</button>
+                </div>
+                <button id="btn-toggle-mistakes" class="chip chip-danger" title="จำลองข้อผิดพลาดที่มือใหม่ทำบ่อย vs วิธีแก้ของ Senior">
+                  ⚠ จุดพลาดมือใหม่
+                </button>
+              </div>
+              <div class="pcb-blueprint-wrap" style="margin-top:6px;">
+                <canvas id="pcb-2d-canvas" width="540" height="574"></canvas>
+                <div class="pcb-canvas-legend">
+                  <span>คลิกเลือกสัญญาณ (Net Highlight):</span>
+                  <div id="pcb-net-buttons" class="pcb-net-pills"></div>
+                </div>
               </div>
             </div>
 
             <div class="pcb-mask-row">
-              <span class="mini-label">สี Solder Mask:</span>
+              <span class="mini-label">สี Solder Mask (3D):</span>
               <div id="pcb-mask-swatches" class="swatches"></div>
               <button id="btn-view-in-3d" class="mini-pill-btn" style="margin-left:auto;">
-                🔍 ซูมดูแผ่นนี้แบบ 3D แยกชั้นเลเยอร์
+                🔍 ซูมดู 3D แยกชั้นเลเยอร์
               </button>
             </div>
           </div>
@@ -712,6 +736,6 @@
     </div>
   </div>
 
-  <script type="module" src="/src/main.js"></script>
+  <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -7,7 +7,10 @@ function createCanvas(w, h) {
   return { canvas, ctx: canvas.getContext('2d') };
 }
 
-function finalizeTexture(canvas, options = {}) {
+function finalizeTexture(
+  canvas: HTMLCanvasElement,
+  options: { srgb?: boolean; repeat?: [number, number] } = {}
+) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = options.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.anisotropy = 8;
@@ -336,7 +339,12 @@ export function createPerfboardTexture() {
   ctx.lineWidth = 3;
   ctx.strokeRect(14, 14, 484, 516);
 
-  const drawSilkBadge = (text, x, y, align = 'left') => {
+  const drawSilkBadge = (
+    text: string,
+    x: number,
+    y: number,
+    align: CanvasTextAlign = 'left'
+  ) => {
     ctx.font = 'bold 17px monospace';
     const w = ctx.measureText(text).width + 12;
     const bx = align === 'left' ? x - 4 : align === 'right' ? x - w + 4 : x - w / 2;

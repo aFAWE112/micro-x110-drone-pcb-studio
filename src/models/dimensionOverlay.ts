@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DRONE_SPECS } from '../data/partsData.js';
-import { createLabelSprite } from '../textures/proceduralTextures.js';
+import { DRONE_SPECS } from '../data/partsData';
+import { createLabelSprite } from '../textures/proceduralTextures';
 
 function createDimLine(p1, p2, color = 0x38bdf8) {
   const geo = new THREE.BufferGeometry().setFromPoints([

@@ -2,31 +2,39 @@ import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { DroneAssembly } from './models/droneAssembly.js';
+import { DroneAssembly } from './models/droneAssembly';
 import {
   PARTS_CATALOG,
   FILAMENT_COLORS,
   WIRING_CONNECTIONS,
   SLICER_PROFILE_02MM,
   DRONE_SPECS,
-} from './data/partsData.js';
+} from './data/partsData';
 import {
   PCB_LEVELS,
   PCB_SOLDER_MASKS,
   PCB_NET_INSPECTOR,
   DRC_CHALLENGES,
-} from './data/pcbLearningData.js';
+} from './data/pcbLearningData';
 import {
   PCBStudio3D,
   renderPCBCanvasLayout,
   generateKiCadPCBContent,
-} from './models/pcbStudioBuilder.js';
+} from './models/pcbStudioBuilder';
 import {
   MosfetOscilloscopeSim,
   ThermalTraceSim,
   EMISignalIntegritySim,
   InteractiveRouterSandbox,
-} from './sim/pcbSimulations.js';
+} from './sim/pcbSimulations';
+import {
+  compileTsCircuitLevel,
+  type CompiledTsCircuitBoard,
+  type PCBLevelNumber,
+} from './circuits/tscircuitEngine';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
+  document.getElementById(id) as T;
 
 // ---------------------------------------------------------------------------
 // 1. Studio WebGL Renderer, Scene, Camera, Lighting & Environment
@@ -173,11 +181,12 @@ const elBomWeightBar = document.getElementById('bom-weight-bar');
 const elPartsList = document.getElementById('parts-list');
 const elToast = document.getElementById('toast');
 
-function showToast(msg) {
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function showToast(msg: string) {
   elToast.textContent = msg;
   elToast.classList.add('show');
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => elToast.classList.remove('show'), 3200);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => elToast.classList.remove('show'), 3200);
 }
 
 function updateBOMTotals() {
@@ -274,17 +283,17 @@ function selectPart(partId, focusCamera = false) {
   }
 }
 
-document.getElementById('btn-isolate').addEventListener('click', (e) => {
+document.getElementById('btn-isolate')!.addEventListener('click', (e) => {
   isolateMode = !isolateMode;
-  e.currentTarget.classList.toggle('active', isolateMode);
+  (e.currentTarget as HTMLElement).classList.toggle('active', isolateMode);
   drone.setSelection(selectedPartId, isolateMode);
 });
 
 // Print Bed Preview Toggle (256x256mm Virtual Slicer Plate!)
-const btnPrintBed = document.getElementById('btn-print-bed');
-const camBtns = document.querySelectorAll('.cam-btn');
+const btnPrintBed = $('btn-print-bed');
+const camBtns = document.querySelectorAll<HTMLElement>('.cam-btn');
 
-function setPrintBedUI(enabled) {
+function setPrintBedUI(enabled: boolean) {
   drone.setPrintBedMode(enabled);
   studioFloorGroup.visible = !enabled;
   btnPrintBed.classList.toggle('active', enabled);
@@ -302,14 +311,14 @@ function setPrintBedUI(enabled) {
 btnPrintBed.addEventListener('click', () => setPrintBedUI(!drone.printBedMode));
 
 // Exploded View controls
-const sliderExplode = document.getElementById('slider-explode');
-const valExplode = document.getElementById('val-explode');
-const btnAssemble = document.getElementById('btn-assemble');
-const btnExplode = document.getElementById('btn-explode');
+const sliderExplode = $<HTMLInputElement>('slider-explode');
+const valExplode = $('val-explode');
+const btnAssemble = $('btn-assemble');
+const btnExplode = $('btn-explode');
 
-function setExplodeUI(pct) {
+function setExplodeUI(pct: number) {
   if (drone.printBedMode) setPrintBedUI(false);
-  sliderExplode.value = pct;
+  sliderExplode.value = String(pct);
   valExplode.textContent = `${pct}%`;
   drone.setExplodeTarget(pct / 100);
   btnAssemble.classList.toggle('active', pct < 50);
@@ -317,7 +326,7 @@ function setExplodeUI(pct) {
   if (pct > 5 && simState.autoHover) toggleAutoHover(false);
 }
 
-sliderExplode.addEventListener('input', (e) => setExplodeUI(Number(e.target.value)));
+sliderExplode.addEventListener('input', (e) => setExplodeUI(Number((e.target as HTMLInputElement).value)));
 btnAssemble.addEventListener('click', () => {
   setExplodeUI(0);
   camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === 'iso'));
@@ -330,43 +339,46 @@ btnExplode.addEventListener('click', () => {
 });
 
 // Display Toggles (Canopy, LEDs, Guards, Dimensions, CW/CCW Arrows, Wiring Highlight)
-document.getElementById('tog-canopy').addEventListener('click', (e) => {
+$('tog-canopy').addEventListener('click', (e) => {
   const next = !drone.canopyEnabled;
   drone.setCanopyVisible(next);
-  e.currentTarget.classList.toggle('active', next);
+  (e.currentTarget as HTMLElement).classList.toggle('active', next);
   updateBOMTotals();
   renderPartsList();
 });
 
-document.getElementById('tog-leds').addEventListener('click', (e) => {
+$('tog-leds').addEventListener('click', (e) => {
   const next = !drone.ledsEnabled;
   drone.setLedsEnabled(next);
-  e.currentTarget.classList.toggle('active', next);
+  (e.currentTarget as HTMLElement).classList.toggle('active', next);
 });
 
-document.getElementById('tog-guards').addEventListener('click', (e) => {
+$('tog-guards').addEventListener('click', (e) => {
   const next = !drone.guardsEnabled;
   drone.setGuardsVisible(next);
-  e.currentTarget.classList.toggle('active', next);
+  (e.currentTarget as HTMLElement).classList.toggle('active', next);
   updateBOMTotals();
   renderPartsList();
 });
 
-document.getElementById('tog-dims').addEventListener('click', (e) => {
-  const next = !e.currentTarget.classList.contains('active');
-  e.currentTarget.classList.toggle('active', next);
+$('tog-dims').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
+  const next = !el.classList.contains('active');
+  el.classList.toggle('active', next);
   drone.setDimensionsVisible(next);
 });
 
-document.getElementById('tog-arrows').addEventListener('click', (e) => {
-  const next = !e.currentTarget.classList.contains('active');
-  e.currentTarget.classList.toggle('active', next);
+$('tog-arrows').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
+  const next = !el.classList.contains('active');
+  el.classList.toggle('active', next);
   drone.setRotationArrowsVisible(next);
 });
 
-document.getElementById('tog-wiring').addEventListener('click', (e) => {
-  const next = !e.currentTarget.classList.contains('active');
-  e.currentTarget.classList.toggle('active', next);
+$('tog-wiring').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
+  const next = !el.classList.contains('active');
+  el.classList.toggle('active', next);
   drone.setWiringHighlight(next);
   if (next && Number(sliderExplode.value) > 20) setExplodeUI(0);
 });
@@ -388,28 +400,28 @@ FILAMENT_COLORS.forEach((c, idx) => {
 });
 
 // Live Flight & PID Hover Simulator
-const sliderThrottle = document.getElementById('slider-throttle');
-const valThrottle = document.getElementById('val-throttle');
-const sliderPitch = document.getElementById('slider-pitch');
-const valPitch = document.getElementById('val-pitch');
-const sliderRoll = document.getElementById('slider-roll');
-const valRoll = document.getElementById('val-roll');
-const sliderYaw = document.getElementById('slider-yaw');
-const valYaw = document.getElementById('val-yaw');
-const btnHover = document.getElementById('btn-hover');
+const sliderThrottle = $<HTMLInputElement>('slider-throttle');
+const valThrottle = $('val-throttle');
+const sliderPitch = $<HTMLInputElement>('slider-pitch');
+const valPitch = $('val-pitch');
+const sliderRoll = $<HTMLInputElement>('slider-roll');
+const valRoll = $('val-roll');
+const sliderYaw = $<HTMLInputElement>('slider-yaw');
+const valYaw = $('val-yaw');
+const btnHover = $('btn-hover');
 
-function toggleAutoHover(force) {
+function toggleAutoHover(force?: boolean) {
   simState.autoHover = typeof force === 'boolean' ? force : !simState.autoHover;
   btnHover.classList.toggle('active', simState.autoHover);
   btnHover.textContent = simState.autoHover ? '■ Stop Hover' : '▶ Auto Hover';
   if (simState.autoHover) {
     if (drone.printBedMode) setPrintBedUI(false);
     setExplodeUI(0);
-    sliderThrottle.value = 54;
+    sliderThrottle.value = '54';
     valThrottle.textContent = '54%';
   } else {
     simState.throttle = 0;
-    sliderThrottle.value = 0;
+    sliderThrottle.value = '0';
     valThrottle.textContent = '0%';
   }
 }
@@ -418,22 +430,25 @@ btnHover.addEventListener('click', () => toggleAutoHover());
 sliderThrottle.addEventListener('input', (e) => {
   if (simState.autoHover) toggleAutoHover(false);
   if (drone.printBedMode) setPrintBedUI(false);
-  const v = Number(e.target.value);
+  const v = Number((e.target as HTMLInputElement).value);
   simState.throttle = v / 100;
   valThrottle.textContent = `${v}%`;
   if (v > 0 && Number(sliderExplode.value) > 0) setExplodeUI(0);
 });
 sliderPitch.addEventListener('input', (e) => {
-  simState.pitch = Number(e.target.value) / 100;
-  valPitch.textContent = e.target.value;
+  const val = (e.target as HTMLInputElement).value;
+  simState.pitch = Number(val) / 100;
+  valPitch.textContent = val;
 });
 sliderRoll.addEventListener('input', (e) => {
-  simState.roll = Number(e.target.value) / 100;
-  valRoll.textContent = e.target.value;
+  const val = (e.target as HTMLInputElement).value;
+  simState.roll = Number(val) / 100;
+  valRoll.textContent = val;
 });
 sliderYaw.addEventListener('input', (e) => {
-  simState.yaw = Number(e.target.value) / 100;
-  valYaw.textContent = e.target.value;
+  const val = (e.target as HTMLInputElement).value;
+  simState.yaw = Number(val) / 100;
+  valYaw.textContent = val;
 });
 
 // Camera Presets
@@ -446,19 +461,19 @@ camBtns.forEach((btn) => {
     }
     camBtns.forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
-    const preset = CAMERA_PRESETS[btn.dataset.cam];
+    const preset = CAMERA_PRESETS[btn.dataset.cam as keyof typeof CAMERA_PRESETS];
     if (preset) animateCameraTo(preset.pos, preset.target);
   });
 });
 
 // Panel Collapses
-document.getElementById('toggle-left').addEventListener('click', (e) => {
-  const col = document.getElementById('panel-left').classList.toggle('collapsed');
-  e.currentTarget.textContent = col ? '▶' : '◀';
+$('toggle-left').addEventListener('click', (e) => {
+  const col = $('panel-left').classList.toggle('collapsed');
+  (e.currentTarget as HTMLElement).textContent = col ? '▶' : '◀';
 });
-document.getElementById('toggle-right').addEventListener('click', (e) => {
-  const col = document.getElementById('panel-right').classList.toggle('collapsed');
-  e.currentTarget.textContent = col ? '◀' : '▶';
+$('toggle-right').addEventListener('click', (e) => {
+  const col = $('panel-right').classList.toggle('collapsed');
+  (e.currentTarget as HTMLElement).textContent = col ? '◀' : '▶';
 });
 
 // 4-Tab Engineering Guide Modal
@@ -481,34 +496,34 @@ SLICER_PROFILE_02MM.forEach((row) => {
   slicerTbody.appendChild(tr);
 });
 
-const tabBtns = document.querySelectorAll('#guide-tabs .tab-btn');
-const tabPanes = document.querySelectorAll('.tab-pane');
+const tabBtns = document.querySelectorAll<HTMLElement>('#guide-tabs .tab-btn');
+const tabPanes = document.querySelectorAll<HTMLElement>('.tab-pane');
 tabBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     tabBtns.forEach((b) => b.classList.remove('active'));
     tabPanes.forEach((p) => p.classList.remove('active'));
     btn.classList.add('active');
-    document.getElementById(btn.dataset.tab).classList.add('active');
+    $(btn.dataset.tab!).classList.add('active');
   });
 });
 
-document.getElementById('btn-schematic').addEventListener('click', () => (guideModal.style.display = 'grid'));
-document.getElementById('btn-close-modal').addEventListener('click', () => (guideModal.style.display = 'none'));
+$('btn-schematic').addEventListener('click', () => (guideModal.style.display = 'grid'));
+$('btn-close-modal').addEventListener('click', () => (guideModal.style.display = 'none'));
 guideModal.addEventListener('click', (e) => {
   if (e.target === guideModal) guideModal.style.display = 'none';
 });
 
 // Multi-STL Support-Free Export Modal
-const stlModal = document.getElementById('stl-modal');
-document.getElementById('btn-export-stl').addEventListener('click', () => (stlModal.style.display = 'grid'));
-document.getElementById('btn-close-stl').addEventListener('click', () => (stlModal.style.display = 'none'));
+const stlModal = $('stl-modal');
+$('btn-export-stl').addEventListener('click', () => (stlModal.style.display = 'grid'));
+$('btn-close-stl').addEventListener('click', () => (stlModal.style.display = 'none'));
 stlModal.addEventListener('click', (e) => {
   if (e.target === stlModal) stlModal.style.display = 'none';
 });
 
-document.querySelectorAll('[data-stl]').forEach((btn) => {
+document.querySelectorAll<HTMLElement>('[data-stl]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const mode = btn.dataset.stl;
+    const mode = btn.dataset.stl!;
     const filename = drone.exportSTL(mode);
     stlModal.style.display = 'none';
     showToast(`ดาวน์โหลด ${filename} เรียบร้อย (วางเรียบ Z=0, Support: OFF)`);
@@ -598,7 +613,7 @@ function animate() {
 
   // Live 60 FPS PCB Blueprint & Active Physics Simulation Labs (when PCB Studio modal is open)
   if (pcbLabModal && pcbLabModal.style.display !== 'none') {
-    redraw2DPCBBlueprint();
+    if (activeTscView === 'net-sim') redraw2DPCBBlueprint();
     if (activePcbSubTab === 'ptab-sims') {
       if (activeSimLab === 'sim-mosfet') mosfetSim.update(dt);
       else if (activeSimLab === 'sim-thermal') thermalSim.update(dt);
@@ -615,16 +630,83 @@ function animate() {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Interactive PCB Engineering & Learning Studio (Beginner Lv.1 -> Senior Lv.4)
+// 7. Interactive tscircuit × TypeScript PCB Studio (Beginner Lv.1 -> Senior Lv.4)
 // ---------------------------------------------------------------------------
-const pcbLabModal = document.getElementById('pcb-lab-modal');
-const pcb2DCanvas = document.getElementById('pcb-2d-canvas');
-const pcb2DCtx = pcb2DCanvas.getContext('2d');
-const btnPcb3D = document.getElementById('btn-pcb-3d');
-const sliderPcbPeel = document.getElementById('slider-pcb-peel');
-const valPcbPeel = document.getElementById('val-pcb-peel');
+const pcbLabModal = $('pcb-lab-modal');
+const pcb2DCanvas = $<HTMLCanvasElement>('pcb-2d-canvas');
+const pcb2DCtx = pcb2DCanvas.getContext('2d')!;
+const btnPcb3D = $('btn-pcb-3d');
+const sliderPcbPeel = $<HTMLInputElement>('slider-pcb-peel');
+const valPcbPeel = $('val-pcb-peel');
 
-function setPCBWorkbenchMode(enabled) {
+const tscStage = $('tscircuit-stage');
+const netSimStage = $('net-sim-stage');
+const tscSvgHost = $('tsc-svg-host');
+const tscCodeHost = $('tsc-code-host');
+const tscStatsText = $('tsc-stats-text');
+
+let activeTscView: 'tsc-pcb' | 'tsc-sch' | 'tsc-asm' | 'tsc-code' | 'net-sim' = 'tsc-pcb';
+let lastCompiledBoard: CompiledTsCircuitBoard | null = null;
+
+function renderActiveTsCircuitView() {
+  if (activeTscView === 'net-sim') {
+    tscStage.style.display = 'none';
+    netSimStage.style.display = 'block';
+    redraw2DPCBBlueprint();
+    return;
+  }
+
+  tscStage.style.display = 'flex';
+  netSimStage.style.display = 'none';
+
+  if (!lastCompiledBoard) {
+    tscSvgHost.style.display = 'flex';
+    tscCodeHost.style.display = 'none';
+    tscSvgHost.innerHTML = `<div style="color:#7dd3fc;font-family:var(--font-mono);font-size:12px;">⚡ กำลังคอมไพล์ tscircuit TSX → Circuit JSON...</div>`;
+    return;
+  }
+
+  if (activeTscView === 'tsc-code') {
+    tscSvgHost.style.display = 'none';
+    tscCodeHost.style.display = 'block';
+    tscCodeHost.textContent = lastCompiledBoard.tsxSource;
+  } else {
+    tscSvgHost.style.display = 'flex';
+    tscCodeHost.style.display = 'none';
+    tscSvgHost.innerHTML =
+      activeTscView === 'tsc-sch'
+        ? lastCompiledBoard.schematicSvg
+        : activeTscView === 'tsc-asm'
+        ? lastCompiledBoard.assemblySvg
+        : lastCompiledBoard.pcbSvg;
+  }
+}
+
+async function compileAndShowTsCircuit(lv: PCBLevelNumber) {
+  tscStatsText.textContent = `กำลังคอมไพล์ Lv.${lv} TSX...`;
+  try {
+    const compiled = await compileTsCircuitLevel(lv);
+    lastCompiledBoard = compiled;
+    const st = compiled.stats;
+    tscStatsText.textContent = `${st.components} Parts • ${st.traces} Traces • ${st.pads} Pads • ${st.vias} Vias`;
+    renderActiveTsCircuitView();
+  } catch (err) {
+    console.error('tscircuit compile error:', err);
+    tscStatsText.textContent = 'Compile warning — fallback active';
+  }
+}
+
+document.querySelectorAll<HTMLElement>('#tscircuit-mode-bar [data-tview]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeTscView = btn.dataset.tview as typeof activeTscView;
+    document
+      .querySelectorAll<HTMLElement>('#tscircuit-mode-bar [data-tview]')
+      .forEach((b) => b.classList.toggle('active', b === btn));
+    renderActiveTsCircuitView();
+  });
+});
+
+function setPCBWorkbenchMode(enabled: boolean) {
   pcbWorkbenchMode = enabled;
   if (enabled && drone.printBedMode) setPrintBedUI(false);
   drone.root.visible = !enabled;
@@ -642,30 +724,30 @@ function setPCBWorkbenchMode(enabled) {
 
 btnPcb3D.addEventListener('click', () => setPCBWorkbenchMode(!pcbWorkbenchMode));
 
-document.getElementById('btn-quick-peel').addEventListener('click', () => {
+$('btn-quick-peel').addEventListener('click', () => {
   if (!pcbWorkbenchMode) setPCBWorkbenchMode(true);
   const nextPct = Number(sliderPcbPeel.value) > 30 ? 0 : 85;
-  sliderPcbPeel.value = nextPct;
+  sliderPcbPeel.value = String(nextPct);
   valPcbPeel.textContent = `${nextPct}%`;
   pcbStudio3D.setLayerExplode(nextPct / 100);
 });
 
 sliderPcbPeel.addEventListener('input', (e) => {
   if (!pcbWorkbenchMode) setPCBWorkbenchMode(true);
-  const pct = Number(e.target.value);
+  const pct = Number((e.target as HTMLInputElement).value);
   valPcbPeel.textContent = `${pct}%`;
   pcbStudio3D.setLayerExplode(pct / 100);
 });
 
-function syncPCBLevelUI(lv) {
-  const levelNum = Number(lv) || 1;
+function syncPCBLevelUI(lv: number) {
+  const levelNum = (Math.max(1, Math.min(4, Number(lv) || 1))) as PCBLevelNumber;
   pcbStudio3D.setLevel(levelNum);
 
   // Sync quick pills & modal stage buttons
-  document.querySelectorAll('[data-pcb-lv]').forEach((b) => {
+  document.querySelectorAll<HTMLElement>('[data-pcb-lv]').forEach((b) => {
     b.classList.toggle('active', Number(b.dataset.pcbLv) === levelNum);
   });
-  document.querySelectorAll('#pcb-modal-levels .pcb-stage-btn').forEach((b) => {
+  document.querySelectorAll<HTMLElement>('#pcb-modal-levels .pcb-stage-btn').forEach((b) => {
     b.classList.toggle('active', Number(b.dataset.lv) === levelNum);
   });
 
@@ -679,7 +761,7 @@ function syncPCBLevelUI(lv) {
   renderPartsList();
 
   // Render Lesson & Stackup Content in Modal
-  document.getElementById('pcb-lesson-header').innerHTML = `
+  $('pcb-lesson-header').innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
       <strong style="font-size:14px;color:#fff;">${info.titleTh}</strong>
       <span class="pin-badge">${info.badge}</span>
@@ -694,13 +776,13 @@ function syncPCBLevelUI(lv) {
     </div>
   `;
 
-  const skillsUl = document.getElementById('pcb-skills-list');
+  const skillsUl = $('pcb-skills-list');
   skillsUl.innerHTML = info.keySkillsTh.map((s) => `<li>${s}</li>`).join('');
 
-  document.getElementById('pcb-mistake-text').textContent = info.mistakesVsSeniorTh.mistake;
-  document.getElementById('pcb-senior-text').textContent = info.mistakesVsSeniorTh.seniorFix;
+  $('pcb-mistake-text').textContent = info.mistakesVsSeniorTh.mistake;
+  $('pcb-senior-text').textContent = info.mistakesVsSeniorTh.seniorFix;
 
-  const stackupEl = document.getElementById('pcb-stackup-list');
+  const stackupEl = $('pcb-stackup-list');
   stackupEl.innerHTML = info.stackup
     .map(
       (st) => `
@@ -717,6 +799,7 @@ function syncPCBLevelUI(lv) {
     .join('');
 
   redraw2DPCBBlueprint();
+  void compileAndShowTsCircuit(levelNum);
 }
 
 function redraw2DPCBBlueprint() {
@@ -738,23 +821,23 @@ function redraw2DPCBBlueprint() {
 }
 
 // Level buttons (Left dock + Modal bar)
-document.querySelectorAll('[data-pcb-lv]').forEach((btn) => {
+document.querySelectorAll<HTMLElement>('[data-pcb-lv]').forEach((btn) => {
   btn.addEventListener('click', () => {
     syncPCBLevelUI(Number(btn.dataset.pcbLv));
     if (!pcbWorkbenchMode) setPCBWorkbenchMode(true);
   });
 });
 
-document.querySelectorAll('#pcb-modal-levels .pcb-stage-btn').forEach((btn) => {
+document.querySelectorAll<HTMLElement>('#pcb-modal-levels .pcb-stage-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     syncPCBLevelUI(Number(btn.dataset.lv));
   });
 });
 
 // Layer Toggles in PCB Modal
-document.querySelectorAll('[data-pcb-layer]').forEach((btn) => {
+document.querySelectorAll<HTMLElement>('[data-pcb-layer]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    const key = btn.dataset.pcbLayer;
+    const key = btn.dataset.pcbLayer!;
     const active = pcbStudio3D.toggleLayer(key);
     btn.classList.toggle('active', active);
     redraw2DPCBBlueprint();
@@ -762,20 +845,20 @@ document.querySelectorAll('[data-pcb-layer]').forEach((btn) => {
 });
 
 // Beginner Mistake vs Senior Fix Toggle
-const btnMistakes = document.getElementById('btn-toggle-mistakes');
+const btnMistakes = $('btn-toggle-mistakes');
 btnMistakes.addEventListener('click', () => {
   const next = !pcbStudio3D.showMistakes;
   pcbStudio3D.setMistakesMode(next);
   btnMistakes.classList.toggle('active', next);
   btnMistakes.textContent = next
-    ? '✅ กำลังแสดงจุดพลาดมือใหม่ (คลิกเพื่อแก้แบบ Senior)'
-    : '⚠ จำลองจุดพลาดมือใหม่ (Bad Layout)';
+    ? '✅ แสดงจุดพลาด (คลิกแก้)'
+    : '⚠ จุดพลาดมือใหม่';
   redraw2DPCBBlueprint();
 });
 
 // Net Highlight Buttons & Netlist Detail Table
-const netBtnsWrap = document.getElementById('pcb-net-buttons');
-const netDetailList = document.getElementById('pcb-net-detail-list');
+const netBtnsWrap = $('pcb-net-buttons');
+const netDetailList = $('pcb-net-detail-list');
 PCB_NET_INSPECTOR.forEach((net) => {
   const b = document.createElement('button');
   b.className = 'chip';
@@ -783,7 +866,7 @@ PCB_NET_INSPECTOR.forEach((net) => {
   b.innerHTML = `<span class="sig-dot" style="background:${net.color}"></span>${net.id}`;
   b.addEventListener('click', () => {
     const activeNet = pcbStudio3D.setHighlightNet(net.id);
-    netBtnsWrap.querySelectorAll('.chip').forEach((c) => {
+    netBtnsWrap.querySelectorAll<HTMLElement>('.chip').forEach((c) => {
       c.classList.toggle('active', c.dataset.netId === activeNet);
     });
     redraw2DPCBBlueprint();
@@ -803,7 +886,7 @@ PCB_NET_INSPECTOR.forEach((net) => {
 });
 
 // Solder Mask Swatches
-const maskSwatches = document.getElementById('pcb-mask-swatches');
+const maskSwatches = $('pcb-mask-swatches');
 PCB_SOLDER_MASKS.forEach((m, idx) => {
   const dot = document.createElement('button');
   dot.className = `swatch${idx === 0 ? ' active' : ''}`;
@@ -822,29 +905,29 @@ PCB_SOLDER_MASKS.forEach((m, idx) => {
 let activePcbSubTab = 'ptab-sims';
 let activeSimLab = 'sim-mosfet';
 
-const pcbSubTabBtns = document.querySelectorAll('#pcb-sub-tabs .tab-btn');
-const pcbSubTabPanes = document.querySelectorAll('.pcb-tab-pane');
+const pcbSubTabBtns = document.querySelectorAll<HTMLElement>('#pcb-sub-tabs .tab-btn');
+const pcbSubTabPanes = document.querySelectorAll<HTMLElement>('.pcb-tab-pane');
 pcbSubTabBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    activePcbSubTab = btn.dataset.pcbtab;
+    activePcbSubTab = btn.dataset.pcbtab!;
     pcbSubTabBtns.forEach((b) => b.classList.remove('active'));
     pcbSubTabPanes.forEach((p) => p.classList.remove('active'));
     btn.classList.add('active');
-    document.getElementById(activePcbSubTab).classList.add('active');
+    $(activePcbSubTab).classList.add('active');
   });
 });
 
 // ---------------------------------------------------------------------------
 // 8. 4 Real-Time Interactive Physics & Routing Simulation Labs
 // ---------------------------------------------------------------------------
-const mosfetSim = new MosfetOscilloscopeSim(document.getElementById('canvas-sim-mosfet'));
-const thermalSim = new ThermalTraceSim(document.getElementById('canvas-sim-thermal'));
-const emiSim = new EMISignalIntegritySim(document.getElementById('canvas-sim-emi'));
+const mosfetSim = new MosfetOscilloscopeSim($<HTMLCanvasElement>('canvas-sim-mosfet'));
+const thermalSim = new ThermalTraceSim($<HTMLCanvasElement>('canvas-sim-thermal'));
+const emiSim = new EMISignalIntegritySim($<HTMLCanvasElement>('canvas-sim-emi'));
 
-const routerScoreEl = document.getElementById('router-score');
-const routerErrorsEl = document.getElementById('router-errors');
+const routerScoreEl = $('router-score');
+const routerErrorsEl = $('router-errors');
 const routerSandbox = new InteractiveRouterSandbox(
-  document.getElementById('canvas-sim-router'),
+  $<HTMLCanvasElement>('canvas-sim-router'),
   (report) => {
     routerScoreEl.textContent = `DRC Score: ${report.score}%`;
     routerScoreEl.className = `mono-val ${report.passed ? 'green' : report.score >= 60 ? 'orange' : ''}`;
@@ -859,21 +942,21 @@ const routerSandbox = new InteractiveRouterSandbox(
 );
 
 // Lab Switcher (Lab 1..4)
-const simLabBtns = document.querySelectorAll('#sim-lab-switcher .sim-lab-pill');
-const simLabPanes = document.querySelectorAll('.sim-pane');
+const simLabBtns = document.querySelectorAll<HTMLElement>('#sim-lab-switcher .sim-lab-pill');
+const simLabPanes = document.querySelectorAll<HTMLElement>('.sim-pane');
 simLabBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    activeSimLab = btn.dataset.simlab;
+    activeSimLab = btn.dataset.simlab!;
     simLabBtns.forEach((b) => b.classList.remove('active'));
     simLabPanes.forEach((p) => p.classList.remove('active'));
     btn.classList.add('active');
-    document.getElementById(activeSimLab).classList.add('active');
+    $(activeSimLab).classList.add('active');
     if (activeSimLab === 'sim-router') routerSandbox.draw();
   });
 });
 
 // Lab 1 Controls (MOSFET Oscilloscope & Fault Injection)
-const sim1Insight = document.getElementById('sim1-insight');
+const sim1Insight = $('sim1-insight');
 function refreshSim1Insight() {
   const s = mosfetSim.state;
   if (!s.hasDiode) {
@@ -889,51 +972,54 @@ function refreshSim1Insight() {
   }
 }
 
-document.getElementById('sim1-tog-diode').addEventListener('click', (e) => {
+$('sim1-tog-diode').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
   mosfetSim.state.hasDiode = !mosfetSim.state.hasDiode;
-  e.currentTarget.classList.toggle('active', mosfetSim.state.hasDiode);
-  e.currentTarget.classList.toggle('chip-danger', !mosfetSim.state.hasDiode);
-  e.currentTarget.textContent = mosfetSim.state.hasDiode ? '✅ ไดโอด 1N5819 (Flyback)' : '❌ ถอดไดโอด 1N5819 ออก!';
+  el.classList.toggle('active', mosfetSim.state.hasDiode);
+  el.classList.toggle('chip-danger', !mosfetSim.state.hasDiode);
+  el.textContent = mosfetSim.state.hasDiode ? '✅ ไดโอด 1N5819 (Flyback)' : '❌ ถอดไดโอด 1N5819 ออก!';
   refreshSim1Insight();
 });
-document.getElementById('sim1-tog-pulldown').addEventListener('click', (e) => {
+$('sim1-tog-pulldown').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
   mosfetSim.state.hasPullDown = !mosfetSim.state.hasPullDown;
-  e.currentTarget.classList.toggle('active', mosfetSim.state.hasPullDown);
-  e.currentTarget.classList.toggle('chip-danger', !mosfetSim.state.hasPullDown);
-  e.currentTarget.textContent = mosfetSim.state.hasPullDown ? '✅ R 10kΩ Pull-Down' : '❌ ถอด R 10kΩ ออก!';
+  el.classList.toggle('active', mosfetSim.state.hasPullDown);
+  el.classList.toggle('chip-danger', !mosfetSim.state.hasPullDown);
+  el.textContent = mosfetSim.state.hasPullDown ? '✅ R 10kΩ Pull-Down' : '❌ ถอด R 10kΩ ออก!';
   refreshSim1Insight();
 });
-document.getElementById('sim1-tog-cap').addEventListener('click', (e) => {
+$('sim1-tog-cap').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
   mosfetSim.state.hasBulkCap = !mosfetSim.state.hasBulkCap;
-  e.currentTarget.classList.toggle('active', mosfetSim.state.hasBulkCap);
-  e.currentTarget.classList.toggle('chip-danger', !mosfetSim.state.hasBulkCap);
-  e.currentTarget.textContent = mosfetSim.state.hasBulkCap ? '✅ Cap 470µF กันไฟตก' : '❌ ถอด Cap 470µF ออก!';
+  el.classList.toggle('active', mosfetSim.state.hasBulkCap);
+  el.classList.toggle('chip-danger', !mosfetSim.state.hasBulkCap);
+  el.textContent = mosfetSim.state.hasBulkCap ? '✅ Cap 470µF กันไฟตก' : '❌ ถอด Cap 470µF ออก!';
   refreshSim1Insight();
 });
-document.getElementById('sim1-btn-boot').addEventListener('click', () => {
+$('sim1-btn-boot').addEventListener('click', () => {
   mosfetSim.triggerBootTest();
   refreshSim1Insight();
 });
-document.getElementById('sim1-btn-punch').addEventListener('click', () => {
+$('sim1-btn-punch').addEventListener('click', () => {
   mosfetSim.triggerThrottlePunch();
   refreshSim1Insight();
 });
-document.getElementById('sim1-duty').addEventListener('input', (e) => {
-  mosfetSim.state.duty = Number(e.target.value);
-  document.getElementById('sim1-duty-val').textContent = `${mosfetSim.state.duty}%`;
+$('sim1-duty').addEventListener('input', (e) => {
+  mosfetSim.state.duty = Number((e.target as HTMLInputElement).value);
+  $('sim1-duty-val').textContent = `${mosfetSim.state.duty}%`;
 });
-document.getElementById('sim1-freq').addEventListener('input', (e) => {
-  mosfetSim.state.freqKhz = Number(e.target.value);
-  document.getElementById('sim1-freq-val').textContent = `${mosfetSim.state.freqKhz} kHz`;
+$('sim1-freq').addEventListener('input', (e) => {
+  mosfetSim.state.freqKhz = Number((e.target as HTMLInputElement).value);
+  $('sim1-freq-val').textContent = `${mosfetSim.state.freqKhz} kHz`;
 });
-document.getElementById('sim1-rgate').addEventListener('input', (e) => {
-  mosfetSim.state.rGate = Number(e.target.value);
-  document.getElementById('sim1-rgate-val').textContent = `${mosfetSim.state.rGate} Ω`;
+$('sim1-rgate').addEventListener('input', (e) => {
+  mosfetSim.state.rGate = Number((e.target as HTMLInputElement).value);
+  $('sim1-rgate-val').textContent = `${mosfetSim.state.rGate} Ω`;
   refreshSim1Insight();
 });
 
 // Lab 2 Controls (FLIR Thermal Camera & IPC-2221 Trace Burnout)
-const sim2Insight = document.getElementById('sim2-insight');
+const sim2Insight = $('sim2-insight');
 function refreshSim2Insight() {
   const phys = thermalSim.computePhysics();
   sim2Insight.innerHTML =
@@ -941,77 +1027,78 @@ function refreshSim2Insight() {
       ? `🔥 <strong>ลายทองแดงไหม้ (${phys.maxTempC.toFixed(0)}°C > 130°C)!</strong> สำหรับกระแส ${thermalSim.state.currentA}A (${thermalSim.state.copperOz}oz) มาตรฐาน IPC-2221 แนะนำความกว้าง ≥ <strong>${phys.recWidthMm.toFixed(2)} mm</strong> และเจาะ Via ขนานกันอย่างน้อย <strong>${phys.recVias} รู</strong>`
       : `✅ <strong>ปลอดภัย (${phys.maxTempC.toFixed(1)}°C):</strong> ความต้านทานรางไฟ ${phys.hotResMOhm.toFixed(1)} mΩ • แรงดันตก ${phys.vDropMv.toFixed(1)} mV • สูญเสียกำลังงาน ${phys.powerLossW.toFixed(2)}W (แนะนำ ≥ ${phys.recWidthMm.toFixed(2)} mm, ${phys.recVias} Vias)`;
 }
-document.getElementById('sim2-width').addEventListener('input', (e) => {
-  thermalSim.state.traceWidthMm = Number(e.target.value);
-  document.getElementById('sim2-width-val').textContent = `${thermalSim.state.traceWidthMm.toFixed(2)} mm`;
+$('sim2-width').addEventListener('input', (e) => {
+  thermalSim.state.traceWidthMm = Number((e.target as HTMLInputElement).value);
+  $('sim2-width-val').textContent = `${thermalSim.state.traceWidthMm.toFixed(2)} mm`;
   refreshSim2Insight();
 });
-document.getElementById('sim2-curr').addEventListener('input', (e) => {
-  thermalSim.state.currentA = Number(e.target.value);
-  document.getElementById('sim2-curr-val').textContent = `${thermalSim.state.currentA.toFixed(1)} A`;
+$('sim2-curr').addEventListener('input', (e) => {
+  thermalSim.state.currentA = Number((e.target as HTMLInputElement).value);
+  $('sim2-curr-val').textContent = `${thermalSim.state.currentA.toFixed(1)} A`;
   refreshSim2Insight();
 });
-document.getElementById('sim2-vias').addEventListener('input', (e) => {
-  thermalSim.state.viaCount = Number(e.target.value);
-  document.getElementById('sim2-vias-val').textContent = `${thermalSim.state.viaCount} Via${thermalSim.state.viaCount > 1 ? 's' : ''}`;
+$('sim2-vias').addEventListener('input', (e) => {
+  thermalSim.state.viaCount = Number((e.target as HTMLInputElement).value);
+  $('sim2-vias-val').textContent = `${thermalSim.state.viaCount} Via${thermalSim.state.viaCount > 1 ? 's' : ''}`;
   refreshSim2Insight();
 });
-document.getElementById('sim2-cu-1oz').addEventListener('click', (e) => {
+$('sim2-cu-1oz').addEventListener('click', (e) => {
   thermalSim.state.copperOz = 1;
-  e.currentTarget.classList.add('active');
-  document.getElementById('sim2-cu-2oz').classList.remove('active');
+  (e.currentTarget as HTMLElement).classList.add('active');
+  $('sim2-cu-2oz').classList.remove('active');
   refreshSim2Insight();
 });
-document.getElementById('sim2-cu-2oz').addEventListener('click', (e) => {
+$('sim2-cu-2oz').addEventListener('click', (e) => {
   thermalSim.state.copperOz = 2;
-  e.currentTarget.classList.add('active');
-  document.getElementById('sim2-cu-1oz').classList.remove('active');
+  (e.currentTarget as HTMLElement).classList.add('active');
+  $('sim2-cu-1oz').classList.remove('active');
   refreshSim2Insight();
 });
 
 // Lab 3 Controls (EMI Return Current, Gyro Noise & RF Antenna Keep-Out)
-document.querySelectorAll('[data-emi-arch]').forEach((btn) => {
+document.querySelectorAll<HTMLElement>('[data-emi-arch]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    emiSim.state.arch = btn.dataset.emiArch;
+    emiSim.state.arch = btn.dataset.emiArch!;
     document.querySelectorAll('[data-emi-arch]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
   });
 });
-document.getElementById('sim3-tog-ant').addEventListener('click', (e) => {
+$('sim3-tog-ant').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
   emiSim.state.copperUnderAnt = !emiSim.state.copperUnderAnt;
-  e.currentTarget.classList.toggle('active', emiSim.state.copperUnderAnt);
-  e.currentTarget.classList.toggle('chip-danger', emiSim.state.copperUnderAnt);
-  e.currentTarget.textContent = emiSim.state.copperUnderAnt
+  el.classList.toggle('active', emiSim.state.copperUnderAnt);
+  el.classList.toggle('chip-danger', emiSim.state.copperUnderAnt);
+  el.textContent = emiSim.state.copperUnderAnt
     ? '⚠ ทองแดงบังเสา Wi-Fi (RSSI แย่)'
     : '✅ เว้นเขต Keep-Out เสา Wi-Fi (ระยะ 38m)';
 });
-document.getElementById('sim3-thr').addEventListener('input', (e) => {
-  emiSim.state.motorThrottle = Number(e.target.value);
-  document.getElementById('sim3-thr-val').textContent = `${emiSim.state.motorThrottle}%`;
+$('sim3-thr').addEventListener('input', (e) => {
+  emiSim.state.motorThrottle = Number((e.target as HTMLInputElement).value);
+  $('sim3-thr-val').textContent = `${emiSim.state.motorThrottle}%`;
 });
 
 // Lab 4 Controls (Interactive Hands-On PCB Router Sandbox)
-document.querySelectorAll('[data-rnet]').forEach((btn) => {
+document.querySelectorAll<HTMLElement>('[data-rnet]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    routerSandbox.toolNet = btn.dataset.rnet;
+    routerSandbox.toolNet = btn.dataset.rnet!;
     document.querySelectorAll('[data-rnet]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
   });
 });
-document.querySelectorAll('[data-rwidth]').forEach((btn) => {
+document.querySelectorAll<HTMLElement>('[data-rwidth]').forEach((btn) => {
   btn.addEventListener('click', () => {
     routerSandbox.toolWidthMm = Number(btn.dataset.rwidth);
     document.querySelectorAll('[data-rwidth]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
   });
 });
-document.getElementById('r-btn-undo').addEventListener('click', () => routerSandbox.undo());
-document.getElementById('r-btn-clear').addEventListener('click', () => routerSandbox.clearAll());
-document.getElementById('r-btn-bad').addEventListener('click', () => routerSandbox.loadBeginnerMistakes());
-document.getElementById('r-btn-solve').addEventListener('click', () => routerSandbox.loadSeniorSolution());
+$('r-btn-undo').addEventListener('click', () => routerSandbox.undo());
+$('r-btn-clear').addEventListener('click', () => routerSandbox.clearAll());
+$('r-btn-bad').addEventListener('click', () => routerSandbox.loadBeginnerMistakes());
+$('r-btn-solve').addEventListener('click', () => routerSandbox.loadSeniorSolution());
 
 // 6-Point DRC Interactive Inspector
-const drcListEl = document.getElementById('drc-list');
+const drcListEl = $('drc-list');
 DRC_CHALLENGES.forEach((d) => {
   const item = document.createElement('div');
   item.className = 'drc-item';
@@ -1025,47 +1112,66 @@ DRC_CHALLENGES.forEach((d) => {
     <div class="drc-fix">✔ วิธีแก้ระดับ Senior: ${d.fixTh}</div>
   `;
   item.addEventListener('click', () => {
+    activeTscView = 'net-sim';
+    document
+      .querySelectorAll<HTMLElement>('#tscircuit-mode-bar [data-tview]')
+      .forEach((b) => b.classList.toggle('active', b.dataset.tview === 'net-sim'));
     pcbStudio3D.setMistakesMode(true);
     btnMistakes.classList.add('active');
-    btnMistakes.textContent = '✅ กำลังแสดงจุดพลาดมือใหม่ (คลิกเพื่อแก้แบบ Senior)';
-    redraw2DPCBBlueprint();
+    btnMistakes.textContent = '✅ แสดงจุดพลาด (คลิกแก้)';
+    renderActiveTsCircuitView();
   });
   drcListEl.appendChild(item);
 });
 
-document.getElementById('btn-drc-autofix').addEventListener('click', () => {
+$('btn-drc-autofix').addEventListener('click', () => {
   pcbStudio3D.setMistakesMode(false);
   btnMistakes.classList.remove('active');
-  btnMistakes.textContent = '⚠ จำลองจุดพลาดมือใหม่ (Bad Layout)';
+  btnMistakes.textContent = '⚠ จุดพลาดมือใหม่';
   syncPCBLevelUI(4);
-  showToast('แก้ไข DRC ครบทั้ง 6 จุด และอัปเกรดเป็นสถาปัตยกรรม 4-Layer Senior เรียบร้อย!');
+  showToast('แก้ไข DRC ครบทั้ง 6 จุด และคอมไพล์บอร์ด tscircuit 4-Layer Senior เรียบร้อย!');
 });
 
-// Open / Close PCB Studio Modal & KiCad File Download
+// Open / Close PCB Studio Modal & Circuit JSON / KiCad Downloads
 function openPCBLabModal() {
   pcbLabModal.style.display = 'grid';
-  redraw2DPCBBlueprint();
+  renderActiveTsCircuitView();
   routerSandbox.draw();
 }
 
-document.getElementById('btn-pcb-lab').addEventListener('click', openPCBLabModal);
-document.getElementById('btn-open-pcb-studio-side').addEventListener('click', openPCBLabModal);
-document.getElementById('btn-close-pcb-lab').addEventListener('click', () => {
+$('btn-pcb-lab').addEventListener('click', openPCBLabModal);
+$('btn-open-pcb-studio-side').addEventListener('click', openPCBLabModal);
+$('btn-close-pcb-lab').addEventListener('click', () => {
   pcbLabModal.style.display = 'none';
 });
 pcbLabModal.addEventListener('click', (e) => {
   if (e.target === pcbLabModal) pcbLabModal.style.display = 'none';
 });
 
-document.getElementById('btn-view-in-3d').addEventListener('click', () => {
+$('btn-view-in-3d').addEventListener('click', () => {
   pcbLabModal.style.display = 'none';
   setPCBWorkbenchMode(true);
-  sliderPcbPeel.value = 75;
+  sliderPcbPeel.value = '75';
   valPcbPeel.textContent = '75%';
   pcbStudio3D.setLayerExplode(0.75);
 });
 
-document.getElementById('btn-download-kicad').addEventListener('click', () => {
+$('btn-download-cjson').addEventListener('click', async () => {
+  const lv = pcbStudio3D.level as PCBLevelNumber;
+  const compiled = await compileTsCircuitLevel(lv);
+  const blob = new Blob([JSON.stringify(compiled.circuitJson, null, 2)], {
+    type: 'application/json;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `micro_x110_fc_lv${lv}.circuit.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast(`ดาวน์โหลด tscircuit "micro_x110_fc_lv${lv}.circuit.json" เรียบร้อย!`);
+});
+
+$('btn-download-kicad').addEventListener('click', () => {
   const lv = pcbStudio3D.level;
   const content = generateKiCadPCBContent(lv);
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });

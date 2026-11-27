@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DRONE_SPECS } from '../data/partsData.js';
+import { DRONE_SPECS } from '../data/partsData';
 
 /**
  * Helper to create an extruded chamfered octagon center plate with 0.2mm-nozzle
@@ -251,7 +251,7 @@ export function buildFrame(filamentMaterial) {
     frameGroup.add(locPin);
   }
 
-  frameGroup.traverse((c) => {
+  frameGroup.traverse((c: any) => {
     if (c.isMesh) c.userData.partId = 'frame';
   });
   return frameGroup;
@@ -342,7 +342,7 @@ export function buildSkidCradle(filamentMaterial) {
     cradleGroup.add(skidBar);
   }
 
-  cradleGroup.traverse((c) => {
+  cradleGroup.traverse((c: any) => {
     if (c.isMesh) c.userData.partId = 'skidCradle';
   });
   return cradleGroup;
@@ -474,7 +474,7 @@ export function buildAeroCanopy(filamentMaterial) {
   rearLens.scale.set(1.1, 0.85, 0.65);
   canopyGroup.add(rearLens);
 
-  canopyGroup.traverse((c) => {
+  canopyGroup.traverse((c: any) => {
     if (c.isMesh) c.userData.partId = 'canopy';
   });
 
@@ -551,7 +551,7 @@ export function buildPropGuards(filamentMaterial) {
     guardsGroup.add(podGuard);
   }
 
-  guardsGroup.traverse((c) => {
+  guardsGroup.traverse((c: any) => {
     if (c.isMesh) c.userData.partId = 'guards';
   });
 

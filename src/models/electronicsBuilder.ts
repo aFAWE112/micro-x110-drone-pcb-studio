@@ -5,14 +5,14 @@ import {
   createPerfboardTexture,
   createLiPoLabelTexture,
   createFoamTexture,
-} from '../textures/proceduralTextures.js';
+} from '../textures/proceduralTextures';
 
 /**
  * Helper to tag all child meshes with partId for raycasting inspection
  */
 function tagPart(group, partId) {
   group.userData.partId = partId;
-  group.traverse((c) => {
+  group.traverse((c: any) => {
     if (c.isMesh) {
       c.userData.partId = partId;
       c.castShadow = true;
