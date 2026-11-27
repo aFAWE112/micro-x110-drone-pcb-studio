@@ -524,17 +524,152 @@
             </div>
           </div>
 
-          <!-- Right Column: Thai Engineering Explanation, Stackup, DRC & IPC-2221 Calculator -->
+          <!-- Right Column: 4 Real-Time Physics Simulations, Lesson, Stackup & DRC -->
           <div class="pcb-learn-col">
             <div class="modal-tabs" id="pcb-sub-tabs">
-              <button class="tab-btn active" data-pcbtab="ptab-lesson">1. บทเรียน & เทคนิค Senior</button>
-              <button class="tab-btn" data-pcbtab="ptab-stackup">2. โครงสร้างชั้น Stackup & Nets</button>
-              <button class="tab-btn" data-pcbtab="ptab-calc">3. คำนวณลายทองแดง IPC-2221</button>
-              <button class="tab-btn" data-pcbtab="ptab-drc">4. ตรวจจับจุดเสีย DRC (6 จุด)</button>
+              <button class="tab-btn active" data-pcbtab="ptab-sims">⚡ 1. ห้องทดลองจำลองจริง (4 Live Sims)</button>
+              <button class="tab-btn" data-pcbtab="ptab-lesson">2. บทเรียน Lv.1→Senior</button>
+              <button class="tab-btn" data-pcbtab="ptab-stackup">3. Stackup & Netlist</button>
+              <button class="tab-btn" data-pcbtab="ptab-drc">4. ตรวจจุดเสีย DRC (6 จุด)</button>
             </div>
 
-            <!-- Sub-tab 1: Lesson & Mistake vs Senior Comparison -->
-            <div class="pcb-tab-pane active" id="ptab-lesson">
+            <!-- Sub-tab 1 (NEW DEFAULT): 4 Interactive Real-Time Physics & Routing Simulations -->
+            <div class="pcb-tab-pane active" id="ptab-sims">
+              <div class="sim-lab-switcher" id="sim-lab-switcher">
+                <button class="sim-lab-pill active" data-simlab="sim-mosfet">
+                  <strong>Lab 1: Oscilloscope</strong>
+                  <small>Back-EMF • Pull-down • Cap</small>
+                </button>
+                <button class="sim-lab-pill" data-simlab="sim-thermal">
+                  <strong>Lab 2: FLIR ความร้อน</strong>
+                  <small>IPC-2221 • Trace Burnout</small>
+                </button>
+                <button class="sim-lab-pill" data-simlab="sim-emi">
+                  <strong>Lab 3: EMI & Gyro Noise</strong>
+                  <small>Return Current • 2.4G RF</small>
+                </button>
+                <button class="sim-lab-pill" data-simlab="sim-router">
+                  <strong>Lab 4: ฝึกลากลายทองแดง</strong>
+                  <small>Interactive Router + DRC</small>
+                </button>
+              </div>
+
+              <!-- SIM LAB 1: MOSFET PWM, BACK-EMF SPIKE & BULK CAP OSCILLOSCOPE -->
+              <div class="sim-pane active" id="sim-mosfet">
+                <canvas id="canvas-sim-mosfet" class="sim-canvas" width="640" height="295"></canvas>
+                <div class="sim-controls-card">
+                  <div class="sim-toggle-row">
+                    <button id="sim1-tog-diode" class="chip active">✅ ไดโอด 1N5819 (Flyback)</button>
+                    <button id="sim1-tog-pulldown" class="chip active">✅ R 10kΩ Pull-Down</button>
+                    <button id="sim1-tog-cap" class="chip active">✅ Cap 470µF กันไฟตก</button>
+                    <button id="sim1-btn-boot" class="mini-pill-btn">⚡ ทดสอบตอนเสียบแบต (Boot)</button>
+                    <button id="sim1-btn-punch" class="mini-pill-btn">🚀 เร่งเต็ม 100% ทันที</button>
+                  </div>
+                  <div class="sim-sliders-3">
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>PWM Duty</label><span id="sim1-duty-val" class="mono-val">55%</span></div>
+                      <input id="sim1-duty" type="range" min="0" max="100" value="55" />
+                    </div>
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>PWM Freq</label><span id="sim1-freq-val" class="mono-val">20 kHz</span></div>
+                      <input id="sim1-freq" type="range" min="2" max="40" value="20" />
+                    </div>
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>Gate R (Ringing)</label><span id="sim1-rgate-val" class="mono-val">22 Ω</span></div>
+                      <input id="sim1-rgate" type="range" min="0" max="100" value="22" />
+                    </div>
+                  </div>
+                  <div id="sim1-insight" class="sim-insight">
+                    💡 <strong>ลองกดปิด "ไดโอด 1N5819"</strong> แล้วดูกราฟ CH2 (สีเขียว→แดง) จะเห็นแรงดัน Back-EMF พุ่งทะลุ +35V ทำลาย MOSFET ทันที! หรือลองปิด R 10kΩ แล้วกด <strong>ทดสอบตอนเสียบแบต</strong> เพื่อดูมอเตอร์หมุนเอง
+                  </div>
+                </div>
+              </div>
+
+              <!-- SIM LAB 2: FLIR THERMAL CAMERA & IPC-2221 TRACE BURNOUT -->
+              <div class="sim-pane" id="sim-thermal">
+                <canvas id="canvas-sim-thermal" class="sim-canvas" width="640" height="285"></canvas>
+                <div class="sim-controls-card">
+                  <div class="sim-sliders-2">
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>ความกว้างลายทองแดง (Trace Width)</label><span id="sim2-width-val" class="mono-val">0.40 mm</span></div>
+                      <input id="sim2-width" type="range" min="0.2" max="3.5" step="0.05" value="0.4" />
+                    </div>
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>กระแสรวมมอเตอร์ (Load Current)</label><span id="sim2-curr-val" class="mono-val">8.0 A</span></div>
+                      <input id="sim2-curr" type="range" min="0.5" max="12" step="0.5" value="8.0" />
+                    </div>
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>จำนวนรู Via ขนานกัน (Ø0.3mm)</label><span id="sim2-vias-val" class="mono-val">1 Via</span></div>
+                      <input id="sim2-vias" type="range" min="1" max="8" step="1" value="1" />
+                    </div>
+                    <div class="slider-item compact">
+                      <div class="slider-meta">
+                        <label>ความหนาทองแดง (Copper Weight)</label>
+                        <div class="segmented" style="width:142px;">
+                          <button id="sim2-cu-1oz" class="seg-btn active">1 oz (35µm)</button>
+                          <button id="sim2-cu-2oz" class="seg-btn">2 oz (70µm)</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="sim2-insight" class="sim-insight">
+                    🔥 <strong>ลองเลื่อน Trace Width จาก 0.40 mm ไปที่ 2.50 mm และเพิ่ม Via เป็น 6 รู</strong> เพื่อดูกล้องความร้อน FLIR ลดอุณหภูมิจากจุดไหม้ >130°C ลงมาสู่โซนปลอดภัยระดับ Senior!
+                  </div>
+                </div>
+              </div>
+
+              <!-- SIM LAB 3: RETURN CURRENT, EMI MAGNETIC FIELD, GYRO NOISE & 2.4GHz RF -->
+              <div class="sim-pane" id="sim-emi">
+                <canvas id="canvas-sim-emi" class="sim-canvas" width="640" height="295"></canvas>
+                <div class="sim-controls-card">
+                  <div class="sim-toggle-row">
+                    <button class="chip chip-danger active" data-emi-arch="bad">1. Bad Layout (GND ถูกตัด)</button>
+                    <button class="chip" data-emi-arch="2layer">2. 2-Layer Solid GND</button>
+                    <button class="chip" data-emi-arch="senior4l">3. Senior 4-Layer + Quiet AGND</button>
+                    <button id="sim3-tog-ant" class="chip chip-danger active">⚠ ทองแดงบังเสา Wi-Fi</button>
+                  </div>
+                  <div class="slider-item compact">
+                    <div class="slider-meta"><label>กำลังขับมอเตอร์ (Motor Switching Noise)</label><span id="sim3-thr-val" class="mono-val">75%</span></div>
+                    <input id="sim3-thr" type="range" min="0" max="100" value="75" />
+                  </div>
+                  <div id="sim3-insight" class="sim-insight">
+                    📡 <strong>สังเกตวงคลื่นแม่เหล็ก EMI และกราฟ Gyro ด้านขวา!</strong> เมื่อสลับจาก Bad Layout เป็น <strong>Senior 4-Layer</strong> กระแสสวิตชิ่ง 20kHz จะถูกขังในมุมบอร์ดและ Gyro จะนิ่งสนิททันที
+                  </div>
+                </div>
+              </div>
+
+              <!-- SIM LAB 4: INTERACTIVE HANDS-ON PCB ROUTER & LIVE DRC SANDBOX -->
+              <div class="sim-pane" id="sim-router">
+                <div class="router-toolbar">
+                  <div class="layer-toggles">
+                    <button class="chip active" data-rnet="VBAT" style="border-color:#ef4444">🔴 +3.7V (VBAT)</button>
+                    <button class="chip" data-rnet="PWM" style="border-color:#f59e0b">🟠 PWM</button>
+                    <button class="chip" data-rnet="I2C" style="border-color:#a855f7">🟣 I2C</button>
+                    <span style="color:#64748b;margin:0 2px;">|</span>
+                    <button class="chip" data-rwidth="0.25">0.25mm</button>
+                    <button class="chip" data-rwidth="1.0">1.0mm</button>
+                    <button class="chip active" data-rwidth="2.5">2.5mm (Power)</button>
+                  </div>
+                  <div class="layer-toggles">
+                    <button id="r-btn-undo" class="mini-pill-btn">↶ Undo</button>
+                    <button id="r-btn-clear" class="mini-pill-btn">🗑 ล้าง</button>
+                    <button id="r-btn-bad" class="mini-pill-btn">โจทย์ผิด</button>
+                    <button id="r-btn-solve" class="mini-pill-btn active">✨ เฉลย Senior</button>
+                  </div>
+                </div>
+                <canvas id="canvas-sim-router" class="sim-canvas router-canvas" width="640" height="255"></canvas>
+                <div class="router-drc-box">
+                  <div class="router-score-head">
+                    <span>วิธีเล่น: คลิกจุดเริ่มต้น → คลิกหักมุม 45° → คลิกจุดปลายทาง (คลิกขวาเพื่อหยุดเส้น)</span>
+                    <strong id="router-score" class="mono-val orange">DRC Score: 0%</strong>
+                  </div>
+                  <div id="router-errors" class="router-errors"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sub-tab 2: Lesson & Mistake vs Senior Comparison -->
+            <div class="pcb-tab-pane" id="ptab-lesson">
               <div id="pcb-lesson-header" class="pcb-lesson-banner"></div>
               <div class="pcb-section-title">ทักษะวิศวกรรมที่ต้องรู้ในระดับนี้ (Key Engineering Takeaways)</div>
               <ul id="pcb-skills-list" class="pcb-skills-list"></ul>
@@ -551,75 +686,13 @@
               </div>
             </div>
 
-            <!-- Sub-tab 2: Stackup Cross-Section & Net Inspector -->
+            <!-- Sub-tab 3: Stackup Cross-Section & Net Inspector -->
             <div class="pcb-tab-pane" id="ptab-stackup">
               <div class="pcb-section-title">โครงสร้างชั้นแผ่นวงจรพิมพ์ (PCB Layer Stackup Cross-Section)</div>
               <div id="pcb-stackup-list" class="pcb-stackup-list"></div>
 
               <div class="pcb-section-title" style="margin-top:12px;">เจาะลึกหน้าที่และกฎการเดินสายแต่ละสัญญาณ (Netlist Rules)</div>
               <div id="pcb-net-detail-list" class="pcb-net-detail-list"></div>
-            </div>
-
-            <!-- Sub-tab 3: Interactive IPC-2221 Trace Width & Via Calculator -->
-            <div class="pcb-tab-pane" id="ptab-calc">
-              <div class="pcb-lesson-banner">
-                <strong>เครื่องคำนวณความกว้างลายทองแดงมาตรฐาน IPC-2221 & Via Current</strong>
-                <p>มือใหม่มักเดาขนาดเส้นทองแดงเอาเอง ส่วน Senior จะคำนวณจากกระแสสูงสุด (Amp), ความหนาทองแดง (oz/ft²) และอุณหภูมิที่ยอมให้เพิ่มขึ้น (ΔT °C)</p>
-              </div>
-
-              <div class="calc-grid">
-                <div class="slider-item">
-                  <div class="slider-meta">
-                    <label for="calc-current">กระแสไฟฟ้าสูงสุด (Current I)</label>
-                    <span id="calc-current-val" class="mono-val">8.0 A</span>
-                  </div>
-                  <input id="calc-current" type="range" min="0.5" max="15" step="0.5" value="8.0" />
-                </div>
-
-                <div class="slider-item">
-                  <div class="slider-meta">
-                    <label for="calc-temp">อุณหภูมิที่ยอมให้เพิ่ม (Temp Rise ΔT)</label>
-                    <span id="calc-temp-val" class="mono-val">15 °C</span>
-                  </div>
-                  <input id="calc-temp" type="range" min="5" max="40" step="5" value="15" />
-                </div>
-
-                <div class="slider-item">
-                  <div class="slider-meta">
-                    <label for="calc-length">ความยาวเส้นทองแดง (Trace Length)</label>
-                    <span id="calc-length-val" class="mono-val">30 mm</span>
-                  </div>
-                  <input id="calc-length" type="range" min="5" max="80" step="5" value="30" />
-                </div>
-
-                <div class="slider-item">
-                  <div class="slider-meta">
-                    <label>ความหนาทองแดง (Copper Weight)</label>
-                    <div class="segmented" style="width:150px;">
-                      <button id="calc-cu-1oz" class="seg-btn active">1 oz (35µm)</button>
-                      <button id="calc-cu-2oz" class="seg-btn">2 oz (70µm)</button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="calc-results">
-                <div class="calc-stat">
-                  <span>ความกว้างขั้นต่ำ (External Trace)</span>
-                  <strong id="res-trace-mm" class="cyan">2.42 mm</strong>
-                  <small id="res-trace-mil">95.3 mil</small>
-                </div>
-                <div class="calc-stat">
-                  <span>แรงดันตกคร่อม (Voltage Drop)</span>
-                  <strong id="res-vdrop" class="orange">44.2 mV</strong>
-                  <small id="res-resistance">R = 5.5 mΩ</small>
-                </div>
-                <div class="calc-stat">
-                  <span>จำนวนรู Via ขั้นต่ำ (Ø0.3mm)</span>
-                  <strong id="res-vias" class="green">6 Vias ขนานกัน</strong>
-                  <small>~1.5A ต่อ 1 รู Via</small>
-                </div>
-              </div>
             </div>
 
             <!-- Sub-tab 4: 6-Point DRC (Design Rule Check) Interactive Inspector -->

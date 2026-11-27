@@ -21,6 +21,12 @@ import {
   renderPCBCanvasLayout,
   generateKiCadPCBContent,
 } from './models/pcbStudioBuilder.js';
+import {
+  MosfetOscilloscopeSim,
+  ThermalTraceSim,
+  EMISignalIntegritySim,
+  InteractiveRouterSandbox,
+} from './sim/pcbSimulations.js';
 
 // ---------------------------------------------------------------------------
 // 1. Studio WebGL Renderer, Scene, Camera, Lighting & Environment
@@ -590,6 +596,16 @@ function animate() {
   drone.update(dt, simState);
   pcbStudio3D.update(dt);
 
+  // Live 60 FPS PCB Blueprint & Active Physics Simulation Labs (when PCB Studio modal is open)
+  if (pcbLabModal && pcbLabModal.style.display !== 'none') {
+    redraw2DPCBBlueprint();
+    if (activePcbSubTab === 'ptab-sims') {
+      if (activeSimLab === 'sim-mosfet') mosfetSim.update(dt);
+      else if (activeSimLab === 'sim-thermal') thermalSim.update(dt);
+      else if (activeSimLab === 'sim-emi') emiSim.update(dt);
+    }
+  }
+
   for (let i = 0; i < 4; i++) {
     barEls[i].style.width = `${Math.round(drone.motorOutputs[i] * 100)}%`;
   }
@@ -803,68 +819,196 @@ PCB_SOLDER_MASKS.forEach((m, idx) => {
 });
 
 // Sub-tabs inside PCB Learning Modal
+let activePcbSubTab = 'ptab-sims';
+let activeSimLab = 'sim-mosfet';
+
 const pcbSubTabBtns = document.querySelectorAll('#pcb-sub-tabs .tab-btn');
 const pcbSubTabPanes = document.querySelectorAll('.pcb-tab-pane');
 pcbSubTabBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
+    activePcbSubTab = btn.dataset.pcbtab;
     pcbSubTabBtns.forEach((b) => b.classList.remove('active'));
     pcbSubTabPanes.forEach((p) => p.classList.remove('active'));
     btn.classList.add('active');
-    document.getElementById(btn.dataset.pcbtab).classList.add('active');
+    document.getElementById(activePcbSubTab).classList.add('active');
   });
 });
 
-// IPC-2221 Live Trace Width & Via Calculator
-let calcCopperOz = 1;
-const elCalcCurrent = document.getElementById('calc-current');
-const elCalcTemp = document.getElementById('calc-temp');
-const elCalcLength = document.getElementById('calc-length');
+// ---------------------------------------------------------------------------
+// 8. 4 Real-Time Interactive Physics & Routing Simulation Labs
+// ---------------------------------------------------------------------------
+const mosfetSim = new MosfetOscilloscopeSim(document.getElementById('canvas-sim-mosfet'));
+const thermalSim = new ThermalTraceSim(document.getElementById('canvas-sim-thermal'));
+const emiSim = new EMISignalIntegritySim(document.getElementById('canvas-sim-emi'));
 
-function updateIPC2221Calculator() {
-  const currentA = Number(elCalcCurrent.value);
-  const tempRiseC = Number(elCalcTemp.value);
-  const lengthMm = Number(elCalcLength.value);
+const routerScoreEl = document.getElementById('router-score');
+const routerErrorsEl = document.getElementById('router-errors');
+const routerSandbox = new InteractiveRouterSandbox(
+  document.getElementById('canvas-sim-router'),
+  (report) => {
+    routerScoreEl.textContent = `DRC Score: ${report.score}%`;
+    routerScoreEl.className = `mono-val ${report.passed ? 'green' : report.score >= 60 ? 'orange' : ''}`;
+    if (report.passed) {
+      routerErrorsEl.className = 'router-errors pass';
+      routerErrorsEl.innerHTML = '🏆 ผ่านมาตรฐาน Senior DRC 100%! ลายไฟใหญ่ 2.5mm, ไม่บังเสา Wi-Fi, หักมุม 45° และครบทุกสัญญาณ!';
+    } else {
+      routerErrorsEl.className = 'router-errors';
+      routerErrorsEl.innerHTML = report.errors.map((e) => `<div>${e}</div>`).join('');
+    }
+  }
+);
 
-  document.getElementById('calc-current-val').textContent = `${currentA.toFixed(1)} A`;
-  document.getElementById('calc-temp-val').textContent = `${tempRiseC} °C`;
-  document.getElementById('calc-length-val').textContent = `${lengthMm} mm`;
+// Lab Switcher (Lab 1..4)
+const simLabBtns = document.querySelectorAll('#sim-lab-switcher .sim-lab-pill');
+const simLabPanes = document.querySelectorAll('.sim-pane');
+simLabBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeSimLab = btn.dataset.simlab;
+    simLabBtns.forEach((b) => b.classList.remove('active'));
+    simLabPanes.forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(activeSimLab).classList.add('active');
+    if (activeSimLab === 'sim-router') routerSandbox.draw();
+  });
+});
 
-  // IPC-2221 External Layer Formula: I = k * (dT^0.44) * (Area_mils2^0.725), k = 0.048
-  const k = 0.048;
-  const areaMils2 = Math.pow(currentA / (k * Math.pow(tempRiseC, 0.44)), 1 / 0.725);
-  const thicknessMils = calcCopperOz * 1.378;
-  const widthMils = areaMils2 / thicknessMils;
-  const widthMm = widthMils * 0.0254;
-
-  // Copper resistance & voltage drop at 25C (rho = 1.72e-5 ohm*mm)
-  const thicknessMm = calcCopperOz * 0.035;
-  const crossSectionMm2 = Math.max(0.01, widthMm * thicknessMm);
-  const resistanceOhm = (1.72e-5 * lengthMm) / crossSectionMm2;
-  const vDropMv = currentA * resistanceOhm * 1000;
-  const minVias = Math.max(1, Math.ceil(currentA / 1.5));
-
-  document.getElementById('res-trace-mm').textContent = `${widthMm.toFixed(2)} mm`;
-  document.getElementById('res-trace-mil').textContent = `${widthMils.toFixed(1)} mil (${calcCopperOz} oz)`;
-  document.getElementById('res-vdrop').textContent = `${vDropMv.toFixed(1)} mV`;
-  document.getElementById('res-resistance').textContent = `R = ${(resistanceOhm * 1000).toFixed(1)} mΩ`;
-  document.getElementById('res-vias').textContent = `${minVias} Vias ขนานกัน`;
+// Lab 1 Controls (MOSFET Oscilloscope & Fault Injection)
+const sim1Insight = document.getElementById('sim1-insight');
+function refreshSim1Insight() {
+  const s = mosfetSim.state;
+  if (!s.hasDiode) {
+    sim1Insight.innerHTML = '🔥 <strong>อันตราย! ไม่มีไดโอด Flyback (1N5819):</strong> ดูยอดคลื่น CH2 (สีแดง) แรงดัน Back-EMF พุ่งทะลุ 20V Max ของ MOSFET SI2302 จนช็อตพัง! รีบกดเปิดไดโอดกลับคืน';
+  } else if (!s.hasPullDown) {
+    sim1Insight.innerHTML = '⚠ <strong>ถอด R 10kΩ Pull-Down ออกแล้ว:</strong> ลองกดปุ่ม <strong>⚡ ทดสอบตอนเสียบแบต (Boot)</strong> จะเห็นขา Gate ลอยและมอเตอร์พุ่งหมุนเองทันที!';
+  } else if (!s.hasBulkCap) {
+    sim1Insight.innerHTML = '⚠ <strong>ถอด Cap 470µF ออกแล้ว:</strong> ลองกดปุ่ม <strong>🚀 เร่งเต็ม 100% ทันที</strong> ดูคลื่น CH3 (+VBAT) จะตกวูบต่ำกว่า 2.95V ทำให้ ESP32 รีเซ็ตกลางอากาศ!';
+  } else if (s.rGate < 10) {
+    sim1Insight.innerHTML = '〰️ <strong>R_gate ต่ำเกินไป (0–9Ω):</strong> ดูคลื่น CH1 (สีม่วง) เกิดอาการ Gate Ringing สั่นค้างที่ขอบขาขึ้น ก่อคลื่น EMI กวนเซนเซอร์ ลองปรับเป็น 22Ω–33Ω';
+  } else {
+    sim1Insight.innerHTML = '✅ <strong>วงจรสมบูรณ์ตามมาตรฐาน Senior:</strong> ไดโอดคุม Back-EMF ≤ 4.2V, R 10kΩ ล็อก Gate นิ่งตอนบูต, Cap 470µF กันไฟตก และ Gate R 22Ω ตัด Ringing เรียบเนียน!';
+  }
 }
 
-[elCalcCurrent, elCalcTemp, elCalcLength].forEach((el) =>
-  el.addEventListener('input', updateIPC2221Calculator)
-);
-document.getElementById('calc-cu-1oz').addEventListener('click', (e) => {
-  calcCopperOz = 1;
-  e.currentTarget.classList.add('active');
-  document.getElementById('calc-cu-2oz').classList.remove('active');
-  updateIPC2221Calculator();
+document.getElementById('sim1-tog-diode').addEventListener('click', (e) => {
+  mosfetSim.state.hasDiode = !mosfetSim.state.hasDiode;
+  e.currentTarget.classList.toggle('active', mosfetSim.state.hasDiode);
+  e.currentTarget.classList.toggle('chip-danger', !mosfetSim.state.hasDiode);
+  e.currentTarget.textContent = mosfetSim.state.hasDiode ? '✅ ไดโอด 1N5819 (Flyback)' : '❌ ถอดไดโอด 1N5819 ออก!';
+  refreshSim1Insight();
 });
-document.getElementById('calc-cu-2oz').addEventListener('click', (e) => {
-  calcCopperOz = 2;
-  e.currentTarget.classList.add('active');
-  document.getElementById('calc-cu-1oz').classList.remove('active');
-  updateIPC2221Calculator();
+document.getElementById('sim1-tog-pulldown').addEventListener('click', (e) => {
+  mosfetSim.state.hasPullDown = !mosfetSim.state.hasPullDown;
+  e.currentTarget.classList.toggle('active', mosfetSim.state.hasPullDown);
+  e.currentTarget.classList.toggle('chip-danger', !mosfetSim.state.hasPullDown);
+  e.currentTarget.textContent = mosfetSim.state.hasPullDown ? '✅ R 10kΩ Pull-Down' : '❌ ถอด R 10kΩ ออก!';
+  refreshSim1Insight();
 });
+document.getElementById('sim1-tog-cap').addEventListener('click', (e) => {
+  mosfetSim.state.hasBulkCap = !mosfetSim.state.hasBulkCap;
+  e.currentTarget.classList.toggle('active', mosfetSim.state.hasBulkCap);
+  e.currentTarget.classList.toggle('chip-danger', !mosfetSim.state.hasBulkCap);
+  e.currentTarget.textContent = mosfetSim.state.hasBulkCap ? '✅ Cap 470µF กันไฟตก' : '❌ ถอด Cap 470µF ออก!';
+  refreshSim1Insight();
+});
+document.getElementById('sim1-btn-boot').addEventListener('click', () => {
+  mosfetSim.triggerBootTest();
+  refreshSim1Insight();
+});
+document.getElementById('sim1-btn-punch').addEventListener('click', () => {
+  mosfetSim.triggerThrottlePunch();
+  refreshSim1Insight();
+});
+document.getElementById('sim1-duty').addEventListener('input', (e) => {
+  mosfetSim.state.duty = Number(e.target.value);
+  document.getElementById('sim1-duty-val').textContent = `${mosfetSim.state.duty}%`;
+});
+document.getElementById('sim1-freq').addEventListener('input', (e) => {
+  mosfetSim.state.freqKhz = Number(e.target.value);
+  document.getElementById('sim1-freq-val').textContent = `${mosfetSim.state.freqKhz} kHz`;
+});
+document.getElementById('sim1-rgate').addEventListener('input', (e) => {
+  mosfetSim.state.rGate = Number(e.target.value);
+  document.getElementById('sim1-rgate-val').textContent = `${mosfetSim.state.rGate} Ω`;
+  refreshSim1Insight();
+});
+
+// Lab 2 Controls (FLIR Thermal Camera & IPC-2221 Trace Burnout)
+const sim2Insight = document.getElementById('sim2-insight');
+function refreshSim2Insight() {
+  const phys = thermalSim.computePhysics();
+  sim2Insight.innerHTML =
+    phys.maxTempC >= 130
+      ? `🔥 <strong>ลายทองแดงไหม้ (${phys.maxTempC.toFixed(0)}°C > 130°C)!</strong> สำหรับกระแส ${thermalSim.state.currentA}A (${thermalSim.state.copperOz}oz) มาตรฐาน IPC-2221 แนะนำความกว้าง ≥ <strong>${phys.recWidthMm.toFixed(2)} mm</strong> และเจาะ Via ขนานกันอย่างน้อย <strong>${phys.recVias} รู</strong>`
+      : `✅ <strong>ปลอดภัย (${phys.maxTempC.toFixed(1)}°C):</strong> ความต้านทานรางไฟ ${phys.hotResMOhm.toFixed(1)} mΩ • แรงดันตก ${phys.vDropMv.toFixed(1)} mV • สูญเสียกำลังงาน ${phys.powerLossW.toFixed(2)}W (แนะนำ ≥ ${phys.recWidthMm.toFixed(2)} mm, ${phys.recVias} Vias)`;
+}
+document.getElementById('sim2-width').addEventListener('input', (e) => {
+  thermalSim.state.traceWidthMm = Number(e.target.value);
+  document.getElementById('sim2-width-val').textContent = `${thermalSim.state.traceWidthMm.toFixed(2)} mm`;
+  refreshSim2Insight();
+});
+document.getElementById('sim2-curr').addEventListener('input', (e) => {
+  thermalSim.state.currentA = Number(e.target.value);
+  document.getElementById('sim2-curr-val').textContent = `${thermalSim.state.currentA.toFixed(1)} A`;
+  refreshSim2Insight();
+});
+document.getElementById('sim2-vias').addEventListener('input', (e) => {
+  thermalSim.state.viaCount = Number(e.target.value);
+  document.getElementById('sim2-vias-val').textContent = `${thermalSim.state.viaCount} Via${thermalSim.state.viaCount > 1 ? 's' : ''}`;
+  refreshSim2Insight();
+});
+document.getElementById('sim2-cu-1oz').addEventListener('click', (e) => {
+  thermalSim.state.copperOz = 1;
+  e.currentTarget.classList.add('active');
+  document.getElementById('sim2-cu-2oz').classList.remove('active');
+  refreshSim2Insight();
+});
+document.getElementById('sim2-cu-2oz').addEventListener('click', (e) => {
+  thermalSim.state.copperOz = 2;
+  e.currentTarget.classList.add('active');
+  document.getElementById('sim2-cu-1oz').classList.remove('active');
+  refreshSim2Insight();
+});
+
+// Lab 3 Controls (EMI Return Current, Gyro Noise & RF Antenna Keep-Out)
+document.querySelectorAll('[data-emi-arch]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    emiSim.state.arch = btn.dataset.emiArch;
+    document.querySelectorAll('[data-emi-arch]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+document.getElementById('sim3-tog-ant').addEventListener('click', (e) => {
+  emiSim.state.copperUnderAnt = !emiSim.state.copperUnderAnt;
+  e.currentTarget.classList.toggle('active', emiSim.state.copperUnderAnt);
+  e.currentTarget.classList.toggle('chip-danger', emiSim.state.copperUnderAnt);
+  e.currentTarget.textContent = emiSim.state.copperUnderAnt
+    ? '⚠ ทองแดงบังเสา Wi-Fi (RSSI แย่)'
+    : '✅ เว้นเขต Keep-Out เสา Wi-Fi (ระยะ 38m)';
+});
+document.getElementById('sim3-thr').addEventListener('input', (e) => {
+  emiSim.state.motorThrottle = Number(e.target.value);
+  document.getElementById('sim3-thr-val').textContent = `${emiSim.state.motorThrottle}%`;
+});
+
+// Lab 4 Controls (Interactive Hands-On PCB Router Sandbox)
+document.querySelectorAll('[data-rnet]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    routerSandbox.toolNet = btn.dataset.rnet;
+    document.querySelectorAll('[data-rnet]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+document.querySelectorAll('[data-rwidth]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    routerSandbox.toolWidthMm = Number(btn.dataset.rwidth);
+    document.querySelectorAll('[data-rwidth]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+document.getElementById('r-btn-undo').addEventListener('click', () => routerSandbox.undo());
+document.getElementById('r-btn-clear').addEventListener('click', () => routerSandbox.clearAll());
+document.getElementById('r-btn-bad').addEventListener('click', () => routerSandbox.loadBeginnerMistakes());
+document.getElementById('r-btn-solve').addEventListener('click', () => routerSandbox.loadSeniorSolution());
 
 // 6-Point DRC Interactive Inspector
 const drcListEl = document.getElementById('drc-list');
@@ -901,6 +1045,7 @@ document.getElementById('btn-drc-autofix').addEventListener('click', () => {
 function openPCBLabModal() {
   pcbLabModal.style.display = 'grid';
   redraw2DPCBBlueprint();
+  routerSandbox.draw();
 }
 
 document.getElementById('btn-pcb-lab').addEventListener('click', openPCBLabModal);
@@ -934,7 +1079,8 @@ document.getElementById('btn-download-kicad').addEventListener('click', () => {
 });
 
 syncPCBLevelUI(1);
-updateIPC2221Calculator();
+refreshSim1Insight();
+refreshSim2Insight();
 
 animate();
 
