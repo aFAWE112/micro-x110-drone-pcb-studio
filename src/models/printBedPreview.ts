@@ -182,7 +182,7 @@ export function exportSupportFreeSTL(mode = 'plate') {
   const exporter = new STLExporter();
   const binaryData = exporter.parse(exportRoot, { binary: true });
 
-  const blob = new Blob([binaryData], { type: 'application/octet-stream' });
+  const blob = new Blob([binaryData as unknown as BlobPart], { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
