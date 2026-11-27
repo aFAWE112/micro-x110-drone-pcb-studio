@@ -1416,3 +1416,584 @@ export class InteractiveRouterSandbox {
     });
   }
 }
+
+
+// ============================================================================
+// LAB 5: SENIOR POWER INTEGRITY (PI) — PDN IMPEDANCE, DECOUPLING & LDO/BUCK
+// ============================================================================
+export class PowerIntegritySim {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  state: {
+    capDistanceMm: number;  // 1.0 .. 25.0 mm (changes parasitic loop inductance!)
+    capBank: 'none' | 'bulkOnly' | 'dualMlcc';
+    regulator: 'ldo' | 'buck';
+    ferriteFilter: boolean;
+    burstTimer: number;
+  };
+  time: number;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d')!;
+    this.state = {
+      capDistanceMm: 16.0, // Start far away so user sees huge droop & fixes it to <= 1.5mm!
+      capBank: 'bulkOnly',
+      regulator: 'buck',
+      ferriteFilter: false,
+      burstTimer: 0,
+    };
+    this.time = 0;
+  }
+
+  triggerWifiTxBurst() {
+    this.state.burstTimer = 2.5;
+  }
+
+  computeMetrics() {
+    const s = this.state;
+    // Parasitic loop inductance: ~0.85 nH/mm trace + 1.2 nH via + ESL
+    const eslNh = s.capBank === 'dualMlcc' ? 0.5 : s.capBank === 'bulkOnly' ? 1.8 : 0;
+    const loopInductanceNh =
+      s.capBank === 'none' ? 28.0 : s.capDistanceMm * 0.85 + 1.1 + eslNh;
+
+    // Peak di/dt during ESP32 2.4GHz Wi-Fi TX burst (~350mA in 15ns => 23 A/us)
+    const burstFactor = s.burstTimer > 0 ? 1.55 : 1.0;
+    const diDtAPerNs = 0.024 * burstFactor;
+    const inductiveDroopMv = loopInductanceNh * diDtAPerNs * 1000 * 0.42;
+
+    const baseRippleMv =
+      s.regulator === 'buck'
+        ? s.ferriteFilter
+          ? 14
+          : 58
+        : s.ferriteFilter
+        ? 4
+        : 12;
+
+    const capDamping = s.capBank === 'dualMlcc' ? 0.45 : s.capBank === 'bulkOnly' ? 0.95 : 1.9;
+    const totalRippleMv = Math.min(680, baseRippleMv * capDamping + inductiveDroopMv);
+    const vMin = Math.max(2.35, 3.3 - totalRippleMv / 1000);
+    const efficiencyPct = s.regulator === 'buck' ? 91 : 78;
+    const z100MHzOhm =
+      s.capBank === 'none'
+        ? 18.5
+        : Math.max(0.08, (2 * Math.PI * 100e6 * loopInductanceNh * 1e-9) * (s.capBank === 'dualMlcc' ? 0.45 : 1.0));
+    const brownout = vMin < 3.0;
+
+    return {
+      loopInductanceNh,
+      totalRippleMv,
+      vMin,
+      efficiencyPct,
+      z100MHzOhm,
+      brownout,
+    };
+  }
+
+  // Analytical RLC Impedance magnitude |Z(f)| of PDN (10kHz .. 500MHz)
+  _pdnZ(freqHz: number): number {
+    const s = this.state;
+    const w = 2 * Math.PI * freqHz;
+    const Ltrace = (s.capDistanceMm * 0.85 + 1.1) * 1e-9;
+
+    // Regulator output impedance (rises inductively above loop bandwidth ~100kHz)
+    const zVrm = Math.hypot(0.06, w * 45e-9);
+    if (s.capBank === 'none') return Math.min(25, zVrm);
+
+    // 10uF Bulk Cap (ESR = 0.04 Ohm, ESL = 1.6nH + Ltrace)
+    const zBulk = Math.hypot(0.04, w * (1.6e-9 + Ltrace) - 1 / (w * 10e-6));
+    let yTotal = 1 / zVrm + 1 / zBulk;
+
+    // Add 100nF 0402 HF Decoupling Cap (ESR = 0.025 Ohm, ESL = 0.5nH + Ltrace)
+    if (s.capBank === 'dualMlcc') {
+      const zHf = Math.hypot(0.025, w * (0.5e-9 + Ltrace * 0.7) - 1 / (w * 100e-9));
+      yTotal += 1 / zHf;
+    }
+
+    let z = 1 / yTotal;
+    if (s.ferriteFilter && freqHz > 1e6) z *= 0.65;
+    return Math.min(25, Math.max(0.02, z));
+  }
+
+  update(dt: number) {
+    this.time += dt;
+    if (this.state.burstTimer > 0) {
+      this.state.burstTimer = Math.max(0, this.state.burstTimer - dt);
+    }
+    const m = this.computeMetrics();
+    this.draw(m);
+    return m;
+  }
+
+  draw(m: ReturnType<PowerIntegritySim['computeMetrics']>) {
+    const ctx = this.ctx;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const s = this.state;
+
+    ctx.fillStyle = '#060a12';
+    ctx.fillRect(0, 0, W, H);
+
+    // --- LEFT: PHYSICAL DECOUPLING PLACEMENT VIEW ---
+    const leftW = Math.floor(W * 0.36);
+    ctx.fillStyle = '#0c1914';
+    ctx.fillRect(8, 8, leftW - 14, H - 16);
+    ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+    ctx.strokeRect(8, 8, leftW - 14, H - 16);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 10px "JetBrains Mono", monospace';
+    ctx.fillText('DECOUPLING LAYOUT', 16, 25);
+
+    // MCU Chip at top of left panel
+    const cx = leftW * 0.5;
+    const mcuY = 66;
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = m.brownout ? '#ef4444' : '#38bdf8';
+    ctx.lineWidth = 2;
+    ctx.fillRect(cx - 34, mcuY - 22, 68, 44);
+    ctx.strokeRect(cx - 34, mcuY - 22, 68, 44);
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
+    ctx.fillText('ESP32-S2', cx, mcuY - 2);
+    ctx.fillStyle = m.brownout ? '#fca5a5' : '#7dd3fc';
+    ctx.font = '9px "JetBrains Mono", monospace';
+    ctx.fillText(m.brownout ? 'BROWNOUT!' : 'VDD 3.3V', cx, mcuY + 12);
+
+    // Distance-controlled trace from VDD pin down to Decoupling Cap!
+    const distPx = 16 + ((s.capDistanceMm - 1) / 24) * 120;
+    const capY = mcuY + 22 + distPx;
+
+    // Inductive loop area highlight (grows red as cap moves far away!)
+    ctx.fillStyle =
+      s.capDistanceMm <= 2.5 && s.capBank === 'dualMlcc'
+        ? 'rgba(34,197,94,0.16)'
+        : 'rgba(239,68,68,0.18)';
+    ctx.fillRect(cx - 18, mcuY + 22, 36, distPx);
+
+    // VDD Trace (Red) & GND Return Trace (Cyan)
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 12, mcuY + 22);
+    ctx.lineTo(cx - 12, capY);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx + 12, mcuY + 22);
+    ctx.lineTo(cx + 12, capY);
+    ctx.stroke();
+
+    // Animated HF current pulse struggling through long trace
+    const pulseY = mcuY + 22 + ((this.time * 95) % distPx);
+    ctx.fillStyle = '#fef08a';
+    ctx.beginPath();
+    ctx.arc(cx - 12, pulseY, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Decoupling Capacitor Body
+    if (s.capBank !== 'none') {
+      ctx.fillStyle = '#b45309';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(cx - 20, capY - 7, 40, 14);
+      ctx.strokeRect(cx - 20, capY - 7, 40, 14);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 9px "JetBrains Mono", monospace';
+      ctx.fillText(s.capBank === 'dualMlcc' ? '100n+10u' : '10uF', cx, capY + 3);
+    } else {
+      ctx.fillStyle = '#f87171';
+      ctx.font = 'bold 10px "JetBrains Mono", monospace';
+      ctx.fillText('NO DECOUPLING CAP!', cx, capY + 4);
+    }
+
+    // Readout box at bottom left
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(15,23,42,0.92)';
+    ctx.fillRect(14, H - 62, leftW - 26, 48);
+    ctx.fillStyle = s.capDistanceMm <= 2.5 ? '#86efac' : '#fca5a5';
+    ctx.font = 'bold 10px "JetBrains Mono", monospace';
+    ctx.fillText(`d = ${s.capDistanceMm.toFixed(1)}mm → L=${m.loopInductanceNh.toFixed(1)}nH`, 20, H - 44);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillText(`Eff: ${m.efficiencyPct}% | ${s.regulator.toUpperCase()}${s.ferriteFilter ? '+FB' : ''}`, 20, H - 26);
+
+    // --- RIGHT TOP: TIME-DOMAIN 3.3V RAIL TRANSIENT RIPPLE ---
+    const rx = leftW + 4;
+    const rw = W - rx - 8;
+    const topH = Math.floor((H - 22) * 0.48);
+
+    ctx.fillStyle = '#04080f';
+    ctx.fillRect(rx, 8, rw, topH);
+    ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+    ctx.strokeRect(rx, 8, rw, topH);
+
+    ctx.fillStyle = m.brownout ? '#f87171' : '#38bdf8';
+    ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
+    ctx.fillText(
+      `TIME DOMAIN: 3.3V RAIL (Ripple ${m.totalRippleMv.toFixed(0)}mVpp | Min ${m.vMin.toFixed(2)}V)`,
+      rx + 8,
+      23
+    );
+
+    // 3.0V Brownout Threshold Line
+    const vToY = (v: number) => 28 + ((3.45 - v) / 0.85) * (topH - 36);
+    const brownY = vToY(3.0);
+    ctx.strokeStyle = 'rgba(239,68,68,0.6)';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(rx + 6, brownY);
+    ctx.lineTo(rx + rw - 6, brownY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#f87171';
+    ctx.font = '9px "JetBrains Mono", monospace';
+    ctx.fillText('3.0V MCU BROWNOUT', rx + rw - 104, brownY - 3);
+
+    // Plot live 3.3V rail waveform
+    ctx.strokeStyle = m.brownout ? '#ef4444' : '#22c55e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const steps = 150;
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const x = rx + 6 + u * (rw - 12);
+      const tPhase = u * 4 + this.time * 2.2;
+      const swRipple =
+        s.regulator === 'buck'
+          ? Math.sin(tPhase * 22) * (s.ferriteFilter ? 0.008 : 0.028)
+          : Math.sin(tPhase * 15) * 0.004;
+      const burstP = (u * 2 + this.time * 0.7) % 1;
+      const ring =
+        burstP < 0.35
+          ? -Math.exp(-burstP * 11) *
+            Math.cos(burstP * 55) *
+            (m.totalRippleMv / 1000) *
+            0.85
+          : 0;
+      const v = 3.3 + swRipple + ring;
+      const y = Math.max(26, Math.min(8 + topH - 4, vToY(v)));
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // --- RIGHT BOTTOM: FREQUENCY-DOMAIN PDN IMPEDANCE |Z(f)| (10kHz - 500MHz) ---
+    const botY = 14 + topH;
+    const botH = H - botY - 8;
+    ctx.fillStyle = '#04080f';
+    ctx.fillRect(rx, botY, rw, botH);
+    ctx.strokeStyle = 'rgba(168,85,247,0.35)';
+    ctx.strokeRect(rx, botY, rw, botH);
+
+    ctx.fillStyle = '#c084fc';
+    ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
+    ctx.fillText(
+      `FREQ DOMAIN: PDN IMPEDANCE |Z(f)|  •  Z@100MHz = ${m.z100MHzOhm.toFixed(2)} Ω`,
+      rx + 8,
+      botY + 15
+    );
+
+    // Target Impedance Z_target = 0.5 Ohm line
+    const zToY = (zOhm: number) => {
+      const logZ = Math.log10(Math.max(0.02, Math.min(25, zOhm)));
+      const norm = (logZ - Math.log10(0.02)) / (Math.log10(25) - Math.log10(0.02));
+      return botY + botH - 18 - norm * (botH - 38);
+    };
+    const zTargY = zToY(0.5);
+    ctx.strokeStyle = 'rgba(34,197,94,0.6)';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(rx + 6, zTargY);
+    ctx.lineTo(rx + rw - 6, zTargY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#86efac';
+    ctx.font = '9px "JetBrains Mono", monospace';
+    ctx.fillText('Z_target (0.5Ω)', rx + rw - 82, zTargY - 3);
+
+    // Plot log-log PDN Impedance curve (10^4 Hz to 5*10^8 Hz)
+    ctx.strokeStyle = '#a855f7';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const u = i / 120;
+      const f = Math.pow(10, 4 + u * 4.7);
+      const z = this._pdnZ(f);
+      const x = rx + 8 + u * (rw - 16);
+      const y = zToY(z);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Frequency Axis labels
+    ctx.fillStyle = '#64748b';
+    ctx.font = '9px "JetBrains Mono", monospace';
+    ctx.fillText('10kHz', rx + 8, botY + botH - 5);
+    ctx.fillText('1MHz', rx + rw * 0.42, botY + botH - 5);
+    ctx.fillText('100MHz', rx + rw * 0.78, botY + botH - 5);
+  }
+}
+
+// ============================================================================
+// LAB 6: HIGH-SPEED SI — 90Ω USB DIFFERENTIAL PAIR, SKEW & EYE DIAGRAM SIM
+// ============================================================================
+export class HighSpeedDiffPairSim {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  state: {
+    widthMm: number;      // 0.12 .. 0.45 mm
+    spacingMm: number;    // 0.10 .. 0.50 mm
+    prepregMm: number;    // 0.20 (4-Layer) vs 1.50 (2-Layer)
+    lengthSkewMm: number; // 0 .. 25 mm (D+ vs D- length mismatch)
+  };
+  time: number;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d')!;
+    this.state = {
+      widthMm: 0.22,
+      spacingMm: 0.25,
+      prepregMm: 1.5, // Start on 2-Layer (bad Zdiff ~155Ω!) so user sees Eye close & tunes to 4-Layer 90Ω!
+      lengthSkewMm: 14,
+    };
+    this.time = 0;
+  }
+
+  autoTuneSenior90Ohm() {
+    this.state.prepregMm = 0.2;
+    this.state.widthMm = 0.28;
+    this.state.spacingMm = 0.16;
+    this.state.lengthSkewMm = 0.2;
+  }
+
+  computeSI() {
+    const s = this.state;
+    const er = 4.4; // FR-4
+    const tMm = 0.035; // 1 oz Cu
+    // Coupled Microstrip Differential Impedance (IPC-2141 / Waddell approximation)
+    const z0 =
+      (87 / Math.sqrt(er + 1.41)) *
+      Math.log((5.98 * s.prepregMm) / (0.8 * s.widthMm + tMm));
+    const coupling = 0.48 * Math.exp(-0.96 * (s.spacingMm / Math.max(0.05, s.prepregMm)));
+    const zDiff = Math.max(45, Math.min(220, 2 * z0 * (1 - coupling)));
+
+    const gamma = Math.abs((zDiff - 90) / (zDiff + 90));
+    const returnLossDb = gamma > 0.001 ? -20 * Math.log10(gamma) : 45;
+    // Propagation delay on FR-4 microstrip ≈ 6.2 ps/mm
+    const skewPs = s.lengthSkewMm * 6.2;
+    const commonModePct = Math.min(95, (skewPs / 160) * 100);
+
+    // Eye opening health (0..1)
+    const impPenalty = Math.min(0.65, gamma * 1.9);
+    const skewPenalty = Math.min(0.55, skewPs / 240);
+    const eyeOpening = Math.max(0.08, 1.0 - impPenalty - skewPenalty);
+    const eyePass = Math.abs(zDiff - 90) <= 9 && s.lengthSkewMm <= 2.5;
+
+    return { z0, zDiff, gamma, returnLossDb, skewPs, commonModePct, eyeOpening, eyePass };
+  }
+
+  update(dt: number) {
+    this.time += dt;
+    const si = this.computeSI();
+    this.draw(si);
+    return si;
+  }
+
+  draw(si: ReturnType<HighSpeedDiffPairSim['computeSI']>) {
+    const ctx = this.ctx;
+    const W = this.canvas.width;
+    const H = this.canvas.height;
+    const s = this.state;
+
+    ctx.fillStyle = '#060a12';
+    ctx.fillRect(0, 0, W, H);
+
+    // --- LEFT: DIFFERENTIAL PAIR CROSS-SECTION & MEANDER SKEW ---
+    const leftW = Math.floor(W * 0.42);
+    ctx.fillStyle = '#080e1b';
+    ctx.fillRect(8, 8, leftW - 14, H - 16);
+    ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+    ctx.strokeRect(8, 8, leftW - 14, H - 16);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 10px "JetBrains Mono", monospace';
+    ctx.fillText('MICROSTRIP CROSS-SECTION', 16, 25);
+
+    const cx = leftW * 0.5;
+    const traceY = 64;
+    const hPx = Math.max(18, Math.min(72, s.prepregMm * 48));
+    const wPx = Math.max(14, s.widthMm * 85);
+    const sPx = Math.max(10, s.spacingMm * 75);
+
+    // FR-4 Prepreg Dielectric Layer
+    ctx.fillStyle = 'rgba(202, 138, 4, 0.28)';
+    ctx.fillRect(24, traceY + 8, leftW - 50, hPx);
+    ctx.fillStyle = '#fde68a';
+    ctx.textAlign = 'center';
+    ctx.font = '9.5px "JetBrains Mono", monospace';
+    ctx.fillText(`FR-4 Prepreg H = ${s.prepregMm.toFixed(2)}mm (εr=4.4)`, cx, traceY + 8 + hPx * 0.56);
+
+    // Reference Solid GND Plane beneath!
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(24, traceY + 8 + hPx, leftW - 50, 9);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = 'bold 9px "JetBrains Mono", monospace';
+    ctx.fillText('L2 SOLID GND REFERENCE PLANE', cx, traceY + 28 + hPx);
+
+    // D+ and D- Copper Traces
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(cx - sPx / 2 - wPx, traceY, wPx, 8);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(cx + sPx / 2, traceY, wPx, 8);
+
+    // Electric Field Lines coupling D+ <-> D- and down to GND
+    ctx.strokeStyle = 'rgba(250,204,21,0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx - sPx / 2, traceY + 4);
+    ctx.quadraticCurveTo(cx, traceY - 10, cx + sPx / 2, traceY + 4);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fca5a5';
+    ctx.fillText('D+', cx - sPx / 2 - wPx / 2, traceY - 5);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillText('D-', cx + sPx / 2 + wPx / 2, traceY - 5);
+
+    // Impedance & Reflection Metrics Card at bottom left
+    ctx.textAlign = 'left';
+    const cardY = H - 86;
+    ctx.fillStyle = 'rgba(15,23,42,0.92)';
+    ctx.fillRect(14, cardY, leftW - 26, 72);
+    ctx.strokeStyle = si.eyePass ? '#22c55e' : '#ef4444';
+    ctx.strokeRect(14, cardY, leftW - 26, 72);
+
+    ctx.fillStyle = Math.abs(si.zDiff - 90) <= 9 ? '#86efac' : '#fca5a5';
+    ctx.font = 'bold 12px "JetBrains Mono", monospace';
+    ctx.fillText(`Z_diff = ${si.zDiff.toFixed(1)} Ω (เป้า 90Ω±10%)`, 22, cardY + 20);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '10px "JetBrains Mono", monospace';
+    ctx.fillText(`Reflection Γ: ${(si.gamma * 100).toFixed(1)}% | RL: ${si.returnLossDb.toFixed(1)}dB`, 22, cardY + 40);
+    ctx.fillStyle = s.lengthSkewMm <= 2.5 ? '#7dd3fc' : '#fbbf24';
+    ctx.fillText(`Skew: ${si.skewPs.toFixed(0)}ps | CM EMI: ${si.commonModePct.toFixed(0)}%`, 22, cardY + 58);
+
+    // --- RIGHT TOP: D+ / D- & COMMON-MODE EMI WAVEFORMS ---
+    const rx = leftW + 4;
+    const rw = W - rx - 8;
+    const topH = Math.floor((H - 22) * 0.44);
+
+    ctx.fillStyle = '#04080f';
+    ctx.fillRect(rx, 8, rw, topH);
+    ctx.strokeStyle = 'rgba(56,189,248,0.28)';
+    ctx.strokeRect(rx, 8, rw, topH);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = 'bold 10px "JetBrains Mono", monospace';
+    ctx.fillText('D+ (RED) / D- (CYAN) & COMMON-MODE EMI (YELLOW)', rx + 8, 22);
+
+    const midTopY = 26 + (topH - 30) * 0.5;
+    const amp = (topH - 42) * 0.36;
+    const skewShift = (s.lengthSkewMm / 25) * 0.24;
+
+    const bitSignal = (phase: number) => {
+      const bit = Math.floor(phase) % 4;
+      const high = bit === 0 || bit === 2 ? 1 : -1;
+      const frac = phase - Math.floor(phase);
+      const edge = Math.min(1, frac * 8);
+      const ring = Math.exp(-frac * 9) * Math.sin(frac * 36) * si.gamma * 0.9;
+      return high * (edge * 2 - 1) * 0.5 + high * 0.5 + ring;
+    };
+
+    const plotSig = (color: string, fn: (u: number) => number, lw = 2) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let i = 0; i <= 120; i++) {
+        const u = i / 120;
+        const x = rx + 6 + u * (rw - 12);
+        const y = midTopY - fn(u) * amp;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    };
+
+    const scroll = this.time * 1.1;
+    plotSig('#ef4444', (u) => bitSignal(u * 4 + scroll));
+    plotSig('#38bdf8', (u) => -bitSignal(u * 4 + scroll - skewShift));
+    // Common-mode (D+ + D-) / 2 — spikes to yellow EMI when skewed!
+    plotSig(
+      '#facc15',
+      (u) => (bitSignal(u * 4 + scroll) - bitSignal(u * 4 + scroll - skewShift)) * 0.65,
+      1.8
+    );
+
+    // --- RIGHT BOTTOM: LIVE 480 Mbps USB 2.0 EYE DIAGRAM + MASK ---
+    const botY = 14 + topH;
+    const botH = H - botY - 8;
+    ctx.fillStyle = '#04080f';
+    ctx.fillRect(rx, botY, rw, botH);
+    ctx.strokeStyle = si.eyePass ? 'rgba(34,197,94,0.45)' : 'rgba(239,68,68,0.55)';
+    ctx.strokeRect(rx, botY, rw, botH);
+
+    ctx.fillStyle = si.eyePass ? '#86efac' : '#fca5a5';
+    ctx.font = 'bold 10.5px "JetBrains Mono", monospace';
+    ctx.fillText(
+      `USB 2.0 EYE DIAGRAM (480 Mbps) — ${si.eyePass ? 'PASS (EYE OPEN)' : 'FAIL (MASK VIOLATION!)'}`,
+      rx + 8,
+      botY + 15
+    );
+
+    const eyeMidY = botY + 20 + (botH - 26) * 0.5;
+    const eyeAmp = (botH - 42) * 0.44 * si.eyeOpening;
+
+    // Draw multiple overlaid bit transitions forming realistic Eye Diagram
+    ctx.lineWidth = 1.3;
+    const traces = 14;
+    for (let k = 0; k < traces; k++) {
+      const jitter = ((Math.sin(k * 7.3 + this.time * 4) * 0.5) * (1 - si.eyeOpening)) * 0.16;
+      const noise = Math.cos(k * 13.1 + this.time * 6) * (1 - si.eyeOpening) * 14;
+      ctx.strokeStyle = si.eyePass ? 'rgba(34,197,94,0.42)' : 'rgba(249,115,22,0.45)';
+      ctx.beginPath();
+      for (let i = 0; i <= 70; i++) {
+        const u = i / 70;
+        const x = rx + 10 + u * (rw - 20);
+        const sign = k % 2 === 0 ? 1 : -1;
+        const wave = Math.sin((u - jitter) * Math.PI) * sign;
+        const ring = Math.sin(u * 26 + k) * si.gamma * 18;
+        const y = eyeMidY - wave * eyeAmp + noise + ring;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // Standard Red Hexagon USB Eye Mask in Center
+    const mx = rx + rw * 0.5;
+    const mw = rw * 0.2;
+    const mh = (botH - 46) * 0.23;
+    ctx.fillStyle = si.eyePass ? 'rgba(239,68,68,0.18)' : 'rgba(239,68,68,0.42)';
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(mx - mw, eyeMidY);
+    ctx.lineTo(mx - mw * 0.55, eyeMidY - mh);
+    ctx.lineTo(mx + mw * 0.55, eyeMidY - mh);
+    ctx.lineTo(mx + mw, eyeMidY);
+    ctx.lineTo(mx + mw * 0.55, eyeMidY + mh);
+    ctx.lineTo(mx - mw * 0.55, eyeMidY + mh);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fecaca';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 9px "JetBrains Mono", monospace';
+    ctx.fillText('EYE MASK', mx, eyeMidY + 3);
+    ctx.textAlign = 'left';
+  }
+}

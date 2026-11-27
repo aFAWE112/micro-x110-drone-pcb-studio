@@ -459,14 +459,20 @@
             <h2>tscircuit × TypeScript PCB Studio (Beginner Lv.1 → Senior Hardware Engineer Lv.4)</h2>
             <p>ขับเคลื่อนด้วย <strong>tscircuit (The framework for AI-generated electronics)</strong> คอมไพล์โค้ด TSX เป็น Schematic, PCB SVG, Circuit JSON สดๆ พร้อม 4 ห้องทดลองจำลองฟิสิกส์</p>
           </div>
-          <div style="display:flex;gap:8px;align-items:center;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button id="btn-download-bom" class="btn btn-secondary" title="ส่งออกรายการชิ้นส่วนพร้อมรหัส LCSC สำหรับสั่งผลิต JLCPCB SMT (.csv)">
+              ⬇ JLCPCB BOM
+            </button>
+            <button id="btn-download-cpl" class="btn btn-secondary" title="ส่งออกพิกัดวางอุปกรณ์ Pick & Place จาก tscircuit สำหรับ JLCPCB (.csv)">
+              ⬇ JLCPCB CPL
+            </button>
             <button id="btn-download-cjson" class="btn btn-secondary" title="ดาวน์โหลดไฟล์ Circuit JSON มาตรฐาน tscircuit (.circuit.json)">
               ⬇ .circuit.json
             </button>
             <button id="btn-download-kicad" class="btn btn-primary" title="ดาวน์โหลดไฟล์ KiCad (.kicad_pcb) ของระดับที่เลือก">
               ⬇ .kicad_pcb
             </button>
-            <button id="btn-close-pcb-lab" class="icon-btn">✕</button>
+            <button id="btn-close-pcb-lab" class="btn btn-secondary" title="กลับสู่หน้า 3D โดรน (Esc)">✕ กลับหน้า 3D</button>
           </div>
         </div>
 
@@ -508,6 +514,11 @@
             <div class="tscircuit-status-bar" id="tscircuit-status-bar">
               <span class="tsc-badge">tscircuit • @tscircuit/core</span>
               <span id="tsc-stats-text" class="mono-val">กำลังคอมไพล์วงจร TSX...</span>
+              <div class="tsc-zoom-group" title="ซูมเข้า-ออกด้วยปุ่มหรือลูกกลิ้งเมาส์ และคลิกลากเพื่อเลื่อนดูลายทองแดง">
+                <button id="tsc-zoom-out" class="mini-pill-btn">−</button>
+                <button id="tsc-zoom-reset" class="mini-pill-btn">100%</button>
+                <button id="tsc-zoom-in" class="mini-pill-btn">+</button>
+              </div>
             </div>
 
             <!-- Live tscircuit SVG / TSX Code Stage -->
@@ -551,13 +562,13 @@
           <!-- Right Column: 4 Real-Time Physics Simulations, Lesson, Stackup & DRC -->
           <div class="pcb-learn-col">
             <div class="modal-tabs" id="pcb-sub-tabs">
-              <button class="tab-btn active" data-pcbtab="ptab-sims">⚡ 1. ห้องทดลองจำลองจริง (4 Live Sims)</button>
+              <button class="tab-btn active" data-pcbtab="ptab-sims">⚡ 1. ห้องทดลองฟิสิกส์ (6 Live Labs)</button>
               <button class="tab-btn" data-pcbtab="ptab-lesson">2. บทเรียน Lv.1→Senior</button>
               <button class="tab-btn" data-pcbtab="ptab-stackup">3. Stackup & Netlist</button>
               <button class="tab-btn" data-pcbtab="ptab-drc">4. ตรวจจุดเสีย DRC (6 จุด)</button>
             </div>
 
-            <!-- Sub-tab 1 (NEW DEFAULT): 4 Interactive Real-Time Physics & Routing Simulations -->
+            <!-- Sub-tab 1: 6 Interactive Real-Time Physics & High-Speed Engineering Labs -->
             <div class="pcb-tab-pane active" id="ptab-sims">
               <div class="sim-lab-switcher" id="sim-lab-switcher">
                 <button class="sim-lab-pill active" data-simlab="sim-mosfet">
@@ -575,6 +586,14 @@
                 <button class="sim-lab-pill" data-simlab="sim-router">
                   <strong>Lab 4: ฝึกลากลายทองแดง</strong>
                   <small>Interactive Router + DRC</small>
+                </button>
+                <button class="sim-lab-pill" data-simlab="sim-pi">
+                  <strong>Lab 5: Power Integrity</strong>
+                  <small>PDN Z(f) • Decoupling • Buck</small>
+                </button>
+                <button class="sim-lab-pill" data-simlab="sim-si">
+                  <strong>Lab 6: 90Ω Eye Diagram</strong>
+                  <small>USB Diff Pair • Skew • SI</small>
                 </button>
               </div>
 
@@ -688,6 +707,60 @@
                     <strong id="router-score" class="mono-val orange">DRC Score: 0%</strong>
                   </div>
                   <div id="router-errors" class="router-errors"></div>
+                </div>
+              </div>
+
+              <!-- SIM LAB 5: SENIOR POWER INTEGRITY (PDN IMPEDANCE, DECOUPLING & LDO/BUCK) -->
+              <div class="sim-pane" id="sim-pi">
+                <canvas id="canvas-sim-pi" class="sim-canvas" width="660" height="300"></canvas>
+                <div class="sim-controls-card">
+                  <div class="sim-toggle-row">
+                    <button class="chip" data-pi-cap="none">❌ ไม่มี C</button>
+                    <button class="chip active" data-pi-cap="bulkOnly">10µF อย่างเดียว</button>
+                    <button class="chip" data-pi-cap="dualMlcc">✅ 100nF (0402) + 10µF</button>
+                    <button id="sim5-tog-reg" class="chip active">⚡ Buck 1.5MHz (Eff 91%)</button>
+                    <button id="sim5-tog-fb" class="chip">🔇 Ferrite Bead LC Filter</button>
+                    <button id="sim5-btn-burst" class="mini-pill-btn">📡 จำลอง Wi-Fi TX Burst (350mA)</button>
+                  </div>
+                  <div class="slider-item compact">
+                    <div class="slider-meta">
+                      <label>ระยะห่างระหว่าง C Decoupling กับขา VDD ของชิป (ยิ่งไกล Inductance ยิ่งสูง!)</label>
+                      <span id="sim5-dist-val" class="mono-val">16.0 mm</span>
+                    </div>
+                    <input id="sim5-dist" type="range" min="1" max="25" step="0.5" value="16" />
+                  </div>
+                  <div id="sim5-insight" class="sim-insight">
+                    ⚡ <strong>โจทย์สัมภาษณ์ Senior PI:</strong> ลองเลือก <strong>100nF + 10µF</strong> แล้วเลื่อนระยะห่างจาก <code>16 mm</code> ลงมาที่ <code>≤ 1.5 mm</code> + เปิด <strong>Ferrite Bead</strong> สังเกตกราฟ <strong>PDN Impedance |Z(f)|</strong> ที่ 100MHz จะดิ่งลงต่ำกว่าเส้น Target ทันที!
+                  </div>
+                </div>
+              </div>
+
+              <!-- SIM LAB 6: HIGH-SPEED 90Ω USB DIFFERENTIAL PAIR, SKEW & EYE DIAGRAM -->
+              <div class="sim-pane" id="sim-si">
+                <canvas id="canvas-sim-si" class="sim-canvas" width="660" height="300"></canvas>
+                <div class="sim-controls-card">
+                  <div class="sim-toggle-row">
+                    <button id="sim6-2layer" class="chip chip-danger active">2-Layer (Prepreg 1.50mm)</button>
+                    <button id="sim6-4layer" class="chip">✅ 4-Layer (Prepreg 0.20mm)</button>
+                    <button id="sim6-autotune" class="mini-pill-btn active">✨ Auto-Tune 90Ω + Meander Length Match</button>
+                  </div>
+                  <div class="sim-sliders-3">
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>Trace Width (W)</label><span id="sim6-w-val" class="mono-val">0.22 mm</span></div>
+                      <input id="sim6-w" type="range" min="0.12" max="0.45" step="0.01" value="0.22" />
+                    </div>
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>Pair Gap (S)</label><span id="sim6-s-val" class="mono-val">0.25 mm</span></div>
+                      <input id="sim6-s" type="range" min="0.10" max="0.50" step="0.01" value="0.25" />
+                    </div>
+                    <div class="slider-item compact">
+                      <div class="slider-meta"><label>D+/D− Length Skew</label><span id="sim6-skew-val" class="mono-val">14.0 mm</span></div>
+                      <input id="sim6-skew" type="range" min="0" max="25" step="0.2" value="14" />
+                    </div>
+                  </div>
+                  <div id="sim6-insight" class="sim-insight">
+                    👁️ <strong>โจทย์สัมภาษณ์ Senior High-Speed SI:</strong> บนบอร์ด 2-Layer (H=1.5mm) ค่า $Z_{\text{diff}}$ พุ่งเกิน 150Ω ทำให้เกิดคลื่นสะท้อนจน <strong>USB Eye Diagram ปิดชน Eye Mask!</strong> ลองสลับเป็น <strong>4-Layer (0.20mm)</strong> และปรับ Skew ≤ 1mm เพื่อเปิด Eye ให้ผ่านมาตรฐาน
+                  </div>
                 </div>
               </div>
             </div>

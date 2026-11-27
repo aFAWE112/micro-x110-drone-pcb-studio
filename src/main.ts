@@ -26,12 +26,19 @@ import {
   ThermalTraceSim,
   EMISignalIntegritySim,
   InteractiveRouterSandbox,
+  PowerIntegritySim,
+  HighSpeedDiffPairSim,
 } from './sim/pcbSimulations';
 import {
   compileTsCircuitLevel,
   type CompiledTsCircuitBoard,
   type PCBLevelNumber,
 } from './circuits/tscircuitEngine';
+import {
+  generateJlcpcbBomCsv,
+  generateJlcpcbCplCsv,
+  triggerTextDownload,
+} from './circuits/jlcpcbExporter';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
@@ -618,6 +625,8 @@ function animate() {
       if (activeSimLab === 'sim-mosfet') mosfetSim.update(dt);
       else if (activeSimLab === 'sim-thermal') thermalSim.update(dt);
       else if (activeSimLab === 'sim-emi') emiSim.update(dt);
+      else if (activeSimLab === 'sim-pi') piSim.update(dt);
+      else if (activeSimLab === 'sim-si') siSim.update(dt);
     }
   }
 
@@ -1097,6 +1106,153 @@ $('r-btn-clear').addEventListener('click', () => routerSandbox.clearAll());
 $('r-btn-bad').addEventListener('click', () => routerSandbox.loadBeginnerMistakes());
 $('r-btn-solve').addEventListener('click', () => routerSandbox.loadSeniorSolution());
 
+// Lab 5: Senior Power Integrity (PDN Impedance, Decoupling Placement & LDO/Buck)
+const piSim = new PowerIntegritySim($<HTMLCanvasElement>('canvas-sim-pi'));
+const sim5Insight = $('sim5-insight');
+function refreshSim5Insight() {
+  const m = piSim.computeMetrics();
+  if (m.brownout) {
+    sim5Insight.innerHTML = `🔥 <strong>MCU Brownout (${m.vMin.toFixed(2)}V < 3.0V)!</strong> ระยะห่าง C ${piSim.state.capDistanceMm.toFixed(1)}mm ทำให้ Parasitic Loop Inductance พุ่งสูง ${m.loopInductanceNh.toFixed(1)}nH และ Z@100MHz = ${m.z100MHzOhm.toFixed(2)}Ω — รีบขยับ C 100nF เข้าชิดขา VDD ≤ 1.5mm!`;
+  } else if (m.z100MHzOhm <= 0.65 && piSim.state.capBank === 'dualMlcc') {
+    sim5Insight.innerHTML = `✅ <strong>Senior PI Pass!</strong> Loop Inductance ต่ำเพียง ${m.loopInductanceNh.toFixed(1)}nH, Ripple ${m.totalRippleMv.toFixed(0)}mVpp, Z@100MHz = ${m.z100MHzOhm.toFixed(2)}Ω — ผ่านเกณฑ์ Target Impedance สำหรับ MCU ความเร็วสูง!`;
+  } else {
+    sim5Insight.innerHTML = `💡 <strong>กำลังปรับจูน PDN:</strong> ลองใช้คู่ <strong>100nF (0402) + 10µF</strong> + ขยับระยะ ≤ 2.0mm เพื่อกด Impedance ที่ 100MHz (ปัจจุบัน ${m.z100MHzOhm.toFixed(2)}Ω) ลงต่ำกว่า 0.5Ω`;
+  }
+}
+
+document.querySelectorAll<HTMLElement>('[data-pi-cap]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    piSim.state.capBank = btn.dataset.piCap as 'none' | 'bulkOnly' | 'dualMlcc';
+    document.querySelectorAll('[data-pi-cap]').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    refreshSim5Insight();
+  });
+});
+$('sim5-tog-reg').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
+  piSim.state.regulator = piSim.state.regulator === 'buck' ? 'ldo' : 'buck';
+  el.textContent =
+    piSim.state.regulator === 'buck'
+      ? '⚡ Buck 1.5MHz (Eff 91%)'
+      : '🧊 3.3V LDO (Low Noise • Eff 78%)';
+  refreshSim5Insight();
+});
+$('sim5-tog-fb').addEventListener('click', (e) => {
+  const el = e.currentTarget as HTMLElement;
+  piSim.state.ferriteFilter = !piSim.state.ferriteFilter;
+  el.classList.toggle('active', piSim.state.ferriteFilter);
+  refreshSim5Insight();
+});
+$('sim5-btn-burst').addEventListener('click', () => {
+  piSim.triggerWifiTxBurst();
+  refreshSim5Insight();
+});
+$('sim5-dist').addEventListener('input', (e) => {
+  piSim.state.capDistanceMm = Number((e.target as HTMLInputElement).value);
+  $('sim5-dist-val').textContent = `${piSim.state.capDistanceMm.toFixed(1)} mm`;
+  refreshSim5Insight();
+});
+
+// Lab 6: High-Speed 90Ω USB Differential Pair, Skew & Eye Diagram
+const siSim = new HighSpeedDiffPairSim($<HTMLCanvasElement>('canvas-sim-si'));
+const sim6Insight = $('sim6-insight');
+function syncSim6Sliders() {
+  $<HTMLInputElement>('sim6-w').value = String(siSim.state.widthMm);
+  $<HTMLInputElement>('sim6-s').value = String(siSim.state.spacingMm);
+  $<HTMLInputElement>('sim6-skew').value = String(siSim.state.lengthSkewMm);
+  $('sim6-w-val').textContent = `${siSim.state.widthMm.toFixed(2)} mm`;
+  $('sim6-s-val').textContent = `${siSim.state.spacingMm.toFixed(2)} mm`;
+  $('sim6-skew-val').textContent = `${siSim.state.lengthSkewMm.toFixed(1)} mm`;
+  $('sim6-2layer').classList.toggle('active', siSim.state.prepregMm > 0.8);
+  $('sim6-4layer').classList.toggle('active', siSim.state.prepregMm <= 0.8);
+
+  const si = siSim.computeSI();
+  if (si.eyePass) {
+    sim6Insight.innerHTML = `✅ <strong>USB 2.0 Eye Mask PASS!</strong> Z_diff = <strong>${si.zDiff.toFixed(1)} Ω</strong> (ใกล้ 90Ω), Return Loss ${si.returnLossDb.toFixed(1)}dB, Skew เพียง ${si.skewPs.toFixed(0)}ps — สัญญาณคมชัดไม่เกิด Common-Mode EMI!`;
+  } else {
+    sim6Insight.innerHTML = `⚠ <strong>Eye Mask Violation!</strong> Z_diff = <strong>${si.zDiff.toFixed(1)} Ω</strong> (Reflection ${(si.gamma * 100).toFixed(1)}%), Skew = ${si.skewPs.toFixed(0)}ps → Common-Mode EMI ${si.commonModePct.toFixed(0)}% — ลองสลับเป็น 4-Layer (0.20mm) หรือกด <strong>Auto-Tune 90Ω</strong>`;
+  }
+}
+
+$('sim6-2layer').addEventListener('click', () => {
+  siSim.state.prepregMm = 1.5;
+  syncSim6Sliders();
+});
+$('sim6-4layer').addEventListener('click', () => {
+  siSim.state.prepregMm = 0.2;
+  syncSim6Sliders();
+});
+$('sim6-autotune').addEventListener('click', () => {
+  siSim.autoTuneSenior90Ohm();
+  syncSim6Sliders();
+  showToast('จูน Differential Pair เป็น 90Ω ±2% บน 4-Layer + Meander Length Match เรียบร้อย!');
+});
+$('sim6-w').addEventListener('input', (e) => {
+  siSim.state.widthMm = Number((e.target as HTMLInputElement).value);
+  syncSim6Sliders();
+});
+$('sim6-s').addEventListener('input', (e) => {
+  siSim.state.spacingMm = Number((e.target as HTMLInputElement).value);
+  syncSim6Sliders();
+});
+$('sim6-skew').addEventListener('input', (e) => {
+  siSim.state.lengthSkewMm = Number((e.target as HTMLInputElement).value);
+  syncSim6Sliders();
+});
+
+// Interactive Zoom & Pan on tscircuit SVG Stage
+let tscZoom = 1.0;
+let tscPanX = 0;
+let tscPanY = 0;
+let tscDragging = false;
+let tscDragStart = { x: 0, y: 0 };
+
+function applyTscSvgTransform() {
+  const svg = tscSvgHost.querySelector('svg') as SVGElement | null;
+  if (svg) {
+    svg.style.transform = `translate(${tscPanX}px, ${tscPanY}px) scale(${tscZoom})`;
+  }
+  $('tsc-zoom-reset').textContent = `${Math.round(tscZoom * 100)}%`;
+}
+
+$('tsc-zoom-in').addEventListener('click', () => {
+  tscZoom = Math.min(4.5, tscZoom + 0.3);
+  applyTscSvgTransform();
+});
+$('tsc-zoom-out').addEventListener('click', () => {
+  tscZoom = Math.max(0.6, tscZoom - 0.3);
+  applyTscSvgTransform();
+});
+$('tsc-zoom-reset').addEventListener('click', () => {
+  tscZoom = 1.0;
+  tscPanX = 0;
+  tscPanY = 0;
+  applyTscSvgTransform();
+});
+tscSvgHost.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.18 : -0.18;
+    tscZoom = Math.max(0.6, Math.min(4.5, tscZoom + delta));
+    applyTscSvgTransform();
+  },
+  { passive: false }
+);
+tscSvgHost.addEventListener('pointerdown', (e) => {
+  tscDragging = true;
+  tscDragStart = { x: e.clientX - tscPanX, y: e.clientY - tscPanY };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!tscDragging) return;
+  tscPanX = e.clientX - tscDragStart.x;
+  tscPanY = e.clientY - tscDragStart.y;
+  applyTscSvgTransform();
+});
+window.addEventListener('pointerup', () => {
+  tscDragging = false;
+});
+
 // 6-Point DRC Interactive Inspector
 const drcListEl = $('drc-list');
 DRC_CHALLENGES.forEach((d) => {
@@ -1144,6 +1300,11 @@ $('btn-open-pcb-studio-side').addEventListener('click', openPCBLabModal);
 $('btn-close-pcb-lab').addEventListener('click', () => {
   pcbLabModal.style.display = 'none';
 });
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && pcbLabModal.style.display !== 'none') {
+    pcbLabModal.style.display = 'none';
+  }
+});
 pcbLabModal.addEventListener('click', (e) => {
   if (e.target === pcbLabModal) pcbLabModal.style.display = 'none';
 });
@@ -1154,6 +1315,22 @@ $('btn-view-in-3d').addEventListener('click', () => {
   sliderPcbPeel.value = '75';
   valPcbPeel.textContent = '75%';
   pcbStudio3D.setLayerExplode(0.75);
+});
+
+$('btn-download-bom').addEventListener('click', async () => {
+  const lv = pcbStudio3D.level as PCBLevelNumber;
+  const compiled = await compileTsCircuitLevel(lv);
+  const csv = generateJlcpcbBomCsv(compiled);
+  triggerTextDownload(`JLCPCB_BOM_MICRO_X110_Lv${lv}.csv`, csv);
+  showToast(`ส่งออก JLCPCB BOM (พร้อมรหัส LCSC Part #) ระดับ Lv.${lv} เรียบร้อย!`);
+});
+
+$('btn-download-cpl').addEventListener('click', async () => {
+  const lv = pcbStudio3D.level as PCBLevelNumber;
+  const compiled = await compileTsCircuitLevel(lv);
+  const csv = generateJlcpcbCplCsv(compiled);
+  triggerTextDownload(`JLCPCB_CPL_PickAndPlace_Lv${lv}.csv`, csv);
+  showToast(`ส่งออก JLCPCB Pick & Place CPL (พิกัดจริงจาก tscircuit) ระดับ Lv.${lv} เรียบร้อย!`);
 });
 
 $('btn-download-cjson').addEventListener('click', async () => {
@@ -1187,6 +1364,8 @@ $('btn-download-kicad').addEventListener('click', () => {
 syncPCBLevelUI(1);
 refreshSim1Insight();
 refreshSim2Insight();
+refreshSim5Insight();
+syncSim6Sliders();
 
 animate();
 
