@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MICRO-X110 • DIY 600฿ Drone 3D CAD Studio (0.2mm Support-Free)</title>
+  <title>MICRO-X110 • DIY ≤600฿ Drone 3D Manifold CAD Studio (0.2mm Hyper PLA)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -13,13 +13,24 @@
     <!-- Full-bleed WebGL 3D Studio Canvas -->
     <canvas id="viewport"></canvas>
 
+    <!-- Manifold CAD Kernel Boot Splash -->
+    <div id="cad-loader" class="cad-loader">
+      <div class="loader-card">
+        <div class="loader-spinner"></div>
+        <div>
+          <strong>กำลังสังเคราะห์โมเดล 3D ด้วย Manifold CAD Kernel...</strong>
+          <p>Boolean CSG • Fillet R3.8mm • 0.2mm Nozzle Support-Free • 0 Open Edges</p>
+        </div>
+      </div>
+    </div>
+
     <!-- Top Floating Header HUD -->
     <header class="hud-header">
       <div class="brand-cluster">
-        <div class="brand-badge">CAD 3D</div>
+        <div class="brand-badge">MANIFOLD CAD</div>
         <div class="brand-titles">
           <h1>MICRO-X110 <span class="accent">DIY DRONE</span></h1>
-          <p>Hyper PLA 0.2mm (No Support) • ESP32-S2 PID & Autonomous FC</p>
+          <p>0.2mm Hyper PLA (Watertight • Support OFF) • ESP32-S2 Wi-Fi FC</p>
         </div>
       </div>
 
@@ -29,31 +40,31 @@
           <strong id="hud-cost" class="stat-val green">฿570</strong>
         </div>
         <div class="stat-pill">
-          <span class="stat-label">น้ำหนักรวม</span>
-          <strong id="hud-weight" class="stat-val">65.5 g</strong>
+          <span class="stat-label">น้ำหนักรวมบิน</span>
+          <strong id="hud-weight" class="stat-val">64.2 g</strong>
         </div>
         <div class="stat-pill">
           <span class="stat-label">แรงยก / น้ำหนัก</span>
-          <strong id="hud-twr" class="stat-val cyan">1.89 : 1</strong>
+          <strong id="hud-twr" class="stat-val cyan">1.93 : 1</strong>
         </div>
         <div class="stat-pill">
-          <span class="stat-label">หัวฉีด / Support</span>
-          <strong class="stat-val orange">0.2mm • OFF</strong>
+          <span class="stat-label">Manifold Mesh</span>
+          <strong id="hud-tris" class="stat-val orange">47.8k Tris • OK</strong>
         </div>
       </div>
 
       <div class="header-actions">
-        <button id="btn-print-bed" class="btn btn-secondary" title="สลับดูการจัดวางบนฐานพิมพ์ 3D แบบไม่ใช้ Support">
+        <button id="btn-print-bed" class="btn btn-secondary" title="สลับดูการจัดวางบนฐานพิมพ์ 3D (รองรับทั้ง 220×220mm และ 256×256mm)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
           ฐานพิมพ์ 3D
         </button>
-        <button id="btn-schematic" class="btn btn-secondary" title="เปิดคู่มือผังสายไฟ บัดกรี จูน PID และตั้งค่า Slicer">
+        <button id="btn-schematic" class="btn btn-secondary" title="เปิดคู่มือผังสายไฟ บัดกรี จูน PID และตั้งค่า Slicer 0.2mm">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
           คู่มือ & ผังวงจร
         </button>
-        <button id="btn-export-stl" class="btn btn-primary" title="เปิดเมนูส่งออกไฟล์ .STL แยกชิ้นหรือรวมแผ่น">
+        <button id="btn-export-stl" class="btn btn-primary" title="ดาวน์โหลดไฟล์ .STL และ .3MF แบบ Watertight Manifold">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Export .STL
+          Export .STL / .3MF
         </button>
       </div>
     </header>
@@ -61,39 +72,60 @@
     <!-- Left Floating CAD Control Dock -->
     <aside class="panel panel-left" id="panel-left">
       <div class="panel-header">
-        <span>เครื่องมือควบคุม CAD & จำลองบิน</span>
+        <span>เครื่องมือ CAD 3D & จำลองบิน</span>
         <button class="icon-btn" id="toggle-left" title="ย่อ/ขยายแผงซ้าย">◀</button>
       </div>
       <div class="panel-body">
         <!-- Exploded View -->
         <section class="control-block">
           <div class="block-head">
-            <label for="slider-explode">โหมดแยกชิ้นส่วน (Exploded)</label>
+            <label for="slider-explode">โหมดแยกชิ้นประกอบ (Exploded)</label>
             <span id="val-explode" class="mono-val">0%</span>
           </div>
           <input id="slider-explode" type="range" min="0" max="100" value="0" />
           <div class="segmented">
             <button id="btn-assemble" class="seg-btn active">ประกอบสมบูรณ์</button>
-            <button id="btn-explode" class="seg-btn">แยกชิ้น 4 ส่วน</button>
+            <button id="btn-explode" class="seg-btn">แยกชิ้นทุกชั้น</button>
           </div>
         </section>
 
         <!-- Display Overlays & 3D Print Customizer -->
         <section class="control-block">
           <div class="block-head">
-            <span>ชิ้นส่วนเสริม & เลเยอร์ CAD</span>
+            <span>เลเยอร์วิศวกรรม CAD & สีวัสดุ</span>
           </div>
           <div class="toggle-grid">
             <button id="tog-canopy" class="chip active">ฝาครอบ Canopy</button>
-            <button id="tog-leds" class="chip active">ไฟ LED นำร่อง</button>
             <button id="tog-guards" class="chip active">การ์ดใบพัด 360°</button>
+            <button id="tog-leds" class="chip active">ไฟ LED นำร่อง</button>
+            <button id="tog-edges" class="chip">เส้นขอบ CAD</button>
             <button id="tog-dims" class="chip">เส้นบอกขนาด</button>
             <button id="tog-arrows" class="chip">ทิศ CW / CCW</button>
-            <button id="tog-wiring" class="chip">เน้นแนวสายไฟ</button>
+            <button id="tog-wiring" class="chip full-span">เน้นแนวเดินสายไฟในร่องแขน</button>
           </div>
           <div class="swatch-row">
             <span class="mini-label">Hyper PLA:</span>
             <div id="filament-swatches" class="swatches"></div>
+          </div>
+        </section>
+
+        <!-- Live CAD Cross-Section Inspection Tool -->
+        <section class="control-block">
+          <div class="block-head">
+            <span>ผ่าดูหน้าตัดชิ้นงาน (Section Cut)</span>
+            <button id="btn-section" class="mini-pill-btn">เปิดผ่าตัดขวาง</button>
+          </div>
+          <div id="section-controls" class="section-controls" style="display:none;">
+            <div class="segmented">
+              <button class="seg-btn sec-axis active" data-axis="x">แกน X (ซ้าย-ขวา)</button>
+              <button class="seg-btn sec-axis" data-axis="y">แกน Y (ความสูง)</button>
+              <button class="seg-btn sec-axis" data-axis="z">แกน Z (หน้า-หลัง)</button>
+            </div>
+            <div class="slider-meta" style="margin-top:4px;">
+              <label for="slider-section">ตำแหน่งระนาบตัด</label>
+              <span id="val-section" class="mono-val">0.0 mm</span>
+            </div>
+            <input id="slider-section" type="range" min="-65" max="65" step="0.5" value="0" />
           </div>
         </section>
 
@@ -150,22 +182,22 @@
     <!-- Right Floating Part Inspector & BOM Panel -->
     <aside class="panel panel-right" id="panel-right">
       <div class="panel-header">
-        <span>รายการชิ้นส่วน (BOM) & สเปก</span>
+        <span>รายการชิ้นส่วน (BOM) & สเปก CAD</span>
         <button class="icon-btn" id="toggle-right" title="ย่อ/ขยายแผงขวา">▶</button>
       </div>
       <div class="panel-body">
         <!-- Budget & Weight Health Meters -->
         <div class="budget-meters">
           <div class="meter-row">
-            <span>งบจัดซื้อใหม่ทั้งหมด (เป้า ≤ ฿600)</span>
+            <span>งบจัดซื้อออนไลน์ (เป้า ≤ ฿600)</span>
             <strong id="bom-cost-label" class="green">฿570 / ฿600</strong>
           </div>
           <div class="meter-track"><div id="bom-cost-bar" class="meter-fill green" style="width: 95%"></div></div>
           <div class="meter-row" style="margin-top: 6px;">
             <span>น้ำหนักบินรวม (เป้า ≤ 70g)</span>
-            <strong id="bom-weight-label" class="cyan">65.5g / 70g</strong>
+            <strong id="bom-weight-label" class="cyan">64.2g / 70g</strong>
           </div>
-          <div class="meter-track"><div id="bom-weight-bar" class="meter-fill cyan" style="width: 93%"></div></div>
+          <div class="meter-track"><div id="bom-weight-bar" class="meter-fill cyan" style="width: 92%"></div></div>
         </div>
 
         <!-- Clickable Parts List -->
@@ -175,7 +207,7 @@
         <div id="part-detail" class="part-detail">
           <div class="detail-head">
             <div>
-              <span id="detail-cat" class="detail-cat">INSPECTOR</span>
+              <span id="detail-cat" class="detail-cat">CAD INSPECTOR</span>
               <h2 id="detail-name">คลิกชิ้นส่วนบนโมเดล 3D</h2>
             </div>
             <button id="btn-isolate" class="mini-pill-btn" style="display:none;">X-Ray เฉพาะชิ้น</button>
@@ -186,7 +218,7 @@
             <span id="detail-qty"></span>
           </div>
           <div id="detail-body" class="detail-body">
-            <p class="hint-text">คลิกที่ส่วนใดก็ได้ของโดรน หรือเลือกรายการด้านบนเพื่อดูสเปก ขาต่อวงจร (Pinout) และวิธีพิมพ์แบบไม่ใช้ Support ครับ</p>
+            <p class="hint-text">คลิกที่ส่วนใดก็ได้ของโดรน หรือเลือกรายการด้านบนเพื่อดูสเปกความละเอียดระดับ CAD, ขาต่อวงจร (Pinout) และดาวน์โหลดไฟล์ .STL แยกชิ้นครับ</p>
           </div>
         </div>
       </div>
@@ -200,9 +232,9 @@
         <button class="cam-btn" data-cam="front">ด้านหน้า</button>
         <button class="cam-btn" data-cam="side">ด้านข้าง</button>
         <button class="cam-btn" data-cam="bottom">ใต้ท้อง / แบต</button>
-        <button class="cam-btn" data-cam="close">ซูมวงจร PCB</button>
+        <button class="cam-btn" data-cam="close">ซูมวงจร & ร่องสาย</button>
       </div>
-      <div class="controls-hint">ลากซ้าย: หมุน • ลากขวา: เลื่อน • สกรอลล์: ซูม • คลิกชิ้นส่วน: ดูรายละเอียด</div>
+      <div class="controls-hint">ลากซ้าย: หมุน • ลากขวา: เลื่อน • สกรอลล์: ซูม • คลิกชิ้นส่วน: ดูสเปก CAD</div>
     </footer>
 
     <!-- Hover Tooltip -->
@@ -213,7 +245,7 @@
       <div class="modal-card modal-wide">
         <div class="modal-head">
           <div>
-            <h2>คู่มือวิศวกรรม MICRO-X110 • ต่อสาย บัดกรี จูน PID & พิมพ์ 0.2 มม.</h2>
+            <h2>คู่มือวิศวกรรม MICRO-X110 • ต่อสาย บัดกรี จูน PID & พิมพ์หัวฉีด 0.2 มม.</h2>
             <p>ครบจบตั้งแต่บัดกรี เช็กไฟด้วยมัลติมิเตอร์ ตั้งค่า Slicer จนถึงจูน PID & Autonomous ผ่าน Wi-Fi</p>
           </div>
           <button id="btn-close-modal" class="icon-btn">✕</button>
@@ -298,7 +330,7 @@
                 <span class="step-num">1</span>
                 <div>
                   <h3>บัดกรีรางไฟหลัก (+3.7V และ GND) + คาปาซิเตอร์ 470µF</h3>
-                  <p>ตัดแผ่น Perfboard ขนาด 32×34 มม. บัดกรีปลั๊ก <code>PH2.0</code> ที่ขอบหลัง เดินเส้นตะกั่วหนาสำหรับราง <code>+3.7V</code> และ <code>GND</code> แล้วบัดกรี Cap <code>470µF</code> นอนราบ (เช็กแถบสีขาวขั้วลบให้ลง GND)</p>
+                  <p>ตัดแผ่น Perfboard ขนาด 32×34 มม. เจาะรูมุม M2 4 จุด บัดกรีปลั๊ก <code>PH2.0</code> ที่ขอบหลัง เดินเส้นตะกั่วหนาสำหรับราง <code>+3.7V</code> และ <code>GND</code> แล้วบัดกรี Cap <code>470µF</code> นอนราบด้านหน้า</p>
                 </div>
               </div>
               <div class="guide-step">
@@ -318,8 +350,8 @@
               <div class="guide-step">
                 <span class="step-num">4</span>
                 <div>
-                  <h3>เสียบ ESP32-S2 Mini + MPU6050 และทดสอบทีละมอเตอร์ (ถอดใบพัด!)</h3>
-                  <p>แฟลชโค้ดใน <code>firmware/micro_x110_fc</code> ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> เช็กค่าเอียง Roll/Pitch บนหน้าจอ และกดเทสต์มอเตอร์ M1–M4 ทีละตัวว่าหมุนถูกทิศก่อนใส่ใบพัดจริง</p>
+                  <h3>เดินสายมอเตอร์ลงร่องแขน 1.26mm + ทดสอบหมุนทีละตัว (ถอดใบพัด!)</h3>
+                  <p>กดสายมอเตอร์ลงร่องกลางแขนทั้ง 4 ข้าง ลอดช่องโคนแขนขึ้นมาบัดกรี แฟลชโค้ดใน <code>firmware/micro_x110_fc</code> ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> เช็กทิศหมุนก่อนใส่ใบพัดจริง</p>
                 </div>
               </div>
             </div>
@@ -332,7 +364,7 @@
                 <span class="step-num">A</span>
                 <div>
                   <h3>ตั้งค่าเริ่มต้นปลอดภัย (ผูกเชือกทดสอบ 1 แกนก่อน!)</h3>
-                  <p>ใช้เชือกเอ็นหรือหลอดดูดร้อยผ่านกึ่งกลางลำให้โดรนเอียงได้เฉพาะแกน Roll หรือ Pitch (Tethered Test Rig) ตั้ง <code>Ki = 0</code>, <code>Kd = 0</code> และเริ่มจาก <code>Kp = 1.2</code></p>
+                  <p>ใช้เชือกเอ็นร้อยผ่านกึ่งกลางลำให้โดรนเอียงได้เฉพาะแกน Roll หรือ Pitch (Tethered Test Rig) ตั้ง <code>Ki = 0</code>, <code>Kd = 0</code> และเริ่มจาก <code>Kp = 1.2</code></p>
                 </div>
               </div>
               <div class="guide-step">
@@ -362,11 +394,11 @@
           <!-- TAB 4: Hyper PLA 0.2mm Slicer Settings -->
           <div class="tab-pane" id="tab-slicer">
             <div class="slicer-banner">
-              ออกแบบเฉพาะสำหรับ <strong>Hyper PLA + หัวฉีด 0.2 มม.</strong> แยกพิมพ์ 4 ชิ้นเรียบติดฐานพิมพ์ (<strong>Support: OFF 100%</strong>)
+              สังเคราะห์ด้วย <strong>Manifold 3D Solid Kernel</strong> สำหรับ <strong>Hyper PLA + หัวฉีด 0.2 มม.</strong> ปิดผิวสนิท 100% (<strong>0 Open Edges • Support: OFF</strong>)
             </div>
             <table class="pinout-table" style="margin-top:10px;">
               <thead>
-                <tr><th>พารามิเตอร์ Slicer (Bambu Studio / Creality Print / Cura)</th><th>ค่าที่แนะนำ</th></tr>
+                <tr><th>พารามิเตอร์ Slicer (Bambu Studio / OrcaSlicer / Creality Print / Cura)</th><th>ค่าที่แนะนำ</th></tr>
               </thead>
               <tbody id="slicer-tbody"></tbody>
             </table>
@@ -375,41 +407,49 @@
       </div>
     </div>
 
-    <!-- Multi-STL Support-Free Export Modal -->
+    <!-- Multi-STL & Lossless 3MF Support-Free Export Modal -->
     <div id="stl-modal" class="modal-backdrop" style="display:none;">
-      <div class="modal-card" style="width: min(560px, 100%);">
+      <div class="modal-card" style="width: min(600px, 100%);">
         <div class="modal-head">
           <div>
-            <h2>Export ไฟล์ .STL พร้อมปริ้นต์ (Hyper PLA 0.2mm • ไม่ใช้ Support)</h2>
-            <p>ทุกไฟล์จัดแกน Z-Up (หน่วยมิลลิเมตร) และวางหน้าเรียบลงฐานพิมพ์ Z=0 ให้เรียบร้อยแล้ว</p>
+            <h2>Export ไฟล์พิมพ์จริง .3MF & .STL (Manifold Watertight • หัวฉีด 0.2mm)</h2>
+            <p>ทุกไฟล์ผ่านการตรวจสอบ Topology ปิดสนิท 100% (0 Open Edges) วางหน้าเรียบติดฐาน Z=0 (Support: OFF)</p>
           </div>
           <button id="btn-close-stl" class="icon-btn">✕</button>
         </div>
         <div class="modal-content">
-          <button class="stl-card primary" data-stl="plate">
+          <button class="stl-card primary" data-stl="3mf">
             <div>
-              <strong>ดาวน์โหลดรวมทั้งแผ่น (Full Print Plate — 4 ชิ้น)</strong>
-              <span>จัดวางครบทั้งเฟรมหลัก + ขาตั้งแบต + ฝาครอบ Canopy + การ์ด 4 วง บนฐาน 256×256mm</span>
+              <strong>ดาวน์โหลดโปรเจกต์รวม .3MF (แยก 7 ชิ้นอิสระบนแผ่นพิมพ์ 198×191mm)</strong>
+              <span>Lossless Manifold 3MF • ขยับ/ซ่อนชิ้นงานแยกใน Bambu Studio, OrcaSlicer, PrusaSlicer ได้ทันที</span>
             </div>
-            <span class="stl-badge">แนะนำ</span>
+            <span class="stl-badge">แนะนำ • .3MF</span>
+          </button>
+
+          <button class="stl-card primary stl-secondary-accent" data-stl="plate">
+            <div>
+              <strong>ดาวน์โหลดแผ่นพิมพ์รวม .STL (Full Print Plate — ครบทั้งลำ)</strong>
+              <span>Binary STL • 47,824 Triangles • 16.8g Hyper PLA • รองรับฐานพิมพ์ 220mm และ 256mm</span>
+            </div>
+            <span class="stl-badge cyan-bg">.STL รวม</span>
           </button>
 
           <div class="stl-grid">
             <button class="stl-card" data-stl="frame">
               <strong>1. Main Honeycomb X-Frame</strong>
-              <span>วางหงายปกติ • 9.2g • Support OFF</span>
+              <span>วางหงายปกติ • 7.6g • 15,488 Tris</span>
             </button>
             <button class="stl-card" data-stl="skidCradle">
-              <strong>2. Battery Skid Cradle (45°)</strong>
-              <span>วางคว่ำเรียบ • 2.4g • Support OFF</span>
+              <strong>2. A-Frame Skid & LiPo Cage</strong>
+              <span>วางคว่ำเรียบ • 2.6g • 5,114 Tris</span>
             </button>
             <button class="stl-card" data-stl="canopy">
-              <strong>3. Aero Protective Canopy</strong>
-              <span>ผนัง 1.0mm • 1.9g • Support OFF</span>
+              <strong>3. Monocoque Aero Canopy</strong>
+              <span>วางหงายปกติ • 1.1g • 5,228 Tris</span>
             </button>
             <button class="stl-card" data-stl="guards">
-              <strong>4. Prop Guards 360° (4 ชิ้น)</strong>
-              <span>วางคว่ำเรียบ • 5.2g • Support OFF</span>
+              <strong>4. Crown Prop Guards (4 วง)</strong>
+              <span>วางหงายฐานเรียบ • 5.5g • 22,032 Tris</span>
             </button>
           </div>
         </div>

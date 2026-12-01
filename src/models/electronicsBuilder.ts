@@ -210,18 +210,31 @@ export function buildPerfboardDriver() {
     }
   }
 
-  // 4x M2 Metallic Pan-Head Screws fastening Perfboard to Frame Standoffs
-  const screwHeadGeo = new THREE.CylinderGeometry(1.35, 1.35, 0.75, 14);
-  const screwSlotGeo = new THREE.BoxGeometry(1.5, 0.2, 0.35);
-  const darkSlotMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+  // 4x M2x10mm Stainless Hex-Socket Button-Head Bolts + Threaded Shafts clamping Perfboard + MainFrame + SkidCradle
+  const screwHeadGeo = new THREE.CylinderGeometry(1.55, 1.72, 0.95, 18);
+  const screwShaftGeo = new THREE.CylinderGeometry(0.86, 0.86, 9.6, 12);
+  const hexSocketGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.45, 6);
+  const darkSlotMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.4 });
   for (const [sx, sz] of [[-13.5, -14.5], [13.5, -14.5], [-13.5, 14.5], [13.5, 14.5]]) {
     const head = new THREE.Mesh(screwHeadGeo, silverLeadMat);
-    head.position.set(sx, 17.95, sz);
+    head.position.set(sx, 19.45, sz);
     group.add(head);
-    const slot = new THREE.Mesh(screwSlotGeo, darkSlotMat);
-    slot.position.set(sx, 18.3, sz);
-    slot.rotation.y = Math.PI / 4;
-    group.add(slot);
+
+    const hexSoc = new THREE.Mesh(hexSocketGeo, darkSlotMat);
+    hexSoc.position.set(sx, 19.75, sz);
+    group.add(hexSoc);
+
+    const shaft = new THREE.Mesh(screwShaftGeo, silverLeadMat);
+    shaft.position.set(sx, 14.4, sz);
+    group.add(shaft);
+  }
+
+  // Underside Tin-Plated Copper Power Busbars (+3.7V & GND rails) visible from below / exploded view
+  const copperBusMat = new THREE.MeshStandardMaterial({ color: 0xd99b52, metalness: 0.88, roughness: 0.24 });
+  for (const bx of [-6.5, 6.5]) {
+    const bus = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.22, 26.0), copperBusMat);
+    bus.position.set(bx, 15.92, 0);
+    group.add(bus);
   }
 
   return tagPart(group, 'perfboard');
@@ -463,12 +476,12 @@ export function buildLiPoBattery() {
   kaptonWrap.position.set(0, 6.8, 15.8);
   group.add(kaptonWrap);
 
-  // Black Micro Velcro / Silicone Battery Strap hugging battery & center deck
+  // Black Micro Velcro / Silicone Battery Strap threading cleanly through MainFrame ±16.0mm CAD Strap Slots!
   const strapMat = new THREE.MeshStandardMaterial({ color: 0x16181f, roughness: 0.88, metalness: 0.02 });
   const strapShape = new THREE.Shape();
-  const sw = 13.6;
-  const shTop = 11.4;
-  const shBot = 2.6;
+  const sw = 16.45;
+  const shTop = 14.15;
+  const shBot = 2.45;
   strapShape.moveTo(-sw, shBot);
   strapShape.lineTo(sw, shBot);
   strapShape.lineTo(sw, shTop);
@@ -476,17 +489,25 @@ export function buildLiPoBattery() {
   strapShape.closePath();
 
   const strapHole = new THREE.Path();
-  strapHole.moveTo(-12.5, 3.2);
-  strapHole.lineTo(12.5, 3.2);
-  strapHole.lineTo(12.5, 10.8);
-  strapHole.lineTo(-12.5, 10.8);
+  strapHole.moveTo(-15.55, 3.15);
+  strapHole.lineTo(15.55, 3.15);
+  strapHole.lineTo(15.55, 13.50);
+  strapHole.lineTo(-15.55, 13.50);
   strapHole.closePath();
   strapShape.holes.push(strapHole);
 
-  const strapGeo = new THREE.ExtrudeGeometry(strapShape, { depth: 5.2, bevelEnabled: false });
-  strapGeo.translate(0, 0, -2.6);
+  const strapGeo = new THREE.ExtrudeGeometry(strapShape, { depth: 6.4, bevelEnabled: false });
+  strapGeo.translate(0, 0, -3.2);
   const strap = new THREE.Mesh(strapGeo, strapMat);
   group.add(strap);
+
+  // Molded polymer cinch buckle on bottom of strap
+  const buckle = new THREE.Mesh(
+    new THREE.BoxGeometry(6.8, 1.1, 7.2),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.25 })
+  );
+  buckle.position.set(0, 2.55, 0);
+  group.add(buckle);
 
   // Mated White PH2.0 Plug at rear of driver board
   const plugMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });

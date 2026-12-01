@@ -1,195 +1,140 @@
 import * as THREE from 'three';
-import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
+import type { GeneratedCadSuite } from '../cad/manifoldParts';
 import {
-  buildFrame,
-  buildSkidCradle,
-  buildAeroCanopy,
-  buildPropGuards,
-} from './frameBuilder';
+  manifoldToThreeGeometry,
+  manifoldToBinarySTL,
+  manifoldsTo3MF,
+  triggerBrowserDownload,
+} from '../cad/stlAnd3mfExporter';
 import { createLabelSprite } from '../textures/proceduralTextures';
 
 /**
- * Helper to snap any group's lowest Y bounding point cleanly onto y = 0 (Virtual Print Bed Surface)
- * Always resets local transform first so repeated calls are deterministic.
+ * Builds the 1:1 Virtual Slicer Build Plate Scene (showing both 256×256mm Bambu PEI Plate
+ * and inner 220×220mm Ender/Creality boundary, with all 7 support-free parts resting flat at Y = 0!).
  */
-function placeFlatOnBed(obj, x, z, flipUpsideDown = false) {
-  obj.position.set(0, 0, 0);
-  obj.rotation.set(flipUpsideDown ? Math.PI : 0, 0, 0);
-  obj.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(obj);
-  obj.position.set(
-    x - (box.min.x + box.max.x) / 2,
-    -box.min.y,
-    z - (box.min.z + box.max.z) / 2
-  );
-  obj.updateMatrixWorld(true);
-}
-
-/**
- * Creates a crisp visual 3D Print Bed Preview (256mm x 256mm PEI Textured Plate)
- * laying out all 4 support-free Hyper PLA 0.2mm-nozzle parts flat at Y = 0 at true 1:1 scale!
- */
-export function buildPrintBedScene(filamentMaterial) {
+export function buildPrintBedScene(suite: GeneratedCadSuite, filamentMaterial: THREE.Material) {
   const bedGroup = new THREE.Group();
   bedGroup.name = 'VirtualPrintBed256mm';
   bedGroup.visible = false;
 
-  // Textured Dark PEI Build Plate (256mm x 256mm — Bambu Lab A1/P1S/X1C & Creality K1 standard!)
+  // Dark Textured PEI Build Plate (256mm x 256mm)
   const plateMat = new THREE.MeshStandardMaterial({
-    color: 0x161c28,
+    color: 0x151b27,
     roughness: 0.72,
-    metalness: 0.35,
+    metalness: 0.36,
   });
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(260, 3.0, 260), plateMat);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(262, 3.0, 262), plateMat);
   plate.position.set(0, -1.55, 0);
   plate.receiveShadow = true;
   bedGroup.add(plate);
 
-  // Orange PEI Build Area Perimeter Line (256x256mm)
-  const borderMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.75 });
-  const frameLine = new THREE.LineSegments(
+  // Outer 256x256mm PEI Perimeter (Orange)
+  const border256 = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(256, 0.2, 256)),
-    borderMat
+    new THREE.LineBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.8 })
   );
-  frameLine.position.y = 0.08;
-  bedGroup.add(frameLine);
+  border256.position.y = 0.08;
+  bedGroup.add(border256);
 
-  // 10mm Slicer Grid on top of Build Plate
-  const grid256 = new THREE.GridHelper(256, 25, 0x38bdf8, 0x263449);
-  grid256.position.y = 0.06;
-  grid256.material.transparent = true;
-  grid256.material.opacity = 0.45;
+  // Inner 220x220mm Standard Printer Safe Zone (Cyan) — shows entire 198x191mm job fits 220mm beds too!
+  const border220 = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(220, 0.15, 220)),
+    new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 })
+  );
+  border220.position.y = 0.09;
+  bedGroup.add(border220);
+
+  // 10mm Slicer Metric Grid
+  const grid256 = new THREE.GridHelper(256, 25, 0x38bdf8, 0x243247);
+  grid256.position.y = 0.05;
+  (grid256.material as THREE.Material).transparent = true;
+  (grid256.material as THREE.Material).opacity = 0.45;
   bedGroup.add(grid256);
 
-  // Part 1: Main Unibody Honeycomb X-Frame — Upright flat on bed (Upper-Left quadrant)
-  const pFrame = buildFrame(filamentMaterial);
-  placeFlatOnBed(pFrame, -52, -46, false);
-  bedGroup.add(pFrame);
+  // Render the exact FullPlate Manifold Solid at 1:1 scale on the virtual PEI plate!
+  const fullPlateGeo = manifoldToThreeGeometry(suite.printSolids.fullPlate);
+  const platePartsMesh = new THREE.Mesh(fullPlateGeo, filamentMaterial);
+  platePartsMesh.castShadow = true;
+  platePartsMesh.receiveShadow = true;
+  bedGroup.add(platePartsMesh);
 
-  const lFrame = createLabelSprite('1. Main X-Frame', 'หงายปกติ • Support: OFF', '#38bdf8');
-  lFrame.position.set(-52, 22, -46);
-  lFrame.scale.set(38, 9.5, 1);
-  bedGroup.add(lFrame);
+  // Callout Labels matching the exact CAD plate coordinates (x_three = x_cad, z_three = -y_cad)
+  const labels = [
+    { title: '1. Main X-Frame (7.6g)', sub: 'หงายปกติ • Support: OFF', color: '#38bdf8', pos: [-55, 21, -48], scale: [40, 10] },
+    { title: '2. Skid Cradle (2.6g)', sub: 'วางคว่ำเรียบ • Support: OFF', color: '#22c55e', pos: [-75, 19, 30], scale: [38, 9.5] },
+    { title: '3. Aero Canopy (1.1g)', sub: 'โมโนค็อก • Support: OFF', color: '#f97316', pos: [-75, 23, 80], scale: [38, 9.5] },
+    { title: '4. Crown Guards 4× (5.5g)', sub: 'วางหงายฐานเรียบ • Support: OFF', color: '#a78bfa', pos: [36, 22, 2], scale: [44, 10.5] },
+    { title: '198×191mm Compact Job', sub: 'รองรับทั้งฐาน 220mm & 256mm • 0 Open Edges', color: '#f97316', pos: [0, 8, 121], scale: [56, 12] },
+  ];
 
-  // Part 2: Snap-On Battery Skid Cradle — Flipped Upside-Down flat on bed (Bottom-Left quadrant)
-  const pCradle = buildSkidCradle(filamentMaterial);
-  placeFlatOnBed(pCradle, -76, 66, true);
-  bedGroup.add(pCradle);
-
-  const lCradle = createLabelSprite('2. Skid Cradle (45°)', 'วางคว่ำเรียบ • Support: OFF', '#22c55e');
-  lCradle.position.set(-76, 20, 66);
-  lCradle.scale.set(38, 9.5, 1);
-  bedGroup.add(lCradle);
-
-  // Part 3: Aero Protective Canopy — Upright flat on bed (Bottom-Center)
-  const { canopyGroup: pCanopy } = buildAeroCanopy(filamentMaterial);
-  placeFlatOnBed(pCanopy, -14, 66, false);
-  bedGroup.add(pCanopy);
-
-  const lCanopy = createLabelSprite('3. Aero Canopy', 'ผนัง 1.0mm • Support: OFF', '#f97316');
-  lCanopy.position.set(-14, 24, 66);
-  lCanopy.scale.set(36, 9, 1);
-  bedGroup.add(lCanopy);
-
-  // Part 4: 4x 360° Prop Guards — Flipped Upside-Down in clean 2x2 grid on right half
-  const guardHolder = new THREE.Group();
-  const fullGuards = buildPropGuards(filamentMaterial);
-  fullGuards.children.forEach((singleGuard, idx) => {
-    const clone = singleGuard.clone();
-    const gx = idx % 2 === 0 ? 48 : 112;
-    const gz = idx < 2 ? -36 : 32;
-    placeFlatOnBed(clone, gx, gz, true);
-    guardHolder.add(clone);
-  });
-  bedGroup.add(guardHolder);
-
-  const lGuards = createLabelSprite('4. Prop Guards (4× 360°)', 'วางคว่ำ 45° • Support: OFF', '#a78bfa');
-  lGuards.position.set(80, 22, -2);
-  lGuards.scale.set(40, 10, 1);
-  bedGroup.add(lGuards);
-
-  const lBed = createLabelSprite('256×256mm PEI Plate', 'Hyper PLA • 0.2mm Nozzle • ZERO SUPPORTS', '#f97316');
-  lBed.position.set(0, 8, 122);
-  lBed.scale.set(52, 11.5, 1);
-  bedGroup.add(lBed);
+  for (const lb of labels) {
+    const sp = createLabelSprite(lb.title, lb.sub, lb.color);
+    sp.position.set(lb.pos[0], lb.pos[1], lb.pos[2]);
+    sp.scale.set(lb.scale[0], lb.scale[1], 1);
+    bedGroup.add(sp);
+  }
 
   return bedGroup;
 }
 
 /**
- * Exports Slicer-Ready Binary .STL (Z-Up in Millimeters, Flat on Z = 0, Support-Free orientation!)
- * mode: 'plate' | 'frame' | 'skidCradle' | 'canopy' | 'guards'
+ * Exports 100% Watertight Manifold Binary .STL or Lossless Multi-Object .3MF directly from the browser!
  */
-export function exportSupportFreeSTL(mode = 'plate') {
-  const exportRoot = new THREE.Group();
-  const dummyMat = new THREE.MeshBasicMaterial();
-
-  const addFlatZUp = (meshGroup, x, y, flipUpsideDown = false) => {
-    meshGroup.position.set(0, 0, 0);
-    meshGroup.rotation.set(flipUpsideDown ? Math.PI : 0, 0, 0);
-    meshGroup.updateMatrixWorld(true);
-
-    const wrapper = new THREE.Group();
-    wrapper.add(meshGroup);
-    wrapper.rotation.x = Math.PI / 2; // Three.js +Y -> Slicer +Z
-    wrapper.updateMatrixWorld(true);
-
-    const box = new THREE.Box3().setFromObject(wrapper);
-    wrapper.position.set(
-      x - (box.min.x + box.max.x) / 2,
-      y - (box.min.y + box.max.y) / 2,
-      -box.min.z
+export function exportManifoldCadFile(suite: GeneratedCadSuite, mode = 'plate'): string {
+  if (mode === '3mf') {
+    const place = (solid: any, tx: number, ty: number, flip = false) => {
+      const o = flip ? solid.rotate([180, 0, 0]) : solid;
+      const bb = o.boundingBox();
+      return o.translate([tx - (bb.min[0] + bb.max[0]) / 2, ty - (bb.min[1] + bb.max[1]) / 2, -bb.min[2]]);
+    };
+    const s = suite.assemblySolids;
+    const bytes = manifoldsTo3MF(
+      [
+        { name: 'Part1_MainFrame_02mm', solid: place(s.frame, -55, 48, false) },
+        { name: 'Part2_SkidCradle_02mm', solid: place(s.skidCradle, -75, -30, true) },
+        { name: 'Part3_AeroCanopy_02mm', solid: place(s.canopy, -75, -80, false) },
+        { name: 'Part4_PropGuard_M1', solid: place(s.singleGuard, 24, 62, false) },
+        { name: 'Part4_PropGuard_M2', solid: place(s.singleGuard, 68, 10, false) },
+        { name: 'Part4_PropGuard_M3', solid: place(s.singleGuard, -14, -58, false) },
+        { name: 'Part4_PropGuard_M4', solid: place(s.singleGuard, 52, -58, false) },
+      ],
+      'MICRO-X110 Full Print Plate (0.2mm Hyper PLA • Support OFF)'
     );
-    wrapper.updateMatrixWorld(true);
-    exportRoot.add(wrapper);
-  };
-
-  let filename = 'MICRO-X110_FullPlate_02mm_NoSupport.stl';
-
-  if (mode === 'frame') {
-    addFlatZUp(buildFrame(dummyMat), 0, 0, false);
-    filename = 'MICRO-X110_Part1_MainFrame_NoSupport.stl';
-  } else if (mode === 'skidCradle') {
-    addFlatZUp(buildSkidCradle(dummyMat), 0, 0, true);
-    filename = 'MICRO-X110_Part2_SkidCradle_NoSupport.stl';
-  } else if (mode === 'canopy') {
-    const { canopyGroup } = buildAeroCanopy(dummyMat);
-    addFlatZUp(canopyGroup, 0, 0, false);
-    filename = 'MICRO-X110_Part3_AeroCanopy_NoSupport.stl';
-  } else if (mode === 'guards') {
-    const guards = buildPropGuards(dummyMat);
-    guards.children.forEach((single, idx) => {
-      const gx = idx % 2 === 0 ? -33 : 33;
-      const gy = idx < 2 ? -33 : 33;
-      addFlatZUp(single.clone(), gx, gy, true);
-    });
-    filename = 'MICRO-X110_Part4_PropGuards4x_NoSupport.stl';
-  } else {
-    // Complete Support-Free Print Plate (256x256mm bed at true 1:1 mm scale!)
-    addFlatZUp(buildFrame(dummyMat), -52, 46, false);
-    addFlatZUp(buildSkidCradle(dummyMat), -76, -66, true);
-    const { canopyGroup } = buildAeroCanopy(dummyMat);
-    addFlatZUp(canopyGroup, -14, -66, false);
-    const guards = buildPropGuards(dummyMat);
-    guards.children.forEach((single, idx) => {
-      const gx = idx % 2 === 0 ? 48 : 112;
-      const gy = idx < 2 ? 36 : -32;
-      addFlatZUp(single.clone(), gx, gy, true);
-    });
+    const filename = 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf';
+    triggerBrowserDownload(bytes, filename, 'model/3mf');
+    return filename;
   }
 
-  exportRoot.updateMatrixWorld(true);
-  const exporter = new STLExporter();
-  const binaryData = exporter.parse(exportRoot, { binary: true });
+  const map: Record<string, { solid: any; file: string; header: string }> = {
+    frame: {
+      solid: suite.printSolids.frame,
+      file: 'MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl',
+      header: 'MICRO-X110 Part1 MainFrame 0.2mm HyperPLA SupportFree',
+    },
+    skidCradle: {
+      solid: suite.printSolids.skidCradle,
+      file: 'MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl',
+      header: 'MICRO-X110 Part2 SkidCradle 0.2mm HyperPLA SupportFree',
+    },
+    canopy: {
+      solid: suite.printSolids.canopy,
+      file: 'MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl',
+      header: 'MICRO-X110 Part3 AeroCanopy 0.2mm HyperPLA SupportFree',
+    },
+    guards: {
+      solid: suite.printSolids.guards4x,
+      file: 'MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl',
+      header: 'MICRO-X110 Part4 PropGuards4x 0.2mm HyperPLA SupportFree',
+    },
+    plate: {
+      solid: suite.printSolids.fullPlate,
+      file: 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl',
+      header: 'MICRO-X110 FullPlate 256x256mm 0.2mm HyperPLA SupportFree',
+    },
+  };
 
-  const blob = new Blob([binaryData as unknown as BlobPart], { type: 'application/octet-stream' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-  return filename;
+  const target = map[mode] || map.plate;
+  const stlBytes = manifoldToBinarySTL(target.solid, target.header);
+  triggerBrowserDownload(stlBytes, target.file);
+  return target.file;
 }

@@ -5,6 +5,9 @@ export default defineConfig({
     port: 5173,
     open: false,
   },
+  optimizeDeps: {
+    exclude: ['manifold-3d'],
+  },
   build: {
     target: 'esnext',
   },

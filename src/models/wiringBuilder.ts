@@ -4,15 +4,21 @@ import { MOTOR_LAYOUT } from './motorsAndProps';
 /**
  * Helper to create a smooth silicone wire tube along 3D control points
  */
-function makeWire(points, radius, colorHex, emissiveHex = 0x000000) {
+function makeWire(
+  points: [number, number, number][],
+  radius: number,
+  colorHex: number,
+  emissiveHex = 0x000000,
+  tubularSegs = 32
+) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
-  const geo = new THREE.TubeGeometry(curve, 28, radius, 8, false);
+  const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, 8, false);
   const mat = new THREE.MeshStandardMaterial({
     color: colorHex,
     emissive: emissiveHex,
     emissiveIntensity: 0.0,
-    roughness: 0.48,
-    metalness: 0.04,
+    roughness: 0.46,
+    metalness: 0.05,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
@@ -21,57 +27,63 @@ function makeWire(points, radius, colorHex, emissiveHex = 0x000000) {
 }
 
 /**
- * Builds all realistic 3D silicone wiring:
- * - 4x twisted motor wire pairs routed neatly under each arm into Perfboard M1..M4 pads
- * - 4x color-coded I2C wires from ESP32 to MPU6050
- * - 2x 22AWG battery power leads from LiPo Kapton end up to rear PH2.0 plug
+ * Builds realistic 3D silicone wiring routed precisely through the CAD wire channels & pass-through slots:
+ * - 4x twisted motor wire pairs seated flush inside the 1.26mm recessed arm wire trenches -> hub pass-through slots -> Perfboard
+ * - 4x color-coded I2C wires from ESP32-S2 Mini to MPU6050
+ * - 2x 30AWG Navigation LED micro-leads from ESP32 GPIO 12 up to Canopy LEDs
+ * - 2x 22AWG silicone battery power leads from LiPo Kapton PCM end to rear PH2.0 plug
  */
 export function buildWiringHarness() {
   const wiringGroup = new THREE.Group();
   wiringGroup.name = 'SiliconeWiringHarness';
   wiringGroup.userData.partId = 'wiring';
 
-  const highlightableMats = [];
+  const highlightableMats: { mat: THREE.MeshStandardMaterial; group: string }[] = [];
 
-  // 1. Motor Wire Pairs (M1..M4): Red/Blue for CW, White/Black for CCW
+  // 1. Motor Wire Pairs (M1..M4) routed right inside each 45° arm's recessed CAD wire trench (y = 12.90mm)!
   const padTargets = [
-    { x: -12.8, z: -12.2 }, // M1 Front-Left
-    { x: 12.8, z: -12.2 },  // M2 Front-Right
-    { x: -12.8, z: 11.2 },  // M3 Rear-Left
-    { x: 12.8, z: 11.2 },   // M4 Rear-Right
+    { x: -12.4, z: -12.0 }, // M1 Front-Left
+    { x: 12.4, z: -12.0 },  // M2 Front-Right
+    { x: -12.4, z: 10.8 },  // M3 Rear-Left
+    { x: 12.4, z: 10.8 },   // M4 Rear-Right
   ];
+
+  const invSqrt2 = Math.SQRT1_2;
 
   MOTOR_LAYOUT.forEach((m, idx) => {
     const pad = padTargets[idx];
-    const dirX = Math.sign(m.x);
-    const dirZ = Math.sign(m.z);
+    const ux = Math.sign(m.x) * invSqrt2; // Unit vector along 45° arm outward
+    const uz = Math.sign(m.z) * invSqrt2;
+    const px = -uz; // Unit vector perpendicular to arm in XZ plane
+    const pz = ux;
 
-    // Build two gently helically-offset twisted silicone wires from motor endbell -> under arm -> Perfboard
     const colors = [m.wireA, m.wireB];
     colors.forEach((col, wireIdx) => {
-      const sideSign = wireIdx === 0 ? 1 : -1;
-      // Perpendicular vector in XZ plane to create clean parallel/twisted routing
-      const perpX = -dirZ * 0.45 * sideSign;
-      const perpZ = dirX * 0.45 * sideSign;
+      const side = wireIdx === 0 ? 0.28 : -0.28; // Fits snugly side-by-side inside 1.26mm CAD wire trench!
 
-      const pts = [
-        [m.x - dirX * 0.5 + perpX * 1.1, 4.4, m.z - dirZ * 0.5 + perpZ * 1.1],
-        [m.x - dirX * 5.2 + perpX * 2.2, 5.4, m.z - dirZ * 5.2 + perpZ * 2.2],
-        [m.x - dirX * 8.4 - perpX * 0.8, 10.2, m.z - dirZ * 8.4 - perpZ * 0.8],
-        [m.x * 0.62 + perpX * 0.9, 10.6, m.z * 0.62 + perpZ * 0.9], // Through under-arm C-clip!
-        [m.x * 0.42 - perpX * 0.8, 11.2, m.z * 0.42 - perpZ * 0.8],
-        [pad.x + dirX * 3.0 + perpX * 1.2, 13.8, pad.z + dirZ * 2.5 + perpZ * 1.2],
-        [pad.x + perpX * 1.5, 16.5, pad.z + perpZ * 1.5],
+      const pts: [number, number, number][] = [
+        // Exit motor bottom solder tabs (y = 4.2, r = 54.4)
+        [ux * 54.4 + px * (side * 2.2), 4.2, uz * 54.4 + pz * (side * 2.2)],
+        // Loop cleanly under inboard pod base (r = 50.6, y = 6.2)
+        [ux * 50.6 + px * (side * 1.4), 6.2, uz * 50.6 + pz * (side * 1.4)],
+        // Rise through CAD inboard pod wire notch at r = 50.0 into arm wire trench (y = 12.88)
+        [ux * 49.8 + px * side, 12.88, uz * 49.8 + pz * side],
+        // Run straight & flush inside the recessed arm top wire trench between twin T-ribs!
+        [ux * 36.0 - px * side, 12.92, uz * 36.0 - pz * side],
+        [ux * 22.0 + px * side, 12.92, uz * 22.0 + pz * side],
+        // Rise out of hub wire pass-through slot at r = 19.6 up to Perfboard M1..M4 corner pads
+        [ux * 19.4 + px * (side * 1.6), 14.8, uz * 19.4 + pz * (side * 1.6)],
+        [pad.x + px * (side * 2.0), 17.5, pad.z + pz * (side * 2.0)],
       ];
 
-      const w = makeWire(pts, 0.44, col, col);
+      const w = makeWire(pts, 0.34, col, col, 36);
       wiringGroup.add(w);
       highlightableMats.push({ mat: w.material, group: 'motor' });
     });
   });
 
-  // 2. Cleanly Dressed I2C + 3.3V Micro-Harness from GY-521 header pins straight to ESP32 gold header pins
-  const i2cSpecs = [
+  // 2. Cleanly Dressed I2C + 3.3V Micro-Harness from GY-521 header pins straight to ESP32-S2 Mini header pins
+  const i2cSpecs: { name: string; color: number; pts: [number, number, number][] }[] = [
     {
       name: 'VCC 3V3',
       color: 0xef4444,
@@ -115,25 +127,41 @@ export function buildWiringHarness() {
   ];
 
   for (const wSpec of i2cSpecs) {
-    const wire = makeWire(wSpec.pts, 0.34, wSpec.color, wSpec.color);
+    const wire = makeWire(wSpec.pts, 0.32, wSpec.color, wSpec.color, 24);
     wiringGroup.add(wire);
     highlightableMats.push({ mat: wire.material, group: 'i2c' });
   }
 
-  // 3. Main 22AWG Silicone Battery Power Leads (Red +3.7V, Black GND) curving from LiPo rear to PH2.0 plug
+  // 3. 30AWG Navigation LED Micro-Lead from ESP32 GPIO 12 up rear-left canopy pillar
+  const navWire = makeWire(
+    [
+      [-10.2, 23.85, 1.3],
+      [-11.8, 25.4, 6.5],
+      [-8.2, 30.8, 6.8],
+      [-0.4, 31.4, 8.2],
+    ],
+    0.24,
+    0x38bdf8,
+    0x38bdf8,
+    22
+  );
+  wiringGroup.add(navWire);
+  highlightableMats.push({ mat: navWire.material, group: 'led' });
+
+  // 4. Main 22AWG Silicone Battery Power Leads (Red +3.7V, Black GND) curving from LiPo rear to PH2.0 plug
   const batLeads = [
     { x: -1.6, plugX: -1.1, color: 0xdc2626 },
     { x: 1.6, plugX: 1.1, color: 0x18181b },
   ];
   for (const bl of batLeads) {
-    const pts = [
+    const pts: [number, number, number][] = [
       [bl.x, 7.2, 18.2],
       [bl.x * 1.4, 7.4, 22.8],
       [bl.x * 1.35, 13.4, 24.4],
       [bl.plugX, 18.8, 22.2],
       [bl.plugX, 19.3, 19.5],
     ];
-    const wire = makeWire(pts, 0.65, bl.color, bl.color === 0x18181b ? 0x64748b : bl.color);
+    const wire = makeWire(pts, 0.65, bl.color, bl.color === 0x18181b ? 0x64748b : bl.color, 28);
     wiringGroup.add(wire);
     highlightableMats.push({ mat: wire.material, group: 'power' });
   }

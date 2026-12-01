@@ -1,0 +1,102 @@
+{
+  "generatedAt": "2026-12-01T12:58:03.358Z",
+  "nozzleMm": 0.2,
+  "material": "Hyper PLA",
+  "parts": {
+    "frame": {
+      "id": "frame",
+      "name": "Part 1 • Main Honeycomb X-Frame",
+      "triangles": 15488,
+      "vertices": 14712,
+      "volumeMm3": 6740.4,
+      "volumeCm3": 6.74,
+      "surfaceAreaMm2": 10743.8,
+      "estimatedMassG": 7.55,
+      "status": "NoError",
+      "genus": 55,
+      "bboxMm": {
+        "sizeX": 89.6,
+        "sizeY": 89.6,
+        "sizeZ": 12.2,
+        "minZ": 0,
+        "maxZ": 12.2
+      }
+    },
+    "skidCradle": {
+      "id": "skidCradle",
+      "name": "Part 2 • Battery Skid Cradle (42°)",
+      "triangles": 5114,
+      "vertices": 4786,
+      "volumeMm3": 2314.6,
+      "volumeCm3": 2.315,
+      "surfaceAreaMm2": 4059.9,
+      "estimatedMassG": 2.59,
+      "status": "NoError",
+      "genus": 26,
+      "bboxMm": {
+        "sizeX": 47.2,
+        "sizeY": 49.2,
+        "sizeZ": 11,
+        "minZ": 0,
+        "maxZ": 11
+      }
+    },
+    "canopy": {
+      "id": "canopy",
+      "name": "Part 3 • Monocoque Aero Canopy",
+      "triangles": 5228,
+      "vertices": 4359,
+      "volumeMm3": 982.9,
+      "volumeCm3": 0.983,
+      "surfaceAreaMm2": 2099.3,
+      "estimatedMassG": 1.1,
+      "status": "NoError",
+      "genus": 8,
+      "bboxMm": {
+        "sizeX": 32.7,
+        "sizeY": 35.75,
+        "sizeZ": 15.85,
+        "minZ": 0,
+        "maxZ": 15.85
+      }
+    },
+    "guards": {
+      "id": "guards",
+      "name": "Part 4 • 360° Crown Prop Guards (4×)",
+      "triangles": 22032,
+      "vertices": 18612,
+      "volumeMm3": 4941,
+      "volumeCm3": 4.941,
+      "surfaceAreaMm2": 13461.8,
+      "estimatedMassG": 5.53,
+      "status": "NoError",
+      "genus": 69,
+      "bboxMm": {
+        "sizeX": 128.26,
+        "sizeY": 128.78,
+        "sizeZ": 10.8,
+        "minZ": 0,
+        "maxZ": 10.8
+      }
+    },
+    "plate": {
+      "id": "plate",
+      "name": "Full Support-Free Print Plate (256×256mm)",
+      "triangles": 47824,
+      "vertices": 42457,
+      "volumeMm3": 14978.8,
+      "volumeCm3": 14.979,
+      "surfaceAreaMm2": 30364.8,
+      "estimatedMassG": 16.78,
+      "status": "NoError",
+      "genus": 155,
+      "bboxMm": {
+        "sizeX": 198.43,
+        "sizeY": 190.76,
+        "sizeZ": 15.85,
+        "minZ": 0,
+        "maxZ": 15.85
+      }
+    }
+  }
+}
