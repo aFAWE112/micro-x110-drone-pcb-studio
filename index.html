@@ -267,15 +267,35 @@
         </div>
 
         <div class="modal-tabs" id="guide-tabs">
-          <button class="tab-btn active" data-tab="tab-wiring">1. ผังต่อสาย & Pinout</button>
-          <button class="tab-btn" data-tab="tab-solder">2. ลำดับบัดกรี & เช็กไฟ</button>
-          <button class="tab-btn" data-tab="tab-pid">3. จูน PID & Autonomous</button>
-          <button class="tab-btn" data-tab="tab-slicer">4. ตั้งค่า Slicer 0.2mm</button>
+          <button class="tab-btn active" data-tab="tab-assembly">1. สอนประกอบ 10 ขั้น</button>
+          <button class="tab-btn" data-tab="tab-wiring">2. ผังต่อสาย & Pinout</button>
+          <button class="tab-btn" data-tab="tab-solder">3. บัดกรี & เช็กไฟ</button>
+          <button class="tab-btn" data-tab="tab-pid">4. จูน PID & โมดูลเสริม</button>
+          <button class="tab-btn" data-tab="tab-slicer">5. ตั้งค่า Slicer 0.2mm</button>
         </div>
 
         <div class="modal-content">
+          <!-- TAB 0: 10-Step Detailed Assembly Roadmap -->
+          <div class="tab-pane active" id="tab-assembly">
+            <div class="slicer-banner" style="margin-bottom:10px;">
+              คู่มือฉบับเต็มพร้อมผัง Perfboard, ภาพ Exploded/X-Ray และตารางแก้ปัญหา 10 อาการ อยู่ในไฟล์ <strong>ASSEMBLY_TUTORIAL.md</strong> บน GitHub Repo
+            </div>
+            <div class="guide-steps">
+              <div class="guide-step"><span class="step-num">1</span><div><h3>พิมพ์โครง 3D หัวฉีด 0.2mm & Dry-Fit</h3><p>พิมพ์จาก <code>.3MF</code> (Support: OFF) ลองสวมมอเตอร์ 8520 เข้าเบ้า Ø 8.54mm และขันสกรู M2 ขึ้นเกลียวไว้ก่อน (น้ำหนักรวม 4 ชิ้น ~17g)</p></div></div>
+              <div class="guide-step"><span class="step-num">2</span><div><h3>ตัด Perfboard 32×34mm + รางไฟ +3.7V/GND + Cap 470µF</h3><p>เจาะรู M2 4 มุม บัดกรีปลั๊ก <code>PH2.0</code> หลังบอร์ด เดินรางทองแดงหนาใต้บอร์ด วาง <code>Cap 470µF</code> นอนราบด้านหน้า และแถว Header 1×7 คู่สำหรับ XIAO</p></div></div>
+              <div class="guide-step"><span class="step-num">3</span><div><h3>บัดกรี SI2302 (SOT-23) + 1N5819 + R 10kΩ + วงจรวัดแบต D0 + พอร์ตขยาย</h3><p>ขา SOT-23: <code>1=Gate(+10kΩ→GND)</code>, <code>2=Source(→GND)</code>, <code>3=Drain(→M-)</code> • ไดโอด <code>1N5819</code> หันแถบเงินเข้า <code>+3.7V</code> • แบ่งไฟ <code>100kΩ/100kΩ</code> เข้า <code>D0</code> • ติดพอร์ตซ้าย <code>I2C-EXP</code> / ขวา <code>UART-EXP</code></p></div></div>
+              <div class="guide-step"><span class="step-num">4</span><div><h3>ด่านตรวจมัลติมิเตอร์ 5 จุด (ห้ามข้ามเด็ดขาด!)</h3><p>1) PH2.0 ไม่ร้องช็อต • 2) Gate–GND = ~10kΩ ทุกช่อง • 3) ไดโอด 1N5819 = 0.25V • 4) เสียบแบต <code>402030</code> วัดรางหลักได้ 3.7–4.2V • 5) วัดขา <code>D0</code> ได้ครึ่งหนึ่ง (~1.9–2.1V)</p></div></div>
+              <div class="guide-step"><span class="step-num">5</span><div><h3>ติด XIAO ESP32-C3 + สาย BAT+/BAT- + เสา U.FL + MPU6050</h3><p>จั๊มสายเล็กจากรางหลักเข้าแผ่น <code>BAT+/BAT-</code> ใต้บอร์ด กดหัว <code>U.FL</code> ให้ดังคลิก แล้วแปะ <code>MPU6050</code> บนโฟม 3M หนา 2mm (ลูกศร +Y ชี้หน้าลำ) ต่อสายอ่อนเข้า <code>D4/D5/3V3/GND</code></p></div></div>
+              <div class="guide-step"><span class="step-num">6</span><div><h3>สวมมอเตอร์ 8520 (CW/CCW) & ฝังสายในร่องแขน 1.26mm</h3><p>ดูขีดนูน <code>I–IV</code> บนเฟรม: M1/M4 = CW (แดง/น้ำเงิน), M2/M3 = CCW (ขาว/ดำ) กดสายลงร่องกลางแขนแล้วลอดช่องโคนแขนขึ้นมาบัดกรี</p></div></div>
+              <div class="guide-step"><span class="step-num">7</span><div><h3>ประกบโครง 4 ชั้น + สกรู M2×10mm + แปะเสา U.FL บนหลังคา</h3><p>ร้อยสายรัดแบต → วาง Perfboard → ประกบ SkidCradle ด้านล่าง → ครอบ Canopy (ร้อยสาย Coax ออกร่องซ้าย) → ขัน M2 4 มุม → ลอกกาวแปะแผ่นเสา <code>U.FL</code> ลงหลุมหลังคา</p></div></div>
+              <div class="guide-step"><span class="step-num">8</span><div><h3>แฟลช Firmware & Bench Test บนโต๊ะ (ถอดใบพัด! ใช้แบต 402030 ได้)</h3><p>อัปโหลด <code>micro_x110_fc.ino</code> → ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> → กด <code>Scan I2C</code> เช็ก Roll/Pitch และกด <code>Test M1–M4</code> เช็กทิศหมุนทีละตัว</p></div></div>
+              <div class="guide-step"><span class="step-num">9</span><div><h3>ใส่ใบพัด 55mm + การ์ด 360° + แบต 30C + จูน PID บนเชือก 1 แกน</h3><p>ขอบใบด้านสูงต้องนำหน้าทิศหมุน ใส่แบต <code>600mAh 30C</code> จูน <code>Kp → Kd → Ki</code> บนเชือกขึงตึง กด <code>Save Flash</code> แล้วค่อยทดสอบบินจริง</p></div></div>
+              <div class="guide-step"><span class="step-num">10</span><div><h3>ต่อยอดโมดูลเสริม (VL53L0X / กล้อง 14mm / LiDAR / Servo)</h3><p>ขันสกรู M2 4 มุมบนหลังคาติด <code>Part 5A/5B/5C</code> เสียบสายเข้า <code>I2C-EXP</code> หรือ <code>UART/AUX-EXP</code> แล้วเปิด <code>#define</code> ที่ต้องการใน <code>config.h</code></p></div></div>
+            </div>
+          </div>
+
           <!-- TAB 1: Wiring & Schematic -->
-          <div class="tab-pane active" id="tab-wiring">
+          <div class="tab-pane" id="tab-wiring">
             <div class="schematic-box">
               <div class="schematic-title">วงจรขับมอเตอร์ 1 ช่อง (ทำซ้ำ 4 ช่องสำหรับ M1–M4 บน Perfboard)</div>
               <svg viewBox="0 0 640 215" class="schematic-svg">

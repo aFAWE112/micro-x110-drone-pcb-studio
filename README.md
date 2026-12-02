@@ -6,6 +6,8 @@
 | :---: | :---: |
 | ![3D CAD Studio](docs/preview_cad_studio.png) | ![3D Print Plate](docs/preview_print_plate.png) |
 
+> **เริ่มประกอบจริงแบบทีละขั้น:** เปิดอ่าน **[`ASSEMBLY_TUTORIAL.md` — คู่มือสอนประกอบละเอียดครบ 10 บท](ASSEMBLY_TUTORIAL.md)** *(มีภาพประกอบ 3D Exploded / X-Ray สายไฟ / ผ่าตัดขวาง, ผังวาง Perfboard 32×34mm, ผังขา `SI2302` SOT-23, ด่านตรวจมัลติมิเตอร์ 5 จุด และตารางแก้ปัญหา 10 อาการครบจบในหน้าเดียว!)*
+
 ---
 
 ## จุดเด่นเชิงวิศวกรรม (XIAO ESP32-C3 CAD & Firmware Highlights)
@@ -108,7 +110,8 @@ npm run generate:stl # สังเคราะห์ไฟล์ .STL (5 ไฟ
 npm run build        # Build สำหรับ Production
 ```
 
-อ่านขั้นตอนการตั้งค่า Slicer หัวฉีด `0.2 mm` (Creality Ender-3 V3 Mega), วงจรแบ่งแรงดันวัดแบต `100kΩ/100kΩ`, การต่อ `VL53L0X` และวิธีจูน PID ได้ที่ **[BUILD_AND_PID_GUIDE.md](BUILD_AND_PID_GUIDE.md)**
+- **คู่มือสอนประกอบละเอียดทีละขั้น (10 บท + ภาพประกอบ 3D + ตารางแก้ปัญหา):** **[`ASSEMBLY_TUTORIAL.md`](ASSEMBLY_TUTORIAL.md)**
+- **คู่มืออ้างอิงสเปก Slicer 0.2mm, Pinout และจูน PID:** **[`BUILD_AND_PID_GUIDE.md`](BUILD_AND_PID_GUIDE.md)**
 
 ---
 
