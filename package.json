@@ -1,7 +1,7 @@
 {
   "name": "micro-x110-diy-drone-3d-cad",
   "version": "2.0.0",
-  "description": "MICRO-X110 DIY ≤600฿ Wi-Fi Micro Quadcopter — Watertight Manifold 3D CAD Studio (0.2mm Hyper PLA Support-Free), .STL/.3MF Generator & ESP32-S2 Flight Controller Firmware",
+  "description": "MICRO-X110 DIY ≤600฿ Wi-Fi Micro Quadcopter — Watertight Manifold 3D CAD Studio (0.2mm Hyper PLA Support-Free), .STL/.3MF Generator & XIAO ESP32-C3 Flight Controller Firmware",
   "private": true,
   "type": "module",
   "scripts": {

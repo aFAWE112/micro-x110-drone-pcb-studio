@@ -1,29 +1,52 @@
 import * as THREE from 'three';
-import { DRONE_SPECS } from '../data/partsData';
+import { CAD_LAYOUT } from '../cad/manifoldParts';
 import { createBrushedMetalTexture, createLabelSprite } from '../textures/proceduralTextures';
 
-export const MOTOR_LAYOUT = [
-  { id: 'M1', label: 'M1 • CW', sub: 'หน้าซ้าย', x: -DRONE_SPECS.armHalfSpan, z: -DRONE_SPECS.armHalfSpan, cw: true, isFront: true, wireA: 0xdc2626, wireB: 0x2563eb, capColor: 0x1d4ed8 },
-  { id: 'M2', label: 'M2 • CCW', sub: 'หน้าขวา', x: DRONE_SPECS.armHalfSpan, z: -DRONE_SPECS.armHalfSpan, cw: false, isFront: true, wireA: 0xf1f5f9, wireB: 0x18181b, capColor: 0x1e293b },
-  { id: 'M3', label: 'M3 • CCW', sub: 'หลังซ้าย', x: -DRONE_SPECS.armHalfSpan, z: DRONE_SPECS.armHalfSpan, cw: false, isFront: false, wireA: 0xf1f5f9, wireB: 0x18181b, capColor: 0x1e293b },
-  { id: 'M4', label: 'M4 • CW', sub: 'หลังขวา', x: DRONE_SPECS.armHalfSpan, z: DRONE_SPECS.armHalfSpan, cw: true, isFront: false, wireA: 0xdc2626, wireB: 0x2563eb, capColor: 0x1d4ed8 },
+export interface MotorConfig {
+  id: string;
+  label: string;
+  sub: string;
+  x: number;
+  z: number;
+  cw: boolean;
+  isFront: boolean;
+  wireA: number;
+  wireB: number;
+  capColor: number;
+}
+
+export interface PropSpinnerEntry {
+  mountGroup: THREE.Group;
+  spinner: THREE.Group;
+  cfg: MotorConfig;
+}
+
+const ARM_SPAN = CAD_LAYOUT.armHalfSpanMm;
+
+export const MOTOR_LAYOUT: MotorConfig[] = [
+  { id: 'M1', label: 'M1 • CW', sub: 'หน้าซ้าย (D4)', x: -ARM_SPAN, z: -ARM_SPAN, cw: true, isFront: true, wireA: 0xdc2626, wireB: 0x2563eb, capColor: 0x1d4ed8 },
+  { id: 'M2', label: 'M2 • CCW', sub: 'หน้าขวา (D2)', x: ARM_SPAN, z: -ARM_SPAN, cw: false, isFront: true, wireA: 0xf1f5f9, wireB: 0x18181b, capColor: 0x1e293b },
+  { id: 'M3', label: 'M3 • CCW', sub: 'หลังซ้าย (D3)', x: -ARM_SPAN, z: ARM_SPAN, cw: false, isFront: false, wireA: 0xf1f5f9, wireB: 0x18181b, capColor: 0x1e293b },
+  { id: 'M4', label: 'M4 • CW', sub: 'หลังขวา (D10)', x: ARM_SPAN, z: ARM_SPAN, cw: true, isFront: false, wireA: 0xdc2626, wireB: 0x2563eb, capColor: 0x1d4ed8 },
 ];
 
 /**
- * Generates an aerodynamically twisted airfoil blade geometry (one blade, mirrored for 2-blade prop)
- * cw = true means clockwise rotation when viewed from above (-Y angular velocity in Three.js)
+ * Generates an aerodynamically twisted airfoil blade geometry (one blade extending along +X, mirrored for 2-blade prop).
+ * Uses a true rigid orthonormal 2D rotation matrix (det = +1) so thickness never shears and leading edge
+ * always lifts (+Y) into the spin direction to push air DOWNWARD (-Y):
+ * - CW (viewed from +Y): +X blade sweeps toward +Z => leading edge is +Z (pitchAngle > 0 lifts +Z up)
+ * - CCW (viewed from +Y): +X blade sweeps toward -Z => leading edge is -Z (pitchAngle < 0 lifts -Z up)
  */
-function createTwistedBladeGeometry(cw) {
+function createTwistedBladeGeometry(cw: boolean): THREE.BufferGeometry {
   const dirSign = cw ? 1 : -1;
   const rInner = 2.4;
-  const rOuter = 27.5; // 55mm prop diameter
+  const rOuter = CAD_LAYOUT.propDiameterMm / 2; // 27.5mm radius (55mm diameter)
   const radialSegs = 22;
   const chordSegs = 10;
 
-  const positions = [];
-  const indices = [];
+  const positions: number[] = [];
+  const indices: number[] = [];
 
-  // Airfoil upper & lower surface around each radial station
   for (let i = 0; i <= radialSegs; i++) {
     const t = i / radialSegs; // 0 at hub -> 1 at wingtip
     const r = rInner + t * (rOuter - rInner);
@@ -34,7 +57,7 @@ function createTwistedBladeGeometry(cw) {
         ? 3.2 + (t / 0.15) * 3.8
         : 7.0 * Math.pow(Math.sin(Math.PI * (0.28 + 0.72 * t)), 0.72) + 1.1 * (1 - t);
 
-    // Slight aerodynamic forward/back sweep
+    // Slight aerodynamic forward sweep into rotation direction
     const sweep = Math.sin(t * Math.PI) * 1.4 * dirSign;
 
     // Realistic blade pitch twist: steeper near hub (~32 deg), flatter at tip (~14 deg)
@@ -46,32 +69,31 @@ function createTwistedBladeGeometry(cw) {
     const cosP = Math.cos(pitchAngle);
     const sinP = Math.sin(pitchAngle);
 
-    // Create closed loop around cross-section (top surface leading->trailing, bottom trailing->leading)
+    // Closed cross-section loop: u runs -0.5 -> +0.5 on upper cambered surface, then +0.5 -> -0.5 on lower surface
     for (let j = 0; j <= chordSegs * 2; j++) {
-      let u, camber, thick;
+      let u: number;
+      let camber: number;
+      let thick: number;
       if (j <= chordSegs) {
-        // Upper cambered surface: u from -0.5 (leading) to +0.5 (trailing)
-        u = j / chordSegs - 0.5;
         const n = j / chordSegs;
+        u = n - 0.5;
         camber = Math.sin(n * Math.PI) * maxThick * 0.45;
         thick = Math.sin(n * Math.PI) * maxThick * 0.55;
       } else {
-        // Lower surface back from +0.5 to -0.5
         const n = 1 - (j - chordSegs) / chordSegs;
         u = n - 0.5;
         camber = Math.sin(n * Math.PI) * maxThick * 0.45;
         thick = -Math.sin(n * Math.PI) * maxThick * 0.35;
       }
 
-      const localZ = u * chord * dirSign;
+      const localZ = u * chord;
       const localY = camber + thick;
 
-      // Rotate cross-section by pitchAngle so leading edge lifts to push air DOWNWARD (-Y)
-      // CW spins from +X toward +Z (Wait: viewed from +Y looking down, +X is right, -Z is up/north, +Z is down/south;
-      // so clockwise moves +X -> +Z -> -X -> -Z).
-      // Leading edge is therefore toward +Z for CW (dirSign = +1), and must be HIGHER (+Y) to scoop air downward!
+      // True rigid 2D rotation (det = cos^2 + sin^2 = +1):
+      // CW (sinP > 0): +Z leading edge rotates to +Y (higher), -Z trailing edge to -Y (lower)
+      // CCW (sinP < 0): -Z leading edge rotates to +Y (higher), +Z trailing edge to -Y (lower)
       const rotZ = localZ * cosP - localY * sinP + sweep;
-      const rotY = -localZ * sinP + localY * cosP;
+      const rotY = localZ * sinP + localY * cosP;
 
       positions.push(r, rotY, rotZ);
     }
@@ -84,8 +106,9 @@ function createTwistedBladeGeometry(cw) {
       const b = (i + 1) * ringVerts + j;
       const c = (i + 1) * ringVerts + (j + 1);
       const d = i * ringVerts + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
+      // Outward-facing counter-clockwise winding (+Y normals on upper surface, -Y on lower surface)
+      indices.push(a, d, b);
+      indices.push(b, d, c);
     }
   }
 
@@ -97,9 +120,9 @@ function createTwistedBladeGeometry(cw) {
 }
 
 /**
- * Builds 4x Coreless 8520 Brushed Motors (Ø 8.5mm x 20mm)
+ * Builds 4x Coreless 8520 Brushed Motors (Ø 8.5mm × 20.0mm) aligned to CAD_LAYOUT.motorCanBottomZ..motorCanTopZ
  */
-export function buildMotors() {
+export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Group[] } {
   const motorsRoot = new THREE.Group();
   motorsRoot.name = 'Motors8520Group';
   motorsRoot.userData.partId = 'motors';
@@ -124,7 +147,11 @@ export function buildMotors() {
     roughness: 0.25,
   });
 
-  const motorUnits = [];
+  const canBotY = CAD_LAYOUT.motorCanBottomZ; // 8.50mm
+  const canTopY = CAD_LAYOUT.motorCanTopZ;    // 28.50mm
+  const canMidY = (canBotY + canTopY) / 2;    // 18.50mm
+
+  const motorUnits: THREE.Group[] = [];
 
   for (const cfg of MOTOR_LAYOUT) {
     const unit = new THREE.Group();
@@ -133,17 +160,17 @@ export function buildMotors() {
     unit.userData.basePos = new THREE.Vector3(cfg.x, 0, cfg.z);
     unit.userData.config = cfg;
 
-    // Main brushed aluminum cylinder can: y = 6.0 to 26.0 (20mm tall, r = 4.25mm)
+    // Main brushed aluminum cylinder can: y = 8.50 .. 28.50mm (20mm tall, r = 4.25mm)
     const canGeo = new THREE.CylinderGeometry(4.25, 4.25, 19.6, 32);
     const canMesh = new THREE.Mesh(canGeo, canMat);
-    canMesh.position.y = 16.0;
+    canMesh.position.y = canMidY;
     canMesh.castShadow = true;
     canMesh.receiveShadow = true;
     unit.add(canMesh);
 
     // Rolled crimp bevels at top & bottom of motor can
     const crimpGeo = new THREE.TorusGeometry(4.02, 0.26, 10, 32);
-    for (const cy of [6.2, 25.8]) {
+    for (const cy of [canBotY + 0.2, canTopY - 0.2]) {
       const crimp = new THREE.Mesh(crimpGeo, canMat);
       crimp.rotation.x = Math.PI / 2;
       crimp.position.y = cy;
@@ -153,17 +180,17 @@ export function buildMotors() {
     // Top sintered brass bearing boss
     const bossGeo = new THREE.CylinderGeometry(1.65, 1.85, 1.0, 20);
     const boss = new THREE.Mesh(bossGeo, brassMat);
-    boss.position.y = 26.35;
+    boss.position.y = canTopY + 0.35;
     unit.add(boss);
 
-    // 1.0mm Hardened steel motor shaft (y = 26.0 to 31.4)
+    // 1.0mm Hardened steel motor shaft (y = 28.50 .. 33.90mm)
     const shaftGeo = new THREE.CylinderGeometry(0.5, 0.5, 5.4, 16);
     const shaft = new THREE.Mesh(shaftGeo, shaftMat);
-    shaft.position.y = 28.7;
+    shaft.position.y = canTopY + 2.7;
     shaft.castShadow = true;
     unit.add(shaft);
 
-    // Bottom plastic colored end-bell (Blue/White or Black for CW/CCW distinction)
+    // Bottom plastic colored end-bell (Blue for CW, Dark Charcoal for CCW)
     const endbellMat = new THREE.MeshStandardMaterial({
       color: cfg.capColor,
       roughness: 0.55,
@@ -171,14 +198,14 @@ export function buildMotors() {
     });
     const endbellGeo = new THREE.CylinderGeometry(4.05, 3.85, 1.6, 28);
     const endbell = new THREE.Mesh(endbellGeo, endbellMat);
-    endbell.position.y = 5.3;
+    endbell.position.y = canBotY - 0.7;
     endbell.castShadow = true;
     unit.add(endbell);
 
     // Strain-relief nub where motor wires exit endbell
     const nubGeo = new THREE.BoxGeometry(2.8, 1.1, 1.5);
     const nub = new THREE.Mesh(nubGeo, endbellMat);
-    nub.position.y = 4.55;
+    nub.position.y = canBotY - 1.45;
     unit.add(nub);
 
     // Little solder pad tabs on motor bottom
@@ -186,13 +213,13 @@ export function buildMotors() {
     const matA = new THREE.MeshStandardMaterial({ color: cfg.wireA, roughness: 0.5 });
     const matB = new THREE.MeshStandardMaterial({ color: cfg.wireB, roughness: 0.5 });
     const tabA = new THREE.Mesh(tabGeo, matA);
-    tabA.position.set(-0.75, 4.1, 0);
+    tabA.position.set(-0.75, canBotY - 1.9, 0);
     const tabB = new THREE.Mesh(tabGeo, matB);
-    tabB.position.set(0.75, 4.1, 0);
+    tabB.position.set(0.75, canBotY - 1.9, 0);
     unit.add(tabA, tabB);
 
-    unit.traverse((c: any) => {
-      if (c.isMesh) c.userData.partId = 'motors';
+    unit.traverse((c) => {
+      if (c instanceof THREE.Mesh) c.userData.partId = 'motors';
     });
 
     motorsRoot.add(unit);
@@ -204,8 +231,15 @@ export function buildMotors() {
 
 /**
  * Builds 4x 55mm Aerodynamically Twisted Propellers + Spinning Blur Discs + Direction Arrows
+ * positioned at CAD_LAYOUT.propHubZ (32.70mm).
  */
-export function buildPropellers() {
+export function buildPropellers(): {
+  propsRoot: THREE.Group;
+  propSpinners: PropSpinnerEntry[];
+  blurDiscs: THREE.Mesh[];
+  thrustRings: THREE.Mesh[];
+  rotationOverlay: THREE.Group;
+} {
   const propsRoot = new THREE.Group();
   propsRoot.name = 'Propellers55mmGroup';
   propsRoot.userData.partId = 'propellers';
@@ -231,17 +265,19 @@ export function buildPropellers() {
   const cwBladeGeo = createTwistedBladeGeometry(true);
   const ccwBladeGeo = createTwistedBladeGeometry(false);
 
-  const propSpinners = [];
-  const blurDiscs = [];
-  const thrustRings = [];
+  const propSpinners: PropSpinnerEntry[] = [];
+  const blurDiscs: THREE.Mesh[] = [];
+  const thrustRings: THREE.Mesh[] = [];
   const rotationOverlay = new THREE.Group();
   rotationOverlay.name = 'RotationDirectionOverlay';
   rotationOverlay.visible = false;
 
+  const hubY = CAD_LAYOUT.propHubZ; // 32.70mm
+
   for (const cfg of MOTOR_LAYOUT) {
     const mountGroup = new THREE.Group();
-    mountGroup.position.set(cfg.x, 30.2, cfg.z);
-    mountGroup.userData.basePos = new THREE.Vector3(cfg.x, 30.2, cfg.z);
+    mountGroup.position.set(cfg.x, hubY, cfg.z);
+    mountGroup.userData.basePos = new THREE.Vector3(cfg.x, hubY, cfg.z);
     mountGroup.userData.config = cfg;
 
     const spinner = new THREE.Group();
@@ -255,7 +291,7 @@ export function buildPropellers() {
     hub.castShadow = true;
     spinner.add(hub);
 
-    // Aerodynamic rounded nose spinner dome
+    // Aerodynamic rounded nose spinner dome (top reaches ~34.4mm)
     const domeGeo = new THREE.SphereGeometry(2.55, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
     const dome = new THREE.Mesh(domeGeo, mat);
     dome.position.y = 1.5;
@@ -312,12 +348,12 @@ export function buildPropellers() {
     const accentHex = cfg.cw ? 0xf97316 : 0x38bdf8;
     const accentCss = cfg.cw ? '#f97316' : '#38bdf8';
     const arcGroup = new THREE.Group();
-    arcGroup.position.set(cfg.x, 36.2, cfg.z);
+    arcGroup.position.set(cfg.x, hubY + 6.0, cfg.z);
 
     const arcMat = new THREE.MeshBasicMaterial({ color: accentHex });
     // Two 120-deg curved arrows around the rotor perimeter
     for (const startA of [0.3, Math.PI + 0.3]) {
-      const pts = [];
+      const pts: THREE.Vector3[] = [];
       const arcSpan = 1.65;
       for (let k = 0; k <= 16; k++) {
         const a = startA + (k / 16) * arcSpan * (cfg.cw ? 1 : -1);
@@ -338,7 +374,6 @@ export function buildPropellers() {
     }
 
     const badge = createLabelSprite(cfg.label, cfg.sub, accentCss);
-    // Keep motor badges cleanly above each rotor inside the central studio viewport (never behind sidebars)
     const outX = Math.sign(cfg.x) * 4.0;
     const outZ = Math.sign(cfg.z) * 6.0;
     badge.position.set(outX, 7.2, outZ);
@@ -346,8 +381,8 @@ export function buildPropellers() {
     arcGroup.add(badge);
     rotationOverlay.add(arcGroup);
 
-    mountGroup.traverse((c: any) => {
-      if (c.isMesh && c !== blurDisc && c !== washRing) {
+    mountGroup.traverse((c) => {
+      if (c instanceof THREE.Mesh && c !== blurDisc && c !== washRing) {
         c.userData.partId = 'propellers';
       }
     });

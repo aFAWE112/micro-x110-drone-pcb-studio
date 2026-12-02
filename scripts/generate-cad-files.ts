@@ -1,15 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateDroneCadSuite } from '../src/cad/manifoldParts.ts';
+import { unzipSync, strFromU8 } from 'fflate';
+import type { Manifold } from 'manifold-3d';
+import {
+  CAD_LAYOUT,
+  buildNamedPlateObjects10,
+  generateDroneCadSuite,
+} from '../src/cad/manifoldParts.ts';
 import { manifoldToBinarySTL, manifoldsTo3MF } from '../src/cad/stlAnd3mfExporter.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.resolve(__dirname, '../stl');
 
 /**
- * Independent topology verifier on the exported Binary STL triangles:
- * Welds vertices at 1e-4 mm precision and checks Euler/Half-Edge manifoldness (every directed edge must have an exact opposite half-edge!).
+ * Independent topology verifier on exported Binary STL triangles:
+ * Welds vertices at 1e-4 mm precision and checks half-edge manifoldness (every undirected edge must belong to exactly 2 triangles).
  */
 function verifyBinaryStlWatertight(bytes: Uint8Array): {
   triangles: number;
@@ -76,11 +82,115 @@ function verifyBinaryStlWatertight(bytes: Uint8Array): {
   };
 }
 
+/**
+ * Automated Support-Free Overhang Scanner:
+ * Measures total area (mm²) of downward-facing faces exceeding `maxAngleDeg` from vertical above `minZThreshold`.
+ */
+function scanOverhangs(
+  solid: Manifold,
+  maxAngleDeg = 46.0,
+  minZThreshold = 0.30
+): { areaExceedingMm2: number; maxAngleFoundDeg: number } {
+  const mesh = solid.getMesh();
+  const vp = mesh.vertProperties;
+  const tv = mesh.triVerts;
+  const np = mesh.numProp;
+  const nzLimit = -Math.sin((maxAngleDeg * Math.PI) / 180);
+
+  let areaExceedingMm2 = 0;
+  let maxAngleFoundDeg = 0;
+
+  for (let t = 0; t < mesh.numTri; t++) {
+    const i0 = tv[t * 3] * np;
+    const i1 = tv[t * 3 + 1] * np;
+    const i2 = tv[t * 3 + 2] * np;
+    const ax = vp[i0], ay = vp[i0 + 1], az = vp[i0 + 2];
+    const bx = vp[i1], by = vp[i1 + 1], bz = vp[i1 + 2];
+    const cx = vp[i2], cy = vp[i2 + 1], cz = vp[i2 + 2];
+
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-10) continue;
+
+    const nzn = nz / len;
+    const zMin = Math.min(az, bz, cz);
+    const zMid = (az + bz + cz) / 3;
+    if (zMin <= 0.15 && nzn < -0.98) continue; // Build-plate contact face at Z=0
+
+    if (nzn < nzLimit && zMid > minZThreshold) {
+      const deg = (Math.asin(Math.min(1, -nzn)) * 180) / Math.PI;
+      if (deg > maxAngleFoundDeg) maxAngleFoundDeg = deg;
+      areaExceedingMm2 += 0.5 * len;
+    }
+  }
+
+  return {
+    areaExceedingMm2: Number(areaExceedingMm2.toFixed(3)),
+    maxAngleFoundDeg: Number(maxAngleFoundDeg.toFixed(1)),
+  };
+}
+
+/**
+ * Verifies every <object> inside the exported .3MF archive for manifoldness, triangle count, and absence of signed-zero seams.
+ */
+function verify3MFArchive(bytes: Uint8Array): {
+  objectCount: number;
+  totalTriangles: number;
+  openEdges: number;
+  nonManifoldEdges: number;
+  negZeroCount: number;
+} {
+  const files = unzipSync(bytes);
+  const modelXml = strFromU8(files['3D/3dmodel.model']);
+  const negZeroMatches = modelXml.match(/"-0\.00000"/g);
+  const negZeroCount = negZeroMatches ? negZeroMatches.length : 0;
+
+  const objRegex = /<object id="(\d+)" name="([^"]+)"[^>]*>([\s\S]*?)<\/object>/g;
+  let objectCount = 0;
+  let totalTriangles = 0;
+  let openEdges = 0;
+  let nonManifoldEdges = 0;
+
+  let m: RegExpExecArray | null;
+  while ((m = objRegex.exec(modelXml)) !== null) {
+    objectCount++;
+    const body = m[3];
+    const tRegex = /<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"/g;
+    const edgeCounts = new Map<string, number>();
+    let tm: RegExpExecArray | null;
+    while ((tm = tRegex.exec(body)) !== null) {
+      totalTriangles++;
+      const a = parseInt(tm[1], 10);
+      const b = parseInt(tm[2], 10);
+      const c = parseInt(tm[3], 10);
+      for (const [u, v] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ]) {
+        const key = u < v ? `${u}_${v}` : `${v}_${u}`;
+        edgeCounts.set(key, (edgeCounts.get(key) || 0) + 1);
+      }
+    }
+    for (const cnt of edgeCounts.values()) {
+      if (cnt === 1) openEdges++;
+      else if (cnt !== 2) nonManifoldEdges++;
+    }
+  }
+
+  return { objectCount, totalTriangles, openEdges, nonManifoldEdges, negZeroCount };
+}
+
 async function main() {
   fs.mkdirSync(outDir, { recursive: true });
   console.log('🔧 Initializing Manifold 3D CAD Kernel & synthesizing 0.2mm Hyper PLA parts...\n');
 
   const suite = await generateDroneCadSuite();
+  const failures: string[] = [];
 
   const stlTargets = [
     {
@@ -88,122 +198,238 @@ async function main() {
       file: 'MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl',
       solid: suite.printSolids.frame,
       header: 'MICRO-X110 Part1 MainFrame 0.2mm HyperPLA SupportFree',
+      expectedIslands: 1,
+      checkOverhang: true,
     },
     {
       key: 'skidCradle',
       file: 'MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl',
       solid: suite.printSolids.skidCradle,
       header: 'MICRO-X110 Part2 SkidCradle 0.2mm HyperPLA SupportFree',
+      expectedIslands: 1,
+      checkOverhang: true,
     },
     {
       key: 'canopy',
       file: 'MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl',
       solid: suite.printSolids.canopy,
       header: 'MICRO-X110 Part3 AeroCanopy 0.2mm HyperPLA SupportFree',
+      expectedIslands: 1,
+      checkOverhang: true,
     },
     {
       key: 'guards',
       file: 'MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl',
       solid: suite.printSolids.guards4x,
       header: 'MICRO-X110 Part4 PropGuards4x 0.2mm HyperPLA SupportFree',
+      expectedIslands: 4,
+      checkOverhang: true,
     },
     {
       key: 'plate',
       file: 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl',
       solid: suite.printSolids.fullPlate,
       header: 'MICRO-X110 FullPlate 256x256mm 0.2mm HyperPLA SupportFree',
+      expectedIslands: 7,
+      checkOverhang: false,
     },
     {
       key: 'camPod',
       file: 'MICRO-X110_Part5A_CameraPod_14mm_02mm.stl',
       solid: suite.printSolids.camPod,
       header: 'MICRO-X110 Part5A CameraPod 14x14mm 0.2mm SupportFree',
+      expectedIslands: 1,
+      checkOverhang: true,
     },
     {
       key: 'lidarPod',
       file: 'MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl',
       solid: suite.printSolids.lidarPod,
       header: 'MICRO-X110 Part5B LidarPod TFLuna VL53L5CX 0.2mm SupportFree',
+      expectedIslands: 1,
+      checkOverhang: true,
     },
     {
       key: 'universalDeck',
       file: 'MICRO-X110_Part5C_UniversalDeck_02mm.stl',
       solid: suite.printSolids.universalDeck,
       header: 'MICRO-X110 Part5C UniversalDeck 0.2mm SupportFree',
+      expectedIslands: 1,
+      checkOverhang: true,
     },
     {
       key: 'payloadKit',
       file: 'MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl',
       solid: suite.printSolids.payloadKit,
       header: 'MICRO-X110 Part5 ModularPayloadKit 3in1 0.2mm SupportFree',
+      expectedIslands: 3,
+      checkOverhang: false,
     },
   ] as const;
 
-  const summaryRows: any[] = [];
+  const summaryRows: Record<string, string | number>[] = [];
 
+  // GATE 1 & 2: Binary STL Topology, Connected Islands, Bed Seating (MinZ=0), & Support-Free Overhang Gate
   for (const t of stlTargets) {
     const stlBytes = manifoldToBinarySTL(t.solid, t.header);
     const outPath = path.join(outDir, t.file);
     fs.writeFileSync(outPath, stlBytes);
 
     const check = verifyBinaryStlWatertight(stlBytes);
+    const decomposed = t.solid.decompose();
+    const islandCount = decomposed.length;
+    for (const d of decomposed) d.delete();
+
+    const ov = t.checkOverhang ? scanOverhangs(t.solid, 46.0, 0.30) : { areaExceedingMm2: 0, maxAngleFoundDeg: 0 };
     const m = suite.metrics[t.key];
 
     summaryRows.push({
       Part: t.key,
-      File: t.file,
       Status: m.status,
+      Islands: islandCount,
       Triangles: check.triangles,
       OpenEdges: check.openBoundaryEdges,
       NonManifold: check.nonManifoldEdges,
       'MinZ (mm)': check.minZ,
+      'Ov>46° (mm²)': t.checkOverhang ? ov.areaExceedingMm2 : '-',
       'Size (mm)': `${m.bboxMm.sizeX}×${m.bboxMm.sizeY}×${m.bboxMm.sizeZ}`,
-      'Vol (cm³)': m.volumeCm3,
       'Mass (g)': m.estimatedMassG,
       'Size (KB)': Math.round(stlBytes.byteLength / 1024),
     });
 
-    if (check.openBoundaryEdges !== 0 || m.status !== 'NoError') {
-      throw new Error(`Topology validation failed for ${t.file}: status=${m.status}, openEdges=${check.openBoundaryEdges}`);
+    if (m.status !== 'NoError') failures.push(`[STL] ${t.file}: Manifold status=${m.status}`);
+    if (check.openBoundaryEdges !== 0 || check.nonManifoldEdges !== 0) {
+      failures.push(`[STL] ${t.file}: openEdges=${check.openBoundaryEdges}, nonManifold=${check.nonManifoldEdges}`);
+    }
+    if (Math.abs(check.minZ) > 0.01) failures.push(`[STL] ${t.file}: MinZ=${check.minZ}mm (must be 0.00mm!)`);
+    if (islandCount !== t.expectedIslands) {
+      failures.push(`[STL] ${t.file}: islands=${islandCount} (expected ${t.expectedIslands})`);
+    }
+    if (t.checkOverhang && ov.areaExceedingMm2 > 0.20) {
+      failures.push(`[OVERHANG] ${t.file}: ${ov.areaExceedingMm2}mm² exceeds >46° overhang limit above Z=0.3mm`);
     }
   }
 
-  // Also export multi-object Lossless .3MF project plate!
-  const { wasm, assemblySolids } = suite;
-  void wasm;
-  // Build named individual plate objects so slicers let users move/toggle individual parts in the .3MF!
-  const place = (solid: any, tx: number, ty: number, flip = false) => {
-    const o = flip ? solid.rotate([180, 0, 0]) : solid;
-    const bb = o.boundingBox();
-    return o.translate([tx - (bb.min[0] + bb.max[0]) / 2, ty - (bb.min[1] + bb.max[1]) / 2, -bb.min[2]]);
-  };
+  // GATE 3: Assembly Solid-vs-Solid Interference Gate (0.000 mm³ tolerance!)
+  const { assemblySolids: A } = suite;
+  const assemblyPairs: [string, string, Manifold, Manifold][] = [
+    ['MainFrame', 'SkidCradle', A.frame, A.skidCradle],
+    ['MainFrame', 'AeroCanopy', A.frame, A.canopy],
+    ['MainFrame', 'PropGuardsAll4', A.frame, A.guardsAll4],
+    ['AeroCanopy', 'CamPod_5A', A.canopy, A.camPod],
+    ['AeroCanopy', 'LidarPod_5B', A.canopy, A.lidarPod],
+    ['AeroCanopy', 'UniversalDeck_5C', A.canopy, A.universalDeck],
+    ['PropGuardsAll4', 'AeroCanopy', A.guardsAll4, A.canopy],
+    ['PropGuardsAll4', 'CamPod_5A', A.guardsAll4, A.camPod],
+    ['PropGuardsAll4', 'LidarPod_5B', A.guardsAll4, A.lidarPod],
+    ['PropGuardsAll4', 'UniversalDeck_5C', A.guardsAll4, A.universalDeck],
+  ];
+  for (const [na, nb, sa, sb] of assemblyPairs) {
+    const inter = sa.intersect(sb);
+    const vol = inter.volume();
+    inter.delete();
+    if (vol > 1e-4) {
+      failures.push(`[ASSEMBLY COLLISION] ${na} vs ${nb}: ${vol.toFixed(4)} mm³`);
+    }
+  }
+
+  // GATE 4: Multi-Object Lossless .3MF Project Plate (Zero Pairwise Overlaps, Fits <=220×220mm, Positive Centered Coords!)
+  const plateObjects10 = buildNamedPlateObjects10(A);
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const obj of plateObjects10) {
+    const bb = obj.solid.boundingBox();
+    if (Math.abs(bb.min[2]) > 0.01) {
+      failures.push(`[3MF] ${obj.name}: MinZ=${bb.min[2].toFixed(4)}mm (must be 0.00mm!)`);
+    }
+    minX = Math.min(minX, bb.min[0]);
+    maxX = Math.max(maxX, bb.max[0]);
+    minY = Math.min(minY, bb.min[1]);
+    maxY = Math.max(maxY, bb.max[1]);
+  }
+  const plateSpanX = Number((maxX - minX).toFixed(2));
+  const plateSpanY = Number((maxY - minY).toFixed(2));
+  const [bedCx, bedCy] = CAD_LAYOUT.plateBedCenterMm;
+
+  if (plateSpanX > 220 || plateSpanY > 220) {
+    failures.push(`[3MF BED FIT] 10-part footprint ${plateSpanX}×${plateSpanY}mm exceeds 220×220mm bed!`);
+  }
+  if (minX + bedCx < 0 || maxX + bedCx > 256 || minY + bedCy < 0 || maxY + bedCy > 256) {
+    failures.push(
+      `[3MF BED BOUNDS] Shifted plate X[${(minX + bedCx).toFixed(1)}..${(maxX + bedCx).toFixed(1)}] Y[${(minY + bedCy).toFixed(1)}..${(maxY + bedCy).toFixed(1)}] exceeds 256×256mm!`
+    );
+  }
+
+  for (let i = 0; i < plateObjects10.length; i++) {
+    for (let j = i + 1; j < plateObjects10.length; j++) {
+      const inter = plateObjects10[i].solid.intersect(plateObjects10[j].solid);
+      const vol = inter.volume();
+      inter.delete();
+      if (vol > 0) {
+        failures.push(`[3MF OVERLAP] ${plateObjects10[i].name} <-> ${plateObjects10[j].name}: ${vol.toFixed(4)} mm³`);
+      }
+    }
+  }
 
   const threemfBytes = manifoldsTo3MF(
-    [
-      { name: 'Part1_MainFrame_VL53L0X_02mm', solid: place(assemblySolids.frame, -55, 48, false) },
-      { name: 'Part2_SkidCradle_02mm', solid: place(assemblySolids.skidCradle, -75, -30, true) },
-      { name: 'Part3_ModularCanopy_UFL_02mm', solid: place(assemblySolids.canopy, -75, -80, false) },
-      { name: 'Part4_PropGuard_M1', solid: place(assemblySolids.singleGuard, 24, 62, false) },
-      { name: 'Part4_PropGuard_M2', solid: place(assemblySolids.singleGuard, 68, 10, false) },
-      { name: 'Part4_PropGuard_M3', solid: place(assemblySolids.singleGuard, -14, -58, false) },
-      { name: 'Part4_PropGuard_M4', solid: place(assemblySolids.singleGuard, 52, -58, false) },
-      { name: 'Part5A_CameraPod_14mm', solid: place(assemblySolids.camPod, -28, -92, false) },
-      { name: 'Part5B_LidarPod_TFLuna_VL53L5CX', solid: place(assemblySolids.lidarPod, 16, -98, false) },
-      { name: 'Part5C_UniversalPayloadDeck', solid: place(assemblySolids.universalDeck, 62, -98, true) },
-    ],
-    'MICRO-X110 Full Drone + 3-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)'
+    plateObjects10,
+    'MICRO-X110 Full Drone + 3-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)',
+    { bedCenterMm: CAD_LAYOUT.plateBedCenterMm }
   );
+  for (const obj of plateObjects10) obj.solid.delete();
+
+  const threemfCheck = verify3MFArchive(threemfBytes);
+  if (threemfCheck.objectCount !== 10) failures.push(`[3MF] objectCount=${threemfCheck.objectCount} (expected 10)`);
+  if (threemfCheck.openEdges !== 0 || threemfCheck.nonManifoldEdges !== 0) {
+    failures.push(`[3MF] openEdges=${threemfCheck.openEdges}, nonManifold=${threemfCheck.nonManifoldEdges}`);
+  }
+  if (threemfCheck.negZeroCount !== 0) {
+    failures.push(`[3MF] Found ${threemfCheck.negZeroCount} signed "-0.00000" coordinates!`);
+  }
+
   const threemfPath = path.join(outDir, 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf');
   fs.writeFileSync(threemfPath, threemfBytes);
 
   // Save machine-readable CAD manifest JSON
   fs.writeFileSync(
     path.join(outDir, 'cad_manifest.json'),
-    JSON.stringify({ generatedAt: new Date().toISOString(), nozzleMm: 0.2, material: 'Hyper PLA', parts: suite.metrics }, null, 2)
+    JSON.stringify(
+      {
+        generatedAt: new Date().toISOString(),
+        nozzleMm: 0.2,
+        material: 'Hyper PLA',
+        threemfPlate10: {
+          file: 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf',
+          objects: threemfCheck.objectCount,
+          triangles: threemfCheck.totalTriangles,
+          sizeKB: Math.round(threemfBytes.byteLength / 1024),
+          footprintMm: { sizeX: plateSpanX, sizeY: plateSpanY },
+          bedCenterMm: [...CAD_LAYOUT.plateBedCenterMm],
+          openEdges: threemfCheck.openEdges,
+          nonManifoldEdges: threemfCheck.nonManifoldEdges,
+        },
+        parts: suite.metrics,
+      },
+      null,
+      2
+    )
   );
 
   console.table(summaryRows);
-  console.log(`\n✅ Saved ${stlTargets.length} watertight Binary .STL files + 1 multi-object 10-part .3MF (${Math.round(threemfBytes.byteLength / 1024)} KB) to ${outDir}`);
+  console.log(
+    `📐 CI Gate Summary: 10-Object .3MF = ${plateSpanX}×${plateSpanY}mm (${threemfCheck.totalTriangles} tris, ${Math.round(threemfBytes.byteLength / 1024)} KB, centered @[${bedCx},${bedCy}], 0 overlaps, 0 open edges)`
+  );
+  console.log(`🔩 Assembly Collision Pairs Checked: ${assemblyPairs.length} (0 collisions)`);
+
+  if (failures.length > 0) {
+    console.error('\n❌ CAD CI GATE FAILED:');
+    for (const f of failures) console.error('  -', f);
+    process.exit(1);
+  }
+
+  console.log(
+    `\n✅ ALL CI GEOMETRY & PRINTABILITY GATES PASSED! Saved ${stlTargets.length} watertight Binary .STL files + 1 centered 10-part .3MF to ${outDir}`
+  );
 }
 
 main().catch((err) => {

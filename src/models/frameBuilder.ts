@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import type { GeneratedCadSuite } from '../cad/manifoldParts';
+import { CAD_LAYOUT, type GeneratedCadSuite } from '../cad/manifoldParts';
 import { manifoldToThreeGeometry } from '../cad/stlAnd3mfExporter';
+import { createUflAntennaTexture } from '../textures/proceduralTextures';
 
 /**
- * Helper to create a manifold-backed Three.js Mesh + optional crisp CAD Feature-Edge overlay (32° crease angle).
+ * Helper to create a manifold-backed Three.js Mesh + optional crisp CAD Feature-Edge overlay (30° crease angle).
  */
 function createCadSolidGroup(
   name: string,
@@ -33,11 +34,15 @@ function createCadSolidGroup(
 
 /**
  * Builds all 4 Watertight Manifold 3D-Printed Parts (0.2mm Hyper PLA, Support-Free)
- * directly from the verified C++/WASM Manifold CAD solids!
+ * using per-part cloned filament materials, synced to CAD_LAYOUT coordinates:
+ * - Part 1: Main Frame + VL53L0X Prow
+ * - Part 2: SkidCradle + 4× Captive DIN 934 M2 Hex Nuts
+ * - Part 3: Wishbone AeroCanopy + Optical LED Lenses + Roof U.FL Patch Antenna & Coax + 4× M2×10mm Bolts
+ * - Part 4: 4× 360° 12-Arch Gothic-Truss Prop Guards
  */
 export function buildAllPrintedFrameParts(
   suite: GeneratedCadSuite,
-  filamentMaterial: THREE.Material,
+  getFilamentMat: (partId: string) => THREE.Material,
   cadEdgeMaterial: THREE.LineBasicMaterial
 ) {
   const allEdgeOverlays: THREE.LineSegments[] = [];
@@ -48,34 +53,58 @@ export function buildAllPrintedFrameParts(
     'Frame3DPrinted_Part1',
     'frame',
     frameGeo,
-    filamentMaterial,
+    getFilamentMat('frame'),
     cadEdgeMaterial
   );
   allEdgeOverlays.push(e1);
 
-  // PART 2/4: Support-Free Snap-Mount Battery Cage & 42° A-Frame Landing Skids
+  // PART 2/4: Support-Free Captive-Nut Battery Cage & 42° A-Frame Landing Skids
   const skidGeo = manifoldToThreeGeometry(suite.assemblySolids.skidCradle);
   const { group: skidCradleGroup, edgeLines: e2 } = createCadSolidGroup(
     'SkidCradle3DPrinted_Part2',
     'skidCradle',
     skidGeo,
-    filamentMaterial,
+    getFilamentMat('skidCradle'),
     cadEdgeMaterial
   );
   allEdgeOverlays.push(e2);
 
-  // PART 3/4: Support-Free Monocoque Aero Roll-Cage Canopy + Separate Optical LED Lenses
+  // 4× Captive DIN 934 M2 Stainless Hex Nuts (dedicated material for skidCradle so X-Ray Isolate never cross-fades!)
+  const skidNutMat = new THREE.MeshStandardMaterial({
+    color: 0xdce4ee,
+    metalness: 0.92,
+    roughness: 0.2,
+  });
+  const hexNutGeo = new THREE.CylinderGeometry(2.31, 2.31, 1.6, 6);
+  const nutHoleGeo = new THREE.CylinderGeometry(1.0, 1.0, 1.65, 14);
+  const darkThreadMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.55 });
+  const nutMidY = CAD_LAYOUT.skidNutSeatZ - 0.8; // 11.80mm (nut spans 11.00..12.60mm)
+
+  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+    const nut = new THREE.Mesh(hexNutGeo, skidNutMat);
+    nut.position.set(mx, nutMidY, -my);
+    nut.castShadow = true;
+    nut.userData.partId = 'skidCradle';
+    skidCradleGroup.add(nut);
+
+    const bore = new THREE.Mesh(nutHoleGeo, darkThreadMat);
+    bore.position.set(mx, nutMidY, -my);
+    bore.userData.partId = 'skidCradle';
+    skidCradleGroup.add(bore);
+  }
+
+  // PART 3/4: Support-Free Wishbone Aero Roll-Cage Canopy + Separate Optical LED Lenses + Roof U.FL Antenna + 4× M2×10mm Screws
   const canopyGeo = manifoldToThreeGeometry(suite.assemblySolids.canopy);
   const { group: canopyGroup, edgeLines: e3 } = createCadSolidGroup(
     'AeroCanopy3DPrinted_Part3',
     'canopy',
     canopyGeo,
-    filamentMaterial,
+    getFilamentMat('canopy'),
     cadEdgeMaterial
   );
   allEdgeOverlays.push(e3);
 
-  // Optical Navigation LED Lenses (kept purely as optical sub-meshes so CAD .STL/.3MF stays 100% pure plastic!)
+  // Optical Navigation LED Lenses (synced to CAD_LAYOUT.canopyLeds; kept separate from printable STL!)
   const frontLedMat = new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
     emissive: 0x38bdf8,
@@ -90,33 +119,96 @@ export function buildAllPrintedFrameParts(
   });
 
   const ledLensGeo = new THREE.SphereGeometry(1.12, 16, 12);
-  for (const lx of [-5.2, 5.2]) {
-    // Matches Manifold front LED socket at (x_cad = ±5.2, y_cad = +9.4, z_cad = 31.2) -> Three (x, 31.2, -9.5)
+  for (const [lx, ly, lz] of [CAD_LAYOUT.canopyLeds.frontLeft, CAD_LAYOUT.canopyLeds.frontRight]) {
     const lens = new THREE.Mesh(ledLensGeo, frontLedMat);
-    lens.position.set(lx, 31.2, -9.6);
+    lens.position.set(lx, lz, -ly);
     lens.scale.set(1.0, 1.0, 0.72);
     lens.userData.partId = 'canopy';
     canopyGroup.add(lens);
   }
 
-  // Rear pulsing red aviation strobe lens at (x_cad = 0, y_cad = -8.6, z_cad = 31.5) -> Three (0, 31.5, +8.7)
+  const [rx, ry, rz] = CAD_LAYOUT.canopyLeds.rearStrobe;
   const rearLens = new THREE.Mesh(ledLensGeo, rearLedMat);
-  rearLens.position.set(0, 31.5, 8.8);
+  rearLens.position.set(rx, rz, -ry);
   rearLens.scale.set(1.05, 0.9, 0.7);
   rearLens.userData.partId = 'canopy';
   canopyGroup.add(rearLens);
 
-  // PART 4/4: 4x 360° Crown-Arch Ducted Prop Guards
+  // 4× M2×10mm Button-Head Stainless Screws seated on Canopy conical counterbores (dedicated material for canopy!)
+  const canopyScrewMat = new THREE.MeshStandardMaterial({
+    color: 0xdce4ee,
+    metalness: 0.92,
+    roughness: 0.2,
+  });
+  const screwHeadGeo = new THREE.CylinderGeometry(1.62, 1.82, 1.1, 18);
+  const hexSocketGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.45, 6);
+  const screwShaftGeo = new THREE.CylinderGeometry(0.92, 0.92, CAD_LAYOUT.m2MainScrewLengthMm, 14);
+  const darkSlotMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.4 });
+  const seatY = CAD_LAYOUT.canopyScrewSeatZ; // 21.05mm
+
+  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+    const sz = -my;
+    const head = new THREE.Mesh(screwHeadGeo, canopyScrewMat);
+    head.position.set(mx, seatY + 0.55, sz);
+    head.castShadow = true;
+    head.userData.partId = 'canopy';
+    canopyGroup.add(head);
+
+    const hexSoc = new THREE.Mesh(hexSocketGeo, darkSlotMat);
+    hexSoc.position.set(mx, seatY + 0.92, sz);
+    hexSoc.userData.partId = 'canopy';
+    canopyGroup.add(hexSoc);
+
+    const shaft = new THREE.Mesh(screwShaftGeo, canopyScrewMat);
+    shaft.position.set(mx, seatY - CAD_LAYOUT.m2MainScrewLengthMm / 2, sz);
+    shaft.userData.partId = 'canopy';
+    canopyGroup.add(shaft);
+  }
+
+  // Stick-On 2.4GHz FPC Patch Antenna (20.0×7.4mm) + Coax Pigtail parented inside canopyGroup
+  // so it rides smoothly with the Canopy in Exploded View and hides cleanly when Canopy is toggled OFF!
+  const [antX, antY] = CAD_LAYOUT.canopyUflAntenna.center;
+  const [antW, antL] = CAD_LAYOUT.canopyUflAntenna.sizeXY;
+  const antSeatY = CAD_LAYOUT.canopyUflAntenna.seatZ; // 39.40mm
+  const [coaxSlotX, coaxSlotY] = CAD_LAYOUT.canopyUflAntenna.coaxSlotCenter; // [-11.6, 0.6]
+
+  const antTex = createUflAntennaTexture();
+  const antTopMat = new THREE.MeshStandardMaterial({ map: antTex, roughness: 0.38, metalness: 0.2 });
+  const antSideMat = new THREE.MeshStandardMaterial({ color: 0x12151c, roughness: 0.6 });
+  const antPatch = new THREE.Mesh(
+    new THREE.BoxGeometry(antW, 0.38, antL),
+    [antSideMat, antSideMat, antTopMat, antSideMat, antSideMat, antSideMat]
+  );
+  antPatch.position.set(antX, antSeatY + 0.19, -antY);
+  antPatch.castShadow = true;
+  antPatch.receiveShadow = true;
+  antPatch.userData.partId = 'esp32';
+  canopyGroup.add(antPatch);
+
+  // 1.13mm Micro-Coax Pigtail routing from XIAO U.FL connector up through Canopy left coax slot (-11.6, -0.6) to patch
+  const coaxCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-4.6, CAD_LAYOUT.xiaoPcbTopZ + 1.1, -5.2),
+    new THREE.Vector3(-9.0, CAD_LAYOUT.xiaoPcbTopZ + 2.2, -4.4),
+    new THREE.Vector3(coaxSlotX, 32.8, -2.2),
+    new THREE.Vector3(coaxSlotX, antSeatY - 0.1, -coaxSlotY),
+    new THREE.Vector3(-antW / 2 + 0.6, antSeatY + 0.16, -antY),
+  ]);
+  const coaxMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, metalness: 0.1 });
+  const coaxMesh = new THREE.Mesh(new THREE.TubeGeometry(coaxCurve, 28, 0.52, 8, false), coaxMat);
+  coaxMesh.castShadow = true;
+  coaxMesh.userData.partId = 'esp32';
+  canopyGroup.add(coaxMesh);
+
+  // PART 4/4: 4× 360° 12-Arch Gothic-Truss Prop Guards
   const singleGuardGeo = manifoldToThreeGeometry(suite.assemblySolids.singleGuard);
   const guardsGroup = new THREE.Group();
   guardsGroup.name = 'PropGuards3DPrinted_Part4';
   guardsGroup.userData.partId = 'guards';
 
-  // CAD Z-rotation by deg maps to Three.js Y-rotation by +deg*PI/180 (right-handed +Z_cad -> +Y_three!)
-  const armAnglesDeg = [135, 45, -135, -45];
-  for (const deg of armAnglesDeg) {
+  const guardMat = getFilamentMat('guards');
+  for (const deg of CAD_LAYOUT.armAnglesDeg) {
     const podGuard = new THREE.Group();
-    const gMesh = new THREE.Mesh(singleGuardGeo, filamentMaterial);
+    const gMesh = new THREE.Mesh(singleGuardGeo, guardMat);
     gMesh.castShadow = true;
     gMesh.receiveShadow = true;
     gMesh.userData.partId = 'guards';
@@ -139,6 +231,7 @@ export function buildAllPrintedFrameParts(
     guardsGroup,
     frontLedMat,
     rearLedMat,
+    coaxMesh,
     allEdgeOverlays,
   };
 }

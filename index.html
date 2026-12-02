@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MICRO-X110 • DIY ≤600฿ Drone 3D Manifold CAD Studio (0.2mm Hyper PLA)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b101b'/%3E%3Cpath d='M7 7l18 18M25 7L7 25' stroke='%2338bdf8' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='7' cy='7' r='3.5' fill='%23f97316'/%3E%3Ccircle cx='25' cy='7' r='3.5' fill='%2338bdf8'/%3E%3Ccircle cx='7' cy='25' r='3.5' fill='%2338bdf8'/%3E%3Ccircle cx='25' cy='25' r='3.5' fill='%23f97316'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%230f172a' stroke='%23f8fafc' stroke-width='1.8'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -18,8 +19,8 @@
       <div class="loader-card">
         <div class="loader-spinner"></div>
         <div>
-          <strong>กำลังสังเคราะห์โมเดล 3D ด้วย Manifold CAD Kernel...</strong>
-          <p>Boolean CSG • Fillet R3.8mm • 0.2mm Nozzle Support-Free • 0 Open Edges</p>
+          <strong id="cad-loader-title">กำลังสังเคราะห์โมเดล 3D ด้วย Manifold CAD Kernel...</strong>
+          <p id="cad-loader-sub">Boolean CSG • Fillet R3.8mm • 0.2mm Nozzle Support-Free • 0 Open Edges</p>
         </div>
       </div>
     </div>
@@ -30,7 +31,7 @@
         <div class="brand-badge">MANIFOLD CAD</div>
         <div class="brand-titles">
           <h1>MICRO-X110 <span class="accent">XIAO C3</span></h1>
-          <p>0.2mm Hyper PLA • Support OFF • XIAO C3 + U.FL</p>
+          <p>0.2mm Hyper PLA • Support OFF • XIAO C3 + U.FL • M2×10 + Captive Nut</p>
         </div>
       </div>
 
@@ -41,15 +42,15 @@
         </div>
         <div class="stat-pill">
           <span class="stat-label">น้ำหนักรวมบิน</span>
-          <strong id="hud-weight" class="stat-val">63.1 g</strong>
+          <strong id="hud-weight" class="stat-val">64.7 g</strong>
         </div>
         <div class="stat-pill">
           <span class="stat-label">แรงยก / น้ำหนัก</span>
-          <strong id="hud-twr" class="stat-val cyan">1.97 : 1</strong>
+          <strong id="hud-twr" class="stat-val cyan">1.92 : 1</strong>
         </div>
         <div class="stat-pill">
           <span class="stat-label">Manifold Mesh</span>
-          <strong id="hud-tris" class="stat-val orange">48.0k Tris • OK</strong>
+          <strong id="hud-tris" class="stat-val orange">40.4k Tris • OK</strong>
         </div>
       </div>
 
@@ -205,14 +206,14 @@
         <div class="budget-meters">
           <div class="meter-row">
             <span>งบจัดซื้อออนไลน์ (เป้า ≤ ฿600)</span>
-            <strong id="bom-cost-label" class="green">฿570 / ฿600</strong>
+            <strong id="bom-cost-label" class="green">฿375 / ฿600</strong>
           </div>
-          <div class="meter-track"><div id="bom-cost-bar" class="meter-fill green" style="width: 95%"></div></div>
+          <div class="meter-track"><div id="bom-cost-bar" class="meter-fill green" style="width: 62.5%"></div></div>
           <div class="meter-row" style="margin-top: 6px;">
-            <span>น้ำหนักบินรวม (เป้า ≤ 70g)</span>
-            <strong id="bom-weight-label" class="cyan">64.2g / 70g</strong>
+            <span>น้ำหนักบินรวม (MTOW ≤ 80g)</span>
+            <strong id="bom-weight-label" class="cyan">64.7g / 80g MTOW</strong>
           </div>
-          <div class="meter-track"><div id="bom-weight-bar" class="meter-fill cyan" style="width: 92%"></div></div>
+          <div class="meter-track"><div id="bom-weight-bar" class="meter-fill cyan" style="width: 80.9%"></div></div>
         </div>
 
         <!-- Clickable Parts List -->
@@ -241,6 +242,10 @@
 
     <!-- Bottom Camera Presets Floating Bar -->
     <footer class="camera-dock">
+      <div id="bed-toggle" class="bed-toggle" style="display:none;">
+        <button class="seg-btn bed-btn active" data-bed="core">แผ่นหลัก 7 ชิ้น (.STL)</button>
+        <button class="seg-btn bed-btn" data-bed="full">ครบ 10 ชิ้น (.3MF)</button>
+      </div>
       <div class="cam-buttons">
         <button class="cam-btn active" data-cam="iso">Isometric</button>
         <button class="cam-btn" data-cam="top">มุมบน (Top)</button>
@@ -249,21 +254,21 @@
         <button class="cam-btn" data-cam="bottom">ใต้ท้อง / แบต</button>
         <button class="cam-btn" data-cam="close">ซูมวงจร & ร่องสาย</button>
       </div>
-      <div class="controls-hint">ลากซ้าย: หมุน • ลากขวา: เลื่อน • สกรอลล์: ซูม • คลิกชิ้นส่วน: ดูสเปก CAD</div>
+      <div class="controls-hint">ลากซ้าย: หมุน • ลากขวา: เลื่อน • สกรอลล์: ซูม • คลิกชิ้นส่วน: ดูสเปก CAD • Esc: ปิด/ยกเลิก • R: รีเซ็ตมุมกล้อง • E: แยกชิ้น • Space: Auto Hover</div>
     </footer>
 
     <!-- Hover Tooltip -->
     <div id="hover-tooltip" class="hover-tooltip" style="display:none;"></div>
 
-    <!-- Engineering Guide Modal (4 Tabs: Wiring | Soldering & Safety | PID & Autonomous | 0.2mm Slicer) -->
-    <div id="schematic-modal" class="modal-backdrop" style="display:none;">
+    <!-- Engineering Guide Modal (5 Tabs: Assembly | Wiring & Pinout | Soldering & Safety | PID & Expansion | 0.2mm Slicer) -->
+    <div id="schematic-modal" class="modal-backdrop" role="dialog" aria-modal="true" style="display:none;">
       <div class="modal-card modal-wide">
         <div class="modal-head">
           <div>
             <h2>คู่มือวิศวกรรม MICRO-X110 • ต่อสาย บัดกรี จูน PID & พิมพ์หัวฉีด 0.2 มม.</h2>
             <p>ครบจบตั้งแต่บัดกรี เช็กไฟด้วยมัลติมิเตอร์ ตั้งค่า Slicer จนถึงจูน PID & Autonomous ผ่าน Wi-Fi</p>
           </div>
-          <button id="btn-close-modal" class="icon-btn">✕</button>
+          <button id="btn-close-modal" class="icon-btn" aria-label="ปิดหน้าต่าง">✕</button>
         </div>
 
         <div class="modal-tabs" id="guide-tabs">
@@ -275,79 +280,188 @@
         </div>
 
         <div class="modal-content">
-          <!-- TAB 0: 10-Step Detailed Assembly Roadmap -->
+          <!-- TAB 1: 10-Step Detailed Assembly Roadmap -->
           <div class="tab-pane active" id="tab-assembly">
             <div class="slicer-banner" style="margin-bottom:10px;">
               คู่มือฉบับเต็มพร้อมผัง Perfboard, ภาพ Exploded/X-Ray และตารางแก้ปัญหา 10 อาการ อยู่ในไฟล์ <strong>ASSEMBLY_TUTORIAL.md</strong> บน GitHub Repo
             </div>
             <div class="guide-steps">
-              <div class="guide-step"><span class="step-num">1</span><div><h3>พิมพ์โครง 3D หัวฉีด 0.2mm & Dry-Fit</h3><p>พิมพ์จาก <code>.3MF</code> (Support: OFF) ลองสวมมอเตอร์ 8520 เข้าเบ้า Ø 8.54mm และขันสกรู M2 ขึ้นเกลียวไว้ก่อน (น้ำหนักรวม 4 ชิ้น ~17g)</p></div></div>
-              <div class="guide-step"><span class="step-num">2</span><div><h3>ตัด Perfboard 32×34mm + รางไฟ +3.7V/GND + Cap 470µF</h3><p>เจาะรู M2 4 มุม บัดกรีปลั๊ก <code>PH2.0</code> หลังบอร์ด เดินรางทองแดงหนาใต้บอร์ด วาง <code>Cap 470µF</code> นอนราบด้านหน้า และแถว Header 1×7 คู่สำหรับ XIAO</p></div></div>
-              <div class="guide-step"><span class="step-num">3</span><div><h3>บัดกรี SI2302 (SOT-23) + 1N5819 + R 10kΩ + วงจรวัดแบต D0 + พอร์ตขยาย</h3><p>ขา SOT-23: <code>1=Gate(+10kΩ→GND)</code>, <code>2=Source(→GND)</code>, <code>3=Drain(→M-)</code> • ไดโอด <code>1N5819</code> หันแถบเงินเข้า <code>+3.7V</code> • แบ่งไฟ <code>100kΩ/100kΩ</code> เข้า <code>D0</code> • ติดพอร์ตซ้าย <code>I2C-EXP</code> / ขวา <code>UART-EXP</code></p></div></div>
-              <div class="guide-step"><span class="step-num">4</span><div><h3>ด่านตรวจมัลติมิเตอร์ 5 จุด (ห้ามข้ามเด็ดขาด!)</h3><p>1) PH2.0 ไม่ร้องช็อต • 2) Gate–GND = ~10kΩ ทุกช่อง • 3) ไดโอด 1N5819 = 0.25V • 4) เสียบแบต <code>402030</code> วัดรางหลักได้ 3.7–4.2V • 5) วัดขา <code>D0</code> ได้ครึ่งหนึ่ง (~1.9–2.1V)</p></div></div>
-              <div class="guide-step"><span class="step-num">5</span><div><h3>ติด XIAO ESP32-C3 + สาย BAT+/BAT- + เสา U.FL + MPU6050</h3><p>จั๊มสายเล็กจากรางหลักเข้าแผ่น <code>BAT+/BAT-</code> ใต้บอร์ด กดหัว <code>U.FL</code> ให้ดังคลิก แล้วแปะ <code>MPU6050</code> บนโฟม 3M หนา 2mm (ลูกศร +Y ชี้หน้าลำ) ต่อสายอ่อนเข้า <code>D4/D5/3V3/GND</code></p></div></div>
-              <div class="guide-step"><span class="step-num">6</span><div><h3>สวมมอเตอร์ 8520 (CW/CCW) & ฝังสายในร่องแขน 1.26mm</h3><p>ดูขีดนูน <code>I–IV</code> บนเฟรม: M1/M4 = CW (แดง/น้ำเงิน), M2/M3 = CCW (ขาว/ดำ) กดสายลงร่องกลางแขนแล้วลอดช่องโคนแขนขึ้นมาบัดกรี</p></div></div>
-              <div class="guide-step"><span class="step-num">7</span><div><h3>ประกบโครง 4 ชั้น + สกรู M2×10mm + แปะเสา U.FL บนหลังคา</h3><p>ร้อยสายรัดแบต → วาง Perfboard → ประกบ SkidCradle ด้านล่าง → ครอบ Canopy (ร้อยสาย Coax ออกร่องซ้าย) → ขัน M2 4 มุม → ลอกกาวแปะแผ่นเสา <code>U.FL</code> ลงหลุมหลังคา</p></div></div>
-              <div class="guide-step"><span class="step-num">8</span><div><h3>แฟลช Firmware & Bench Test บนโต๊ะ (ถอดใบพัด! ใช้แบต 402030 ได้)</h3><p>อัปโหลด <code>micro_x110_fc.ino</code> → ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> → กด <code>Scan I2C</code> เช็ก Roll/Pitch และกด <code>Test M1–M4</code> เช็กทิศหมุนทีละตัว</p></div></div>
-              <div class="guide-step"><span class="step-num">9</span><div><h3>ใส่ใบพัด 55mm + การ์ด 360° + แบต 30C + จูน PID บนเชือก 1 แกน</h3><p>ขอบใบด้านสูงต้องนำหน้าทิศหมุน ใส่แบต <code>600mAh 30C</code> จูน <code>Kp → Kd → Ki</code> บนเชือกขึงตึง กด <code>Save Flash</code> แล้วค่อยทดสอบบินจริง</p></div></div>
-              <div class="guide-step"><span class="step-num">10</span><div><h3>ต่อยอดโมดูลเสริม (VL53L0X / กล้อง 14mm / LiDAR / Servo)</h3><p>ขันสกรู M2 4 มุมบนหลังคาติด <code>Part 5A/5B/5C</code> เสียบสายเข้า <code>I2C-EXP</code> หรือ <code>UART/AUX-EXP</code> แล้วเปิด <code>#define</code> ที่ต้องการใน <code>config.h</code></p></div></div>
+              <div class="guide-step"><span class="step-num">1</span><div><h3>พิมพ์โครง 3D หัวฉีด 0.2mm & Dry-Fit น็อต Captive Nut</h3><p>พิมพ์จาก <code>.3MF</code> (Support: OFF • <strong>Canopy พิมพ์คว่ำหลังคาเรียบลงฐาน Z=0</strong>) ลองสวมมอเตอร์ 8520 เข้าเบ้า <code>Ø 8.60mm</code> และกด<strong>น็อตหกเหลี่ยม DIN 934 M2</strong> 4 ตัวเข้าเบ้าใน <code>SkidCradle</code> ให้แน่นก่อนประกอบ (น้ำหนักโครงหลัก 7 ชิ้น ~18.3g)</p></div></div>
+              <div class="guide-step"><span class="step-num">2</span><div><h3>ตัด Perfboard 32×34mm + รางไฟ +3.7V/GND + Cap 470µF</h3><p>เจาะรู M2 4 มุม บัดกรีปลั๊ก <code>PH2.0</code> หลังบอร์ด เดินรางทองแดงหนาใต้บอร์ด วาง <code>Cap 470µF</code> นอนราบด้านหน้า และแถว Header 1×7 คู่สำหรับ XIAO (หันพอร์ต <strong>USB-C ไปทางท้ายลำ</strong>)</p></div></div>
+              <div class="guide-step"><span class="step-num">3</span><div><h3>บัดกรี SI2302 (SOT-23) + 1N5819 + R 10kΩ + วงจรวัดแบต D1 + LED + พอร์ตขยาย</h3><p>ขา SOT-23: <code>1=Gate(+10kΩ→GND)</code>, <code>2=Source(→GND)</code>, <code>3=Drain(→M-)</code> ขับมอเตอร์ <code>M1=D4, M2=D2, M3=D3, M4=D10</code> • ไดโอด <code>1N5819</code> หันแถบเงินเข้า <code>+3.7V</code> • แบ่งไฟ <code>100kΩ/100kΩ + 0.1µF</code> เข้า <code>D1 (GPIO3)</code> • ไฟนำร่อง <code>D7</code> ใช้ <strong>3× LED แยก R 220Ω ดวงละ 1 ตัว</strong> • พอร์ตซ้าย <code>I2C-EXP (D0/D5)</code> / ขวา <code>UART/AUX-EXP (D6/D7)</code></p></div></div>
+              <div class="guide-step"><span class="step-num">4</span><div><h3>ด่านตรวจมัลติมิเตอร์ 5 จุด (ห้ามข้ามเด็ดขาด!)</h3><p>1) PH2.0 ไม่ร้องช็อต • 2) Gate–GND = ~10kΩ ทุกช่อง • 3) ไดโอด 1N5819 = ~0.25V • 4) เสียบแบต <code>402030</code> วัดรางหลักได้ 3.7–4.2V • 5) วัดขา <code>D1</code> ได้ครึ่งหนึ่ง (~1.85–2.10V)</p></div></div>
+              <div class="guide-step"><span class="step-num">5</span><div><h3>ติด XIAO ESP32-C3 + สาย BAT+/BAT- + เสา U.FL + MPU6050</h3><p>จั๊มสายเล็กจากรางหลักเข้าแผ่น <code>BAT+/BAT-</code> ใต้บอร์ด XIAO (ห้ามดึงกระแสมอเตอร์ผ่านบอร์ด XIAO) กดหัว <code>U.FL</code> ให้ดังคลิก แล้วแปะ <code>MPU6050</code> บนโฟม 3M หนา 2mm (ลูกศร +Y ชี้หน้าลำ) ต่อสายอ่อนเข้า <code>D0 (SDA) / D5 (SCL) / 3V3 / GND</code></p></div></div>
+              <div class="guide-step"><span class="step-num">6</span><div><h3>สวมมอเตอร์ 8520 (CW/CCW) & ฝังสายในร่องแขน 1.26mm</h3><p>ดูขีดนูน <code>I–IV</code> บนเฟรม: <code>M1(D4)</code> / <code>M4(D10)</code> = CW (แดง/น้ำเงิน), <code>M2(D2)</code> / <code>M3(D3)</code> = CCW (ขาว/ดำ) สวมเข้าเบ้า <code>Ø 8.60mm</code> กดสายลงร่องกลางแขนแล้วลอดช่องโคนแขนขึ้นมาบัดกรี</p></div></div>
+              <div class="guide-step"><span class="step-num">7</span><div><h3>ประกบโครง 4 ชั้น + สกรู M2×10mm + Captive Nut + แปะเสา U.FL บนหลังคา</h3><p>ร้อยสายรัดแบต → เช็กน็อตหกเหลี่ยม <code>DIN 934 M2</code> ในเบ้า <code>SkidCradle</code> → วาง MainFrame + Perfboard → ครอบ Canopy (ร้อยสาย Coax ออกร่องซ้าย) → ขันสกรู <code>M2×10mm</code> 4 มุมลง Captive Nut → ลอกกาวแปะแผ่นเสา <code>U.FL</code> ลงหลุมหลังคา (20.0×7.4mm)</p></div></div>
+              <div class="guide-step"><span class="step-num">8</span><div><h3>แฟลช Firmware & Bench Test บนโต๊ะ (ถอดใบพัด! ใช้แบต 402030 ได้)</h3><p>อัปโหลด <code>micro_x110_fc.ino</code> → ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> → กด <code>Scan I2C</code> เช็ก <code>MPU6050 (0x68)</code> / Roll-Pitch แล้วกด <code>Test M1</code>–<code>Test M4</code> เช็กทิศหมุนทีละตัว (ห้ามเทสต์มอเตอร์บนไฟ USB ที่ไม่มีแบต LiPo)</p></div></div>
+              <div class="guide-step"><span class="step-num">9</span><div><h3>ใส่ใบพัด 55mm + การ์ด 360° + แบต 30C + จูน PID บนเชือก 1 แกน</h3><p>ขอบใบด้านสูงต้องนำหน้าทิศหมุน ใส่แบต <code>600mAh 30C</code> จูน <code>Kp → Kd → Ki</code> บนเชือกขึงตึง ทดสอบด้วย <code>Step +10°</code> กด <code>Save Flash</code> (หรือ <code>Reset Defaults</code>) แล้วค่อยทดสอบบินจริง</p></div></div>
+              <div class="guide-step"><span class="step-num">10</span><div><h3>ต่อยอดโมดูลเสริม (VL53L0X / กล้อง 14mm / LiDAR / Servo)</h3><p>ยึด <code>Part 5A / 5B / 5C</code> บนหลังคาด้วยสกรู <code>4× M2×4mm</code> เสียบสายเข้า <code>I2C-EXP (D0/D5)</code> หรือ <code>UART/AUX-EXP (D6/D7)</code> แล้วเปิด <code>#define</code> ที่ต้องการใน <code>config.h</code></p></div></div>
             </div>
           </div>
 
-          <!-- TAB 1: Wiring & Schematic -->
+          <!-- TAB 2: Wiring & Schematic -->
           <div class="tab-pane" id="tab-wiring">
             <div class="schematic-box">
-              <div class="schematic-title">วงจรขับมอเตอร์ 1 ช่อง (ทำซ้ำ 4 ช่องสำหรับ M1–M4 บน Perfboard)</div>
-              <svg viewBox="0 0 640 215" class="schematic-svg">
+              <div class="schematic-title">ผังวงจรไฟฟ้าหลัก MICRO-X110 (มอเตอร์ ×4 ช่อง + แท็ปไฟ XIAO + VBAT Divider D1 + Nav LED D7)</div>
+              <svg viewBox="0 0 640 340" class="schematic-svg">
                 <defs>
                   <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                     <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
                   </marker>
+                  <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80" />
+                  </marker>
                 </defs>
-                <line x1="70" y1="30" x2="570" y2="30" stroke="#ef4444" stroke-width="2.5"/>
-                <text x="20" y="34" fill="#ef4444" font-family="JetBrains Mono" font-size="12" font-weight="700">+3.7V</text>
-                <text x="580" y="34" fill="#ef4444" font-family="JetBrains Mono" font-size="11">LiPo 1S</text>
 
-                <line x1="130" y1="30" x2="130" y2="92" stroke="#ef4444" stroke-width="2"/>
-                <line x1="112" y1="92" x2="148" y2="92" stroke="#f8fafc" stroke-width="3"/>
-                <path d="M 112 106 Q 130 98 148 106" fill="none" stroke="#f8fafc" stroke-width="2.5"/>
-                <line x1="130" y1="103" x2="130" y2="185" stroke="#94a3b8" stroke-width="2"/>
-                <text x="155" y="96" fill="#fde68a" font-family="JetBrains Mono" font-size="11" font-weight="700">470µF 10V</text>
-                <text x="155" y="112" fill="#94a3b8" font-family="Noto Sans Thai" font-size="10">กันไฟตกวูบ</text>
+                <!-- Top +3.7V Rail & Bottom GND Rail (Motor Power Bus) -->
+                <line x1="68" y1="24" x2="578" y2="24" stroke="#ef4444" stroke-width="2.5"/>
+                <text x="14" y="28" fill="#ef4444" font-family="JetBrains Mono" font-size="11.5" font-weight="700">+3.7V</text>
+                <text x="584" y="28" fill="#ef4444" font-family="JetBrains Mono" font-size="10.5">LiPo 1S</text>
 
-                <line x1="410" y1="30" x2="410" y2="55" stroke="#ef4444" stroke-width="2"/>
-                <circle cx="410" cy="75" r="20" fill="#1e293b" stroke="#f97316" stroke-width="2.5"/>
-                <text x="410" y="79" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono" font-size="13" font-weight="700">M</text>
-                <text x="358" y="79" text-anchor="end" fill="#fb923c" font-family="JetBrains Mono" font-size="11">8520</text>
-                <line x1="410" y1="95" x2="410" y2="128" stroke="#38bdf8" stroke-width="2"/>
+                <line x1="68" y1="184" x2="578" y2="184" stroke="#94a3b8" stroke-width="2.5"/>
+                <text x="14" y="188" fill="#94a3b8" font-family="JetBrains Mono" font-size="11.5" font-weight="700">GND</text>
+                <text x="584" y="188" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5">Perfboard</text>
 
-                <line x1="410" y1="45" x2="505" y2="45" stroke="#ef4444" stroke-width="1.8"/>
-                <line x1="505" y1="45" x2="505" y2="66" stroke="#cbd5e1" stroke-width="1.8"/>
-                <polygon points="495,84 515,84 505,66" fill="#cbd5e1"/>
-                <line x1="494" y1="66" x2="516" y2="66" stroke="#f8fafc" stroke-width="2.5"/>
-                <line x1="505" y1="84" x2="505" y2="108" stroke="#cbd5e1" stroke-width="1.8"/>
-                <line x1="505" y1="108" x2="410" y2="108" stroke="#38bdf8" stroke-width="1.8"/>
-                <text x="524" y="73" fill="#e2e8f0" font-family="JetBrains Mono" font-size="11" font-weight="700">1N5819</text>
-                <text x="524" y="88" fill="#94a3b8" font-family="Noto Sans Thai" font-size="10">แถบเงินฝั่ง +</text>
+                <!-- Bulk Capacitor 470uF -->
+                <circle cx="84" cy="24" r="3" fill="#ef4444"/>
+                <line x1="84" y1="24" x2="84" y2="92" stroke="#ef4444" stroke-width="2"/>
+                <line x1="68" y1="92" x2="100" y2="92" stroke="#f8fafc" stroke-width="3"/>
+                <path d="M 68 105 Q 84 97 100 105" fill="none" stroke="#f8fafc" stroke-width="2.5"/>
+                <line x1="84" y1="102" x2="84" y2="184" stroke="#94a3b8" stroke-width="2"/>
+                <circle cx="84" cy="184" r="3" fill="#94a3b8"/>
+                <text x="104" y="96" fill="#fde68a" font-family="JetBrains Mono" font-size="10" font-weight="700">470µF 10V</text>
+                <text x="104" y="110" fill="#94a3b8" font-family="Noto Sans Thai" font-size="9.5">กันไฟตกวูบ</text>
 
-                <rect x="380" y="128" width="60" height="34" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
-                <text x="410" y="143" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="10" font-weight="700">SI2302</text>
-                <text x="410" y="155" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">MOSFET</text>
-                <text x="448" y="132" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10">D (Drain)</text>
-                <text x="448" y="172" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10">S (Source)</text>
-                <text x="360" y="140" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10">G</text>
-                <line x1="410" y1="162" x2="410" y2="185" stroke="#94a3b8" stroke-width="2"/>
+                <!-- XIAO BAT+ / BAT- Rail Tap (Isolated from motor current) -->
+                <circle cx="212" cy="24" r="3" fill="#ef4444"/>
+                <line x1="212" y1="24" x2="212" y2="48" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="4 2"/>
+                <rect x="184" y="48" width="154" height="50" rx="6" fill="#172033" stroke="#f59e0b" stroke-width="1.5"/>
+                <text x="261" y="64" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="10.5" font-weight="700">XIAO BAT+ / BAT-</text>
+                <text x="261" y="78" text-anchor="middle" fill="#cbd5e1" font-family="Noto Sans Thai" font-size="9.5">แท็ปสายเล็กจากรางหลักเท่านั้น</text>
+                <text x="261" y="91" text-anchor="middle" fill="#fca5a5" font-family="Noto Sans Thai" font-size="9">ห้ามดึงกระแสมอเตอร์ผ่าน XIAO</text>
+                <line x1="202" y1="98" x2="202" y2="114" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 2"/>
+                <line x1="202" y1="114" x2="172" y2="114" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 2"/>
+                <line x1="172" y1="114" x2="172" y2="184" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 2"/>
+                <circle cx="172" cy="184" r="3" fill="#94a3b8"/>
 
-                <rect x="200" y="131" width="95" height="28" rx="4" fill="#3b1b5e" stroke="#a855f7" stroke-width="1.8"/>
-                <text x="247" y="149" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono" font-size="11" font-weight="700">ESP32 PWM</text>
-                <line x1="295" y1="145" x2="376" y2="145" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
-                <line x1="335" y1="145" x2="335" y2="156" stroke="#94a3b8" stroke-width="1.8"/>
-                <rect x="326" y="156" width="18" height="20" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.5"/>
-                <line x1="335" y1="176" x2="335" y2="185" stroke="#94a3b8" stroke-width="1.8"/>
-                <text x="285" y="174" fill="#fbbf24" font-family="JetBrains Mono" font-size="10">10kΩ</text>
+                <!-- Motor 8520 + 1N5819 Flyback -->
+                <circle cx="445" cy="24" r="3" fill="#ef4444"/>
+                <line x1="445" y1="24" x2="445" y2="48" stroke="#ef4444" stroke-width="2"/>
+                <circle cx="445" cy="68" r="20" fill="#1e293b" stroke="#f97316" stroke-width="2.5"/>
+                <text x="445" y="72" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono" font-size="13" font-weight="700">M</text>
+                <text x="420" y="72" text-anchor="end" fill="#fb923c" font-family="JetBrains Mono" font-size="10.5">8520 (×4)</text>
+                <line x1="445" y1="88" x2="445" y2="122" stroke="#38bdf8" stroke-width="2"/>
 
-                <line x1="70" y1="185" x2="570" y2="185" stroke="#94a3b8" stroke-width="2.5"/>
-                <text x="20" y="189" fill="#94a3b8" font-family="JetBrains Mono" font-size="12" font-weight="700">GND</text>
+                <!-- 1N5819 Flyback Diode (Stripe to +3.7V) -->
+                <line x1="445" y1="38" x2="532" y2="38" stroke="#ef4444" stroke-width="1.8"/>
+                <line x1="532" y1="38" x2="532" y2="59" stroke="#cbd5e1" stroke-width="1.8"/>
+                <polygon points="522,77 542,77 532,59" fill="#cbd5e1"/>
+                <line x1="521" y1="59" x2="543" y2="59" stroke="#f8fafc" stroke-width="2.5"/>
+                <line x1="532" y1="77" x2="532" y2="102" stroke="#cbd5e1" stroke-width="1.8"/>
+                <line x1="532" y1="102" x2="445" y2="102" stroke="#38bdf8" stroke-width="1.8"/>
+                <circle cx="445" cy="102" r="2.8" fill="#38bdf8"/>
+                <text x="548" y="65" fill="#e2e8f0" font-family="JetBrains Mono" font-size="10.5" font-weight="700">1N5819</text>
+                <text x="548" y="79" fill="#94a3b8" font-family="Noto Sans Thai" font-size="9.5">แถบเงินฝั่ง +3.7V</text>
+
+                <!-- SI2302 SOT-23 MOSFET with Explicit Pin Numbers 1:G, 2:S, 3:D -->
+                <rect x="411" y="122" width="68" height="36" rx="5" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+                <text x="445" y="137" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="10.5" font-weight="700">SI2302</text>
+                <text x="445" y="150" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="9">SOT-23</text>
+                <text x="484" y="124" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10" font-weight="600">3: D (Drain)</text>
+                <text x="484" y="174" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10" font-weight="600">2: S (Source)</text>
+                <text x="406" y="133" text-anchor="end" fill="#cbd5e1" font-family="JetBrains Mono" font-size="10" font-weight="600">1: G</text>
+                <line x1="445" y1="158" x2="445" y2="184" stroke="#94a3b8" stroke-width="2"/>
+                <circle cx="445" cy="184" r="3" fill="#94a3b8"/>
+
+                <!-- PWM Source & 10k Gate Pulldown -->
+                <rect x="184" y="126" width="166" height="28" rx="4" fill="#3b1b5e" stroke="#a855f7" stroke-width="1.8"/>
+                <text x="267" y="144" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono" font-size="10" font-weight="700">XIAO D4/D2/D3/D10 PWM</text>
+                <line x1="350" y1="140" x2="407" y2="140" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+                <circle cx="376" cy="140" r="2.8" fill="#38bdf8"/>
+                <line x1="376" y1="140" x2="376" y2="152" stroke="#94a3b8" stroke-width="1.8"/>
+                <rect x="368" y="152" width="16" height="20" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.5"/>
+                <line x1="376" y1="172" x2="376" y2="184" stroke="#94a3b8" stroke-width="1.8"/>
+                <circle cx="376" cy="184" r="3" fill="#94a3b8"/>
+                <text x="363" y="167" text-anchor="end" fill="#fbbf24" font-family="JetBrains Mono" font-size="10" font-weight="600">10kΩ</text>
+
+                <!-- Divider Line -->
+                <line x1="16" y1="202" x2="624" y2="202" stroke="rgba(148,163,184,0.22)" stroke-width="1" stroke-dasharray="4 4"/>
+
+                <!-- Lower Left Block: VBAT Voltage Divider -> D1 (GPIO3) ADC -->
+                <rect x="16" y="212" width="298" height="118" rx="8" fill="#0d1526" stroke="rgba(56,189,248,0.32)" stroke-width="1.2"/>
+                <text x="28" y="230" fill="#38bdf8" font-family="Noto Sans Thai" font-size="10.5" font-weight="700">วงจรวัดแบต VBAT Divider (×0.50 → ADC1_CH3)</text>
+
+                <text x="28" y="254" fill="#ef4444" font-family="JetBrains Mono" font-size="10" font-weight="700">+3.7V</text>
+                <line x1="66" y1="250" x2="86" y2="250" stroke="#ef4444" stroke-width="2"/>
+                <rect x="86" y="242" width="38" height="16" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.4"/>
+                <text x="105" y="253" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="9">100kΩ</text>
+                <line x1="124" y1="250" x2="152" y2="250" stroke="#4ade80" stroke-width="2"/>
+                <circle cx="152" cy="250" r="3.2" fill="#4ade80"/>
+                <!-- Node to D1 (GPIO3) ADC -->
+                <line x1="152" y1="250" x2="196" y2="250" stroke="#4ade80" stroke-width="2" marker-end="url(#arr-green)"/>
+                <rect x="200" y="237" width="104" height="26" rx="4" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+                <text x="252" y="254" text-anchor="middle" fill="#dcfce7" font-family="JetBrains Mono" font-size="10" font-weight="700">D1 (GPIO3) ADC</text>
+                <!-- Lower 100kΩ & 0.1µF to GND -->
+                <line x1="152" y1="250" x2="152" y2="268" stroke="#4ade80" stroke-width="1.8"/>
+                <line x1="118" y1="268" x2="186" y2="268" stroke="#4ade80" stroke-width="1.6"/>
+                <line x1="118" y1="268" x2="118" y2="278" stroke="#4ade80" stroke-width="1.6"/>
+                <rect x="102" y="278" width="32" height="16" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.4"/>
+                <text x="118" y="289" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="8.5">100kΩ</text>
+                <line x1="118" y1="294" x2="118" y2="310" stroke="#94a3b8" stroke-width="1.6"/>
+
+                <line x1="186" y1="268" x2="186" y2="282" stroke="#4ade80" stroke-width="1.6"/>
+                <line x1="176" y1="282" x2="196" y2="282" stroke="#f8fafc" stroke-width="2"/>
+                <line x1="176" y1="289" x2="196" y2="289" stroke="#f8fafc" stroke-width="2"/>
+                <line x1="186" y1="289" x2="186" y2="310" stroke="#94a3b8" stroke-width="1.6"/>
+                <text x="200" y="290" fill="#fde68a" font-family="JetBrains Mono" font-size="9.5">0.1µF</text>
+
+                <line x1="92" y1="310" x2="210" y2="310" stroke="#94a3b8" stroke-width="2"/>
+                <text x="58" y="314" fill="#94a3b8" font-family="JetBrains Mono" font-size="9.5" font-weight="700">GND</text>
+
+                <!-- Lower Right Block: Nav LEDs D7 -> 3x (220Ω + LED) -> GND -->
+                <rect x="326" y="212" width="298" height="118" rx="8" fill="#0d1526" stroke="rgba(56,189,248,0.32)" stroke-width="1.2"/>
+                <text x="338" y="230" fill="#38bdf8" font-family="Noto Sans Thai" font-size="10" font-weight="700">ไฟ Nav LED (D7 → แยก 220Ω ดวงละตัว • ห้ามใช้ R ร่วม)</text>
+
+                <rect x="338" y="259" width="52" height="24" rx="4" fill="#1e3a5f" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="364" y="275" text-anchor="middle" fill="#e0f2fe" font-family="JetBrains Mono" font-size="10.5" font-weight="700">D7</text>
+                <line x1="390" y1="271" x2="416" y2="271" stroke="#38bdf8" stroke-width="2"/>
+                <line x1="416" y1="248" x2="416" y2="294" stroke="#38bdf8" stroke-width="1.8"/>
+
+                <!-- Branch 1: Front Left Blue/White LED -->
+                <line x1="416" y1="248" x2="434" y2="248" stroke="#38bdf8" stroke-width="1.6"/>
+                <rect x="434" y="242" width="32" height="12" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.2"/>
+                <text x="450" y="251" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="8">220Ω</text>
+                <line x1="466" y1="248" x2="486" y2="248" stroke="#cbd5e1" stroke-width="1.5"/>
+                <polygon points="486,242 486,254 498,248" fill="#38bdf8"/>
+                <line x1="498" y1="242" x2="498" y2="254" stroke="#f8fafc" stroke-width="1.8"/>
+                <line x1="498" y1="248" x2="554" y2="248" stroke="#94a3b8" stroke-width="1.6"/>
+                <text x="506" y="245" fill="#7dd3fc" font-family="Noto Sans Thai" font-size="8.5">หน้าซ้าย</text>
+
+                <!-- Branch 2: Front Right Blue/White LED -->
+                <line x1="416" y1="271" x2="434" y2="271" stroke="#38bdf8" stroke-width="1.6"/>
+                <rect x="434" y="265" width="32" height="12" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.2"/>
+                <text x="450" y="274" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="8">220Ω</text>
+                <line x1="466" y1="271" x2="486" y2="271" stroke="#cbd5e1" stroke-width="1.5"/>
+                <polygon points="486,265 486,277 498,271" fill="#38bdf8"/>
+                <line x1="498" y1="265" x2="498" y2="277" stroke="#f8fafc" stroke-width="1.8"/>
+                <line x1="498" y1="271" x2="554" y2="271" stroke="#94a3b8" stroke-width="1.6"/>
+                <text x="506" y="268" fill="#7dd3fc" font-family="Noto Sans Thai" font-size="8.5">หน้าขวา</text>
+
+                <!-- Branch 3: Rear Red LED -->
+                <line x1="416" y1="294" x2="434" y2="294" stroke="#38bdf8" stroke-width="1.6"/>
+                <rect x="434" y="288" width="32" height="12" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.2"/>
+                <text x="450" y="297" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="8">220Ω</text>
+                <line x1="466" y1="294" x2="486" y2="294" stroke="#cbd5e1" stroke-width="1.5"/>
+                <polygon points="486,288 486,300 498,294" fill="#ef4444"/>
+                <line x1="498" y1="288" x2="498" y2="300" stroke="#f8fafc" stroke-width="1.8"/>
+                <line x1="498" y1="294" x2="554" y2="294" stroke="#94a3b8" stroke-width="1.6"/>
+                <text x="506" y="291" fill="#fca5a5" font-family="Noto Sans Thai" font-size="8.5">ท้ายแดง</text>
+
+                <!-- Common GND Bus for LEDs -->
+                <line x1="554" y1="248" x2="554" y2="294" stroke="#94a3b8" stroke-width="2"/>
+                <line x1="554" y1="271" x2="576" y2="271" stroke="#94a3b8" stroke-width="2"/>
+                <text x="582" y="275" fill="#94a3b8" font-family="JetBrains Mono" font-size="10" font-weight="700">GND</text>
+                <text x="338" y="319" fill="#94a3b8" font-family="Noto Sans Thai" font-size="8.2">* D7 แชร์ UART1 RX (TF-Luna) — เปิด ENABLE_TFLUNA_LIDAR จะปิด LED อัตโนมัติ</text>
               </svg>
             </div>
             <table class="pinout-table" style="margin-top:12px;">
@@ -358,55 +472,55 @@
             </table>
           </div>
 
-          <!-- TAB 2: Soldering Order & Multimeter Safety Check -->
+          <!-- TAB 3: Soldering Order & Multimeter Safety Check -->
           <div class="tab-pane" id="tab-solder">
             <div class="guide-steps">
               <div class="guide-step">
                 <span class="step-num">1</span>
                 <div>
-                  <h3>บัดกรีรางไฟหลัก (+3.7V และ GND) + คาปาซิเตอร์ 470µF</h3>
-                  <p>ตัดแผ่น Perfboard ขนาด 32×34 มม. เจาะรูมุม M2 4 จุด บัดกรีปลั๊ก <code>PH2.0</code> ที่ขอบหลัง เดินเส้นตะกั่วหนาสำหรับราง <code>+3.7V</code> และ <code>GND</code> แล้วบัดกรี Cap <code>470µF</code> นอนราบด้านหน้า</p>
+                  <h3>บัดกรีรางไฟหลัก (+3.7V / GND) + Cap 470µF + สาย BAT+/BAT-</h3>
+                  <p>ตัดแผ่น Perfboard ขนาด 32×34 มม. เจาะรูมุม M2 4 จุด บัดกรีปลั๊ก <code>PH2.0</code> ที่ขอบหลัง เดินเส้นตะกั่วหนาสำหรับราง <code>+3.7V</code> และ <code>GND</code> วาง Cap <code>470µF</code> นอนราบด้านหน้า และจั๊มสายเล็กจากรางหลักเข้าแผ่น <code>BAT+/BAT-</code> ใต้บอร์ด XIAO (วาง XIAO หัน <strong>USB-C ไปท้ายลำ</strong> • ห้ามดึงกระแสมอเตอร์ผ่าน XIAO)</p>
                 </div>
               </div>
               <div class="guide-step">
                 <span class="step-num">2</span>
                 <div>
-                  <h3>บัดกรีชุด MOSFET SI2302 + R 10kΩ + ไดโอด 1N5819 ทั้ง 4 มุม</h3>
-                  <p>บัดกรี <code>SI2302</code> โดยแต้มตะกั่วที่ขากลางก่อน ใช้แหนบคีบวางแล้วค่อยบัดกรีอีก 2 ขา จากนั้นต่อ <code>R 10kΩ</code> จาก Gate→GND และ <code>1N5819</code> คร่อมช่องมอเตอร์ (<strong>แถบสีเงินหันไปทาง +3.7V เสมอ!</strong>)</p>
+                  <h3>บัดกรี MOSFET SI2302 (4 ช่อง) + VBAT Divider (D1) + LED (D7) + MPU6050 (D0/D5)</h3>
+                  <p>บัดกรี <code>SI2302</code> (ขา SOT-23: <code>1=Gate, 2=Source→GND, 3=Drain→M-</code>) + <code>R 10kΩ</code> (Gate→GND) + <code>1N5819</code> (<strong>แถบสีเงินหันเข้า +3.7V เสมอ!</strong>) เข้าขา <code>M1=D4, M2=D2, M3=D3, M4=D10</code> • บัดกรี <code>100kΩ/100kΩ + 0.1µF</code> เข้า <code>D1 (GPIO3)</code> • ไฟ <code>D7</code> แยก <code>220Ω</code> ดวงละตัว (<code>3× 220Ω</code>) • ต่อ <code>MPU6050</code> เข้า <code>D0(SDA)/D5(SCL)/3V3/GND</code></p>
                 </div>
               </div>
               <div class="guide-step">
                 <span class="step-num">3</span>
                 <div>
-                  <h3>เช็กไฟด้วยมัลติมิเตอร์ (ห้ามข้ามขั้นตอนนี้!)</h3>
-                  <p>ตั้งโหมดเสียง (Continuity/Ohm) จิ้มที่ขั้ว <code>+</code> และ <code>-</code> ของปลั๊ก PH2.0 ต้อง<strong>ไม่ร้องช็อต</strong> (ค่าความต้านทานจะวิ่งขึ้นเรื่อยๆ เพราะ Cap ชาร์จ) แล้ววัดขา Gate กับ GND ของทุกตัวต้องได้ ~<code>10kΩ</code></p>
+                  <h3>ด่านตรวจมัลติมิเตอร์ 5 จุด (ห้ามข้ามขั้นตอนนี้!)</h3>
+                  <p>1) วัดขั้ว <code>+</code>/<code>-</code> ที่ปลั๊ก PH2.0 ต้อง<strong>ไม่ร้องช็อต</strong> • 2) วัด Gate–GND ทุกช่องได้ ~<code>10kΩ</code> • 3) วัดไดโอด <code>1N5819</code> ได้ ~<code>0.25V</code> • 4) เสียบแบต 1S วัดรางหลักได้ <code>3.7–4.2V</code> • 5) วัดขา <code>D1</code> ได้ครึ่งหนึ่ง (~<code>1.85–2.10V</code>)</p>
                 </div>
               </div>
               <div class="guide-step">
                 <span class="step-num">4</span>
                 <div>
                   <h3>เดินสายมอเตอร์ลงร่องแขน 1.26mm + ทดสอบหมุนทีละตัว (ถอดใบพัด!)</h3>
-                  <p>กดสายมอเตอร์ลงร่องกลางแขนทั้ง 4 ข้าง ลอดช่องโคนแขนขึ้นมาบัดกรี แฟลชโค้ดใน <code>firmware/micro_x110_fc</code> ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> เช็กทิศหมุนก่อนใส่ใบพัดจริง</p>
+                  <p>สวมมอเตอร์เข้าเบ้า <code>Ø 8.60mm</code> กดสายลงร่องกลางแขนทั้ง 4 ข้าง ลอดช่องโคนแขนขึ้นมาบัดกรี แฟลชโค้ดใน <code>firmware/micro_x110_fc</code> ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> กด <code>Scan I2C</code> และ <code>Test M1</code>–<code>Test M4</code> เช็กทิศหมุนก่อนใส่ใบพัดจริง (ห้ามเทสต์มอเตอร์บน USB โดยไม่เสียบแบต LiPo)</p>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- TAB 3: PID Tuning & Autonomous Experiments -->
+          <!-- TAB 4: PID Tuning & Modular Expansion -->
           <div class="tab-pane" id="tab-pid">
             <div class="guide-steps">
               <div class="guide-step">
                 <span class="step-num">A</span>
                 <div>
-                  <h3>ตั้งค่าเริ่มต้นปลอดภัย (ผูกเชือกทดสอบ 1 แกนก่อน!)</h3>
-                  <p>ใช้เชือกเอ็นร้อยผ่านกึ่งกลางลำให้โดรนเอียงได้เฉพาะแกน Roll หรือ Pitch (Tethered Test Rig) ตั้ง <code>Ki = 0</code>, <code>Kd = 0</code> และเริ่มจาก <code>Kp = 1.2</code></p>
+                  <h3>ระบบควบคุม Mode-2 Dual Sticks & เงื่อนไขนิรภัยก่อน Arm</h3>
+                  <p>หน้าเว็บ <code>192.168.4.1</code> ใช้คันโยกคู่แบบ <strong>Mode-2</strong> (ซ้าย: <code>Throttle</code> ค้างระดับ + <code>Yaw</code> คืนกลาง • ขวา: <code>Roll / Pitch</code> คืนกลางอัตโนมัติ) ระบบจะ<strong>ปฏิเสธการกด <code>ARM MOTORS</code></strong> หากคันเร่ง <code>&gt; 2%</code>, ลำเอียง <code>&gt; 20°</code> หรือหงายท้อง, IMU ขัดข้อง, หรือแบตเตอรี่ <code>&lt; 3.45V</code> (เตือนแบตอ่อน <code>&lt; 3.45V</code> และตัดมอเตอร์อัตโนมัติที่ <code>&lt; 3.15V</code> นาน 2 วินาที) • ผูกเชือกทดสอบ 1 แกน ตั้ง <code>Ki = 0, Kd = 0, Kp = 1.2</code> ก่อนเริ่มจูน</p>
                 </div>
               </div>
               <div class="guide-step">
                 <span class="step-num">B</span>
                 <div>
                   <h3>จูน P (Proportional) — แรงดีดกลับสู่ระนาบ</h3>
-                  <p>เปิดหน้าเว็บ <code>192.168.4.1</code> เร่งคันเร่งจนเกือบลอย (~45–50%) แล้วค่อยๆ เพิ่ม <code>Kp</code> ทีละ 0.2 จนลำดีดกลับมาตรงได้ไวและเริ่มสั่นช้าๆ จากนั้นลด <code>Kp</code> ลง ~20%</p>
+                  <p>กด <code>Cal IMU</code> บนพื้นราบ แล้วกด <code>ARM MOTORS</code> เร่งคันเร่งจนเกือบลอย (~45–50%) ค่อยๆ เพิ่ม <code>Kp</code> ทีละ 0.2 จนลำดีดกลับมาตรงได้ไวและเริ่มสั่นช้าๆ จากนั้นลด <code>Kp</code> ลง ~20%</p>
                 </div>
               </div>
               <div class="guide-step">
@@ -419,14 +533,46 @@
               <div class="guide-step">
                 <span class="step-num">D</span>
                 <div>
-                  <h3>จูน I (Integral) + ทดสอบโหมด Autonomous Step Response</h3>
-                  <p>ใส่ <code>Ki</code> เล็กน้อย (<code>0.02 – 0.08</code>) เพื่อแก้ลำเอียงค้างจากจุดศูนย์ถ่วงไม่ตรง กดปุ่ม <strong>PID Step Test (+10°)</strong> ในหน้าเว็บ ESP32 เพื่อดูกราฟการตอบสนองแบบเรียลไทม์ และกด <strong>Save to Flash</strong> เมื่อลงตัว!</p>
+                  <h3>จูน I (Integral) + ทดสอบ Step Response & บันทึกลง Flash</h3>
+                  <p>ใส่ <code>Ki</code> เล็กน้อย (<code>0.02 – 0.08</code>) เพื่อแก้ลำเอียงค้าง กดปุ่ม <strong>Step +10°</strong> (ต้อง Arm ก่อน เช่นเดียวกับ <strong>Auto Hover</strong>) เพื่อดูกราฟการตอบสนองแบบเรียลไทม์ เมื่อลงตัวให้ Disarm แล้วกด <strong>Save Flash</strong> (หรือกด <strong>Reset Defaults</strong> เพื่อคืนค่าโรงงานได้ทุกเมื่อ)</p>
                 </div>
+              </div>
+            </div>
+
+            <div class="expansion-section-title">โมดูลต่อยอด (Modular Expansion Bus • เปิดใช้งานด้วย <code>#define</code> ใน <code>config.h</code>)</div>
+            <div class="expansion-grid">
+              <div class="expansion-card">
+                <div class="exp-head">
+                  <strong>VL53L0X Altitude Hold</strong>
+                  <span class="exp-badge cyan-tag">I2C-EXP</span>
+                </div>
+                <p>ต่อพอร์ต <code>I2C-EXP</code>: <code>SDA → D0</code>, <code>SCL → D5</code>, <code>3V3</code>, <code>GND</code> (แอดเดรส <code>0x29</code>, ยึดบนจมูก MainFrame ชี้ลงพื้น)</p>
+                <code>#define ENABLE_VL53L0X_ALTHOLD</code>
+              </div>
+
+              <div class="expansion-card">
+                <div class="exp-head">
+                  <strong>TF-Luna 8m Forward LiDAR</strong>
+                  <span class="exp-badge orange-tag">UART-EXP</span>
+                </div>
+                <p>ต่อพอร์ต <code>UART/AUX-EXP</code> แบบไขว้สาย: <code>TF-Luna TX → D7</code>, <code>RX → D6</code>, <code>+3.7V</code>, <code>GND</code> (ยึดใน <code>Part 5B</code> ด้วย <code>4× M2×4mm</code>)</p>
+                <code>#define ENABLE_TFLUNA_LIDAR</code>
+                <span class="exp-warn">⚠ ปิดไฟ Nav LED บน D7 อัตโนมัติ และใช้ร่วมกับ Aux Servo (D6) ไม่ได้</span>
+              </div>
+
+              <div class="expansion-card">
+                <div class="exp-head">
+                  <strong>Aux Servo (50Hz Tilt / Dropper)</strong>
+                  <span class="exp-badge green-tag">AUX-D6</span>
+                </div>
+                <p>ต่อสัญญาณ PWM 50Hz เข้าขา <code>D6 (GPIO 21)</code> + <code>+3.7V</code> / <code>GND</code> ควบคุมมุม 0°–180° จากหน้าเว็บ <code>192.168.4.1</code></p>
+                <code>#define ENABLE_AUX_SERVO</code>
+                <span class="exp-warn">⚠ ใช้ร่วมกับ TF-Luna LiDAR ไม่ได้ (ชนขา D6) • D6 มีพัลส์ UART สั้นๆ ตอนบูต</span>
               </div>
             </div>
           </div>
 
-          <!-- TAB 4: Hyper PLA 0.2mm Slicer Settings -->
+          <!-- TAB 5: Hyper PLA 0.2mm Slicer Settings -->
           <div class="tab-pane" id="tab-slicer">
             <div class="slicer-banner">
               สังเคราะห์ด้วย <strong>Manifold 3D Solid Kernel</strong> สำหรับ <strong>Hyper PLA + หัวฉีด 0.2 มม.</strong> ปิดผิวสนิท 100% (<strong>0 Open Edges • Support: OFF</strong>)
@@ -443,20 +589,20 @@
     </div>
 
     <!-- Multi-STL & Lossless 3MF Support-Free Export Modal -->
-    <div id="stl-modal" class="modal-backdrop" style="display:none;">
+    <div id="stl-modal" class="modal-backdrop" role="dialog" aria-modal="true" style="display:none;">
       <div class="modal-card" style="width: min(600px, 100%);">
         <div class="modal-head">
           <div>
             <h2>Export ไฟล์พิมพ์จริง .3MF & .STL (Manifold Watertight • หัวฉีด 0.2mm)</h2>
             <p>ทุกไฟล์ผ่านการตรวจสอบ Topology ปิดสนิท 100% (0 Open Edges) วางหน้าเรียบติดฐาน Z=0 (Support: OFF)</p>
           </div>
-          <button id="btn-close-stl" class="icon-btn">✕</button>
+          <button id="btn-close-stl" class="icon-btn" aria-label="ปิดหน้าต่าง">✕</button>
         </div>
         <div class="modal-content">
           <button class="stl-card primary" data-stl="3mf">
             <div>
               <strong>ดาวน์โหลดโปรเจกต์รวม .3MF (ครบทั้งลำ + ชุดต่อยอด 3-in-1 รวม 10 ชิ้นอิสระ!)</strong>
-              <span>Lossless Manifold 3MF • ขยับ/เลือกเปิดปิดแต่ละชิ้น (เฟรม + การ์ด + Pod กล้อง/LiDAR/ฐาน) ใน Slicer ได้ทันที</span>
+              <span>Lossless Manifold 3MF • 10 ชิ้น • 44,032 Tris • ~23.7g • 200×213mm จัดกึ่งกลางรองรับฐาน 220/256mm</span>
             </div>
             <span class="stl-badge">แนะนำ • .3MF</span>
           </button>
@@ -464,7 +610,7 @@
           <button class="stl-card primary stl-secondary-accent" data-stl="plate">
             <div>
               <strong>ดาวน์โหลดแผ่นพิมพ์หลัก .STL (Full Drone Plate — 7 ชิ้นหลัก)</strong>
-              <span>Binary STL • 48,784 Triangles • 17.05g Hyper PLA • รองรับฐาน 220mm / 256mm / 420mm</span>
+              <span>Binary STL • 40,366 Tris • 18.3g Hyper PLA • 200×193mm • รองรับฐาน 220mm / 256mm</span>
             </div>
             <span class="stl-badge cyan-bg">.STL หลัก</span>
           </button>
@@ -472,42 +618,42 @@
           <div class="stl-grid">
             <button class="stl-card" data-stl="frame">
               <strong>1. Main Frame + ช่อง VL53L0X</strong>
-              <span>วางหงายปกติ • 7.7g • 16,076 Tris</span>
+              <span>วางหงายปกติ • 7.7g • 15,008 Tris</span>
             </button>
             <button class="stl-card" data-stl="skidCradle">
-              <strong>2. A-Frame Skid & LiPo Cage</strong>
-              <span>วางคว่ำเรียบ • 2.6g • 5,114 Tris</span>
+              <strong>2. Captive-Nut Skid & LiPo Cage</strong>
+              <span>เบ้าน็อต M2 Captive Nut • 2.5g • 4,302 Tris</span>
             </button>
             <button class="stl-card" data-stl="canopy">
               <strong>3. Modular Canopy + U.FL</strong>
-              <span>จุดยึด 4 มุมบนหลังคา • 1.3g</span>
+              <span>พิมพ์คว่ำหลังคาเรียบลงฐาน • 1.7g • 8,562 Tris</span>
             </button>
             <button class="stl-card" data-stl="guards">
-              <strong>4. Crown Prop Guards (4 วง)</strong>
-              <span>วางหงายฐานเรียบ • 5.5g • 22,032 Tris</span>
+              <strong>4. Gothic Prop Guards (4 วง)</strong>
+              <span>ซุ้มโค้ง Gothic 12 ซุ้ม • 6.4g • 12,496 Tris</span>
             </button>
           </div>
 
           <button class="stl-card primary stl-secondary-accent" data-stl="payloadKit" style="margin-top:2px;">
             <div>
               <strong>Part 5 • ชุดต่อยอด Modular Payload Kit 3-in-1 (.STL)</strong>
-              <span>รวม Pod กล้อง 14mm + Pod LiDAR (TF-Luna/VL53L5CX) + ฐานอเนกประสงค์ M2 Grid • 3.6g Support OFF</span>
+              <span>รวม Pod กล้อง 14mm + Pod LiDAR (TF-Luna 35×21mm) + ฐาน M2 5mm Grid • 5.4g • 5,126 Tris • Support OFF</span>
             </div>
             <span class="stl-badge cyan-bg">3-in-1</span>
           </button>
 
-          <div class="stl-grid" style="grid-template-columns: repeat(3, 1fr);">
+          <div class="stl-grid stl-grid-3">
             <button class="stl-card" data-stl="camPod">
               <strong>5A. Camera Pod</strong>
-              <span>14×14mm • 1.1g</span>
+              <span>14×14mm • 1.5g • 976 Tris</span>
             </button>
             <button class="stl-card" data-stl="lidarPod">
               <strong>5B. LiDAR Pod</strong>
-              <span>TF-Luna/8×8 • 1.6g</span>
+              <span>TF-Luna 35×21mm • 2.9g • 1,318 Tris</span>
             </button>
             <button class="stl-card" data-stl="universalDeck">
               <strong>5C. Universal Deck</strong>
-              <span>M2 Grid • 0.9g</span>
+              <span>M2 5mm Grid • 1.0g • 2,832 Tris</span>
             </button>
           </div>
         </div>

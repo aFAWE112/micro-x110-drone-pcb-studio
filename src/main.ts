@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { generateDroneCadSuite } from './cad/manifoldParts';
 import { DroneAssembly } from './models/droneAssembly';
+import type { PayloadMode } from './models/payloadsBuilder';
 import {
   PARTS_CATALOG,
   FILAMENT_COLORS,
@@ -16,7 +17,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
 
 // ---------------------------------------------------------------------------
-// 1. Studio WebGL Renderer, Scene, Camera, Lighting & Clipping Support
+// 1. Studio WebGL Renderer, Scene, Camera, Lighting & Local Clipping Support
 // ---------------------------------------------------------------------------
 const canvas = $<HTMLCanvasElement>('viewport');
 const renderer = new THREE.WebGLRenderer({
@@ -32,25 +33,28 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 renderer.localClippingEnabled = true;
 
-const globalClipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+const localClipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b101b);
 scene.fog = new THREE.Fog(0x0b101b, 320, 760);
 
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const roomEnv = new RoomEnvironment();
+scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
 scene.environmentIntensity = 0.72;
+roomEnv.dispose();
+pmrem.dispose();
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.5, 1400);
-camera.position.set(194, 132, 206);
+camera.position.set(194, 136, 206);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
-controls.target.set(0, 16, 0);
+controls.target.set(0, 18, 0);
 controls.minDistance = 28;
-controls.maxDistance = 520;
+controls.maxDistance = 540;
 controls.maxPolarAngle = Math.PI * 0.88;
 
 // Studio 3-Point Lighting
@@ -93,8 +97,11 @@ studioFloorGroup.add(floorPlane);
 
 const gridMinor = new THREE.GridHelper(320, 32, 0x1e3a5f, 0x162238);
 gridMinor.position.y = 0.02;
-(gridMinor.material as THREE.Material).transparent = true;
-(gridMinor.material as THREE.Material).opacity = 0.55;
+const gridMinorMats = Array.isArray(gridMinor.material) ? gridMinor.material : [gridMinor.material];
+for (const gm of gridMinorMats) {
+  gm.transparent = true;
+  gm.opacity = 0.55;
+}
 studioFloorGroup.add(gridMinor);
 
 const padRing = new THREE.Mesh(
@@ -110,14 +117,15 @@ scene.add(studioFloorGroup);
 // 2. Camera Presets & Smooth Transition
 // ---------------------------------------------------------------------------
 const CAMERA_PRESETS: Record<string, { pos: [number, number, number]; target: [number, number, number] }> = {
-  iso:      { pos: [194, 132, 206], target: [0, 16, 0] },
-  exploded: { pos: [232, 148, 246], target: [0, 52, 0] },
-  printbed: { pos: [0, 445, 295],   target: [0, 0, 6] },
-  top:      { pos: [0, 265, 0.01],  target: [0, 14, 0] },
-  front:    { pos: [0, 36, -215],   target: [0, 18, 0] },
-  side:     { pos: [218, 38, 0],    target: [0, 18, 0] },
-  bottom:   { pos: [98, -58, 108],  target: [0, 10, 0] },
-  close:    { pos: [52, 52, 52],    target: [8, 20, -8] },
+  iso:        { pos: [194, 136, 206], target: [0, 18, 0] },
+  exploded:   { pos: [248, 162, 260], target: [0, 58, 0] },
+  exploded5:  { pos: [336, 214, 348], target: [0, 86, 0] },
+  printbed:   { pos: [0, 445, 295],   target: [0, 0, 6] },
+  top:        { pos: [0, 265, 0.01],  target: [0, 16, 0] },
+  front:      { pos: [0, 40, -218],   target: [0, 22, 0] },
+  side:       { pos: [220, 42, 0],    target: [0, 22, 0] },
+  bottom:     { pos: [98, -58, 108],  target: [0, 10, 0] },
+  close:      { pos: [54, 56, 54],    target: [8, 22, -8] },
 };
 
 let camTransition: {
@@ -143,6 +151,15 @@ function animateCameraTo(posArr: [number, number, number], targetArr: [number, n
 controls.addEventListener('start', () => {
   camTransition = null;
 });
+
+function isVisibleInHierarchy(obj: THREE.Object3D): boolean {
+  let cur: THREE.Object3D | null = obj;
+  while (cur) {
+    if (!cur.visible) return false;
+    cur = cur.parent;
+  }
+  return true;
+}
 
 // ---------------------------------------------------------------------------
 // 3. Boot Manifold CAD Kernel & Wire Interactive Studio UI
@@ -175,6 +192,11 @@ async function initStudio() {
   const elBomWeightBar = $('bom-weight-bar');
   const elPartsList = $('parts-list');
   const elToast = $('toast');
+  const elBedToggle = document.getElementById('bed-toggle');
+
+  const pillCost = elCost.closest('.stat-pill');
+  const pillWeight = elWeight.closest('.stat-pill');
+  const pillTwr = elTwr.closest('.stat-pill');
 
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   function showToast(msg: string) {
@@ -186,20 +208,26 @@ async function initStudio() {
 
   function applySectionClipping() {
     if (!sectionEnabled || drone.printBedMode) {
-      renderer.clippingPlanes = [];
+      drone.setLocalClippingPlane(null);
       drone.updateSectionHelper(false, sectionAxis, sectionOffset);
       return;
     }
 
     if (sectionAxis === 'x') {
-      globalClipPlane.set(new THREE.Vector3(-1, 0, 0), sectionOffset);
+      localClipPlane.set(new THREE.Vector3(-1, 0, 0), sectionOffset);
     } else if (sectionAxis === 'y') {
-      globalClipPlane.set(new THREE.Vector3(0, -1, 0), sectionOffset);
+      localClipPlane.set(new THREE.Vector3(0, -1, 0), sectionOffset);
     } else {
-      globalClipPlane.set(new THREE.Vector3(0, 0, -1), sectionOffset);
+      localClipPlane.set(new THREE.Vector3(0, 0, -1), sectionOffset);
     }
-    renderer.clippingPlanes = [globalClipPlane];
+    drone.setLocalClippingPlane(localClipPlane);
     drone.updateSectionHelper(true, sectionAxis, sectionOffset);
+  }
+
+  function setStatusClass(el: Element | null, state: 'ok' | 'warn' | 'danger') {
+    if (!el) return;
+    el.classList.toggle('warn', state === 'warn');
+    el.classList.toggle('danger', state === 'danger');
   }
 
   function updateBOMTotals() {
@@ -219,16 +247,88 @@ async function initStudio() {
 
     const maxThrust = DRONE_SPECS.maxThrustPerMotorG * 4;
     const twr = maxThrust / totalWeight;
+    const overBudget = totalCost > DRONE_SPECS.budgetTargetThb;
+    const weightState: 'ok' | 'warn' | 'danger' =
+      totalWeight > DRONE_SPECS.mtowLimitG
+        ? 'danger'
+        : totalWeight > DRONE_SPECS.mtowWarnG
+          ? 'warn'
+          : 'ok';
+    const costState: 'ok' | 'warn' | 'danger' =
+      totalCost > 800 ? 'danger' : overBudget ? 'warn' : 'ok';
 
-    elCost.textContent = `฿${totalCost}`;
-    elWeight.textContent = `${totalWeight.toFixed(1)} g`;
+    elCost.textContent = overBudget ? `฿${totalCost} ⚠` : `฿${totalCost}`;
+    elWeight.textContent =
+      weightState === 'danger'
+        ? `${totalWeight.toFixed(1)} g ⚠`
+        : `${totalWeight.toFixed(1)} g`;
     elTwr.textContent = `${twr.toFixed(2)} : 1`;
 
-    elBomCostLabel.textContent = `฿${totalCost} / ฿600`;
-    elBomCostBar.style.width = `${Math.min(100, (totalCost / 600) * 100)}%`;
+    setStatusClass(pillCost, costState);
+    setStatusClass(pillWeight, weightState);
+    setStatusClass(pillTwr, twr < 1.55 ? 'danger' : twr < 1.72 ? 'warn' : 'ok');
 
-    elBomWeightLabel.textContent = `${totalWeight.toFixed(1)}g / 80g MTOW`;
-    elBomWeightBar.style.width = `${Math.min(100, (totalWeight / 80) * 100)}%`;
+    // Cost meter & color feedback
+    elBomCostLabel.textContent = `฿${totalCost} / ฿${DRONE_SPECS.budgetTargetThb}`;
+    elBomCostLabel.classList.remove('green', 'amber', 'red');
+    elBomCostLabel.classList.add(costState === 'danger' ? 'red' : costState === 'warn' ? 'amber' : 'green');
+    elBomCostBar.style.width = `${Math.min(100, (totalCost / DRONE_SPECS.budgetTargetThb) * 100)}%`;
+    elBomCostBar.classList.remove('green', 'amber', 'red');
+    elBomCostBar.classList.add(costState === 'danger' ? 'red' : costState === 'warn' ? 'amber' : 'green');
+
+    // Weight MTOW meter & color feedback
+    elBomWeightLabel.textContent = `${totalWeight.toFixed(1)}g / ${DRONE_SPECS.mtowLimitG}g MTOW`;
+    elBomWeightLabel.classList.remove('cyan', 'amber', 'red');
+    elBomWeightLabel.classList.add(weightState === 'danger' ? 'red' : weightState === 'warn' ? 'amber' : 'cyan');
+    elBomWeightBar.style.width = `${Math.min(100, (totalWeight / DRONE_SPECS.mtowLimitG) * 100)}%`;
+    elBomWeightBar.classList.remove('cyan', 'amber', 'red');
+    elBomWeightBar.classList.add(weightState === 'danger' ? 'red' : weightState === 'warn' ? 'amber' : 'cyan');
+  }
+
+  const payloadBtns = document.querySelectorAll<HTMLElement>('.payload-btn');
+  const valPayloadBadge = $('val-payload-badge');
+  const payloadMeta: Record<PayloadMode, { badge: string; toast: string }> = {
+    none: { badge: 'มาตรฐาน', toast: 'โหมดลำเปล่ามาตรฐาน (น้ำหนักเบาสุด แรงยกเหลือเฟือ)' },
+    camera: { badge: 'Cam +5.2g', toast: 'ติดตั้ง Part 5A: กล้อง Nano FPV / AI Camera 14×14mm ปรับมุมเงย 0–25°' },
+    lidar: { badge: 'LiDAR +7.9g', toast: 'ติดตั้ง Part 5B: LiDAR กันชนหน้า (Benewake TF-Luna 35×21mm) + ลำแสงสแกน' },
+    deck: { badge: 'Deck +1.0g', toast: 'ติดตั้ง Part 5C: ฐานอเนกประสงค์ M2 Grid 5/10mm + ช่องรัดเคเบิลไทร์ 4 ด้าน' },
+  };
+
+  function setPayloadModeUI(mode: PayloadMode, notify = true) {
+    if (drone.printBedMode) setPrintBedUI(false);
+    if (mode !== 'none' && !drone.canopyEnabled) {
+      drone.setCanopyVisible(true);
+      $('tog-canopy').classList.add('active');
+    }
+    payloadBtns.forEach((b) => b.classList.toggle('active', b.dataset.payload === mode));
+    drone.setPayloadMode(mode);
+    valPayloadBadge.textContent = payloadMeta[mode].badge;
+    updateBOMTotals();
+    renderPartsList();
+    if (notify) showToast(payloadMeta[mode].toast);
+  }
+
+  function ensurePartEnabledForInspection(partId: string) {
+    if (partId === 'camPod' && drone.payloadMode !== 'camera') {
+      setPayloadModeUI('camera', true);
+    } else if (partId === 'lidarPod' && drone.payloadMode !== 'lidar') {
+      setPayloadModeUI('lidar', true);
+    } else if (partId === 'universalDeck' && drone.payloadMode !== 'deck') {
+      setPayloadModeUI('deck', true);
+    } else if (partId === 'vl53l0x' && !drone.tofEnabled) {
+      drone.setTofVisible(true);
+      $('tog-tof').classList.add('active');
+      updateBOMTotals();
+      showToast('เปิดแสดงเซนเซอร์เลเซอร์ VL53L0X บนหัวจมูก MainFrame แล้ว');
+    } else if (partId === 'canopy' && !drone.canopyEnabled) {
+      drone.setCanopyVisible(true);
+      $('tog-canopy').classList.add('active');
+      updateBOMTotals();
+    } else if (partId === 'guards' && !drone.guardsEnabled) {
+      drone.setGuardsVisible(true);
+      $('tog-guards').classList.add('active');
+      updateBOMTotals();
+    }
   }
 
   function renderPartsList() {
@@ -256,6 +356,7 @@ async function initStudio() {
       `;
       btn.addEventListener('click', () => {
         if (drone.printBedMode) setPrintBedUI(false);
+        ensurePartEnabledForInspection(part.id);
         selectPart(part.id, true);
       });
       elPartsList.appendChild(btn);
@@ -264,6 +365,7 @@ async function initStudio() {
 
   function selectPart(partId: string | null, focusCamera = false) {
     selectedPartId = selectedPartId === partId && !focusCamera ? null : partId;
+    if (!selectedPartId) isolateMode = false;
     drone.setSelection(selectedPartId, isolateMode);
     renderPartsList();
 
@@ -278,6 +380,7 @@ async function initStudio() {
       detailName.textContent = 'คลิกชิ้นส่วนบนโมเดล 3D';
       detailMetrics.style.display = 'none';
       btnIsolate.style.display = 'none';
+      btnIsolate.classList.remove('active');
       detailBody.innerHTML = `<p class="hint-text">คลิกที่ส่วนใดก็ได้ของโดรน หรือเลือกรายการด้านบนเพื่อดูสเปกความละเอียดระดับ CAD, ขาต่อวงจร (Pinout) และดาวน์โหลดไฟล์ .STL แยกชิ้นครับ</p>`;
       return;
     }
@@ -327,20 +430,26 @@ async function initStudio() {
     drone.setSelection(selectedPartId, isolateMode);
   });
 
-  // Print Bed Preview Toggle
+  // Print Bed Preview Toggle + 7-Part Core vs 10-Part Full .3MF Switch
   const btnPrintBed = $('btn-print-bed');
   const camBtns = document.querySelectorAll<HTMLElement>('.cam-btn');
+  const bedBtns = document.querySelectorAll<HTMLElement>('.bed-btn');
 
   function setPrintBedUI(enabled: boolean) {
     drone.setPrintBedMode(enabled);
     studioFloorGroup.visible = !enabled;
     btnPrintBed.classList.toggle('active', enabled);
+    if (elBedToggle) elBedToggle.style.display = enabled ? 'inline-flex' : 'none';
     applySectionClipping();
     if (enabled) {
       if (simState.autoHover) toggleAutoHover(false);
       camBtns.forEach((b) => b.classList.remove('active'));
       animateCameraTo(CAMERA_PRESETS.printbed.pos, CAMERA_PRESETS.printbed.target, 0.75);
-      showToast('โหมดฐานพิมพ์ 3D (งานรวม 198×191mm — รองรับทั้งฐาน 220mm และ 256mm Support: OFF!)');
+      showToast(
+        drone.printBedShowPayloads
+          ? 'โหมดฐานพิมพ์ 3D: ครบ 10 ชิ้น .3MF (200×213mm — พอดีฐาน 220/256mm Support: OFF!)'
+          : 'โหมดฐานพิมพ์ 3D: แผ่นหลัก 7 ชิ้น (200×193mm — พอดีฐาน 220/256mm Support: OFF!)'
+      );
     } else {
       camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === 'iso'));
       animateCameraTo(CAMERA_PRESETS.iso.pos, CAMERA_PRESETS.iso.target, 0.65);
@@ -348,6 +457,18 @@ async function initStudio() {
   }
 
   btnPrintBed.addEventListener('click', () => setPrintBedUI(!drone.printBedMode));
+  bedBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const showAll10 = btn.dataset.bed === 'full';
+      bedBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      drone.setPrintBedShowPayloads(showAll10);
+      showToast(
+        showAll10
+          ? 'แสดงครบ 10 ชิ้น (.3MF Kit: 7 ชิ้นหลัก + 5A/5B/5C • 23.7g • 200×213mm)'
+          : 'แสดงแผ่นหลัก 7 ชิ้น (.STL Core Plate • 18.3g • 200×193mm)'
+      );
+    });
+  });
 
   // Exploded View controls
   const sliderExplode = $<HTMLInputElement>('slider-explode');
@@ -374,7 +495,8 @@ async function initStudio() {
   btnExplode.addEventListener('click', () => {
     setExplodeUI(100);
     camBtns.forEach((b) => b.classList.remove('active'));
-    animateCameraTo(CAMERA_PRESETS.exploded.pos, CAMERA_PRESETS.exploded.target, 0.75);
+    const expPreset = drone.payloadMode !== 'none' ? CAMERA_PRESETS.exploded5 : CAMERA_PRESETS.exploded;
+    animateCameraTo(expPreset.pos, expPreset.target, 0.75);
   });
 
   // Display Toggles
@@ -406,33 +528,13 @@ async function initStudio() {
     (e.currentTarget as HTMLElement).classList.toggle('active', next);
     updateBOMTotals();
     renderPartsList();
-    if (next) showToast('แสดงโมดูลเลเซอร์ VL53L0X ชี้ลงพื้นใต้จมูก (Altitude Hold เสริมอนาคต)');
+    if (next) showToast('แสดงโมดูลเลเซอร์ VL53L0X บนหัวจมูก MainFrame (ชี้ลงผ่านช่อง Ø 5.2mm)');
   });
 
-  // Modular Top Payload Swapper (None / Camera / Forward LiDAR / Universal Deck)
-  const payloadBtns = document.querySelectorAll<HTMLElement>('.payload-btn');
-  const valPayloadBadge = $('val-payload-badge');
-  const payloadMeta: Record<string, { badge: string; toast: string }> = {
-    none: { badge: 'มาตรฐาน', toast: 'โหมดลำเปล่ามาตรฐาน (น้ำหนักเบาสุด แรงยกเหลือเฟือ)' },
-    camera: { badge: 'Cam +4.8g', toast: 'ติดตั้ง Part 5A: กล้อง Nano FPV / AI Camera 14×14mm ปรับมุมเงย 15°' },
-    lidar: { badge: 'LiDAR +6.5g', toast: 'ติดตั้ง Part 5B: LiDAR กันชนหน้า (TF-Luna 8m / VL53L5CX 8×8) + ลำแสงสแกน' },
-    deck: { badge: 'Deck +1.0g', toast: 'ติดตั้ง Part 5C: ฐานอเนกประสงค์ M2 Grid 9 รู + ช่องรัดเคเบิลไทร์ 4 ด้าน' },
-  };
   payloadBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const mode = btn.dataset.payload as 'none' | 'camera' | 'lidar' | 'deck';
-      if (drone.printBedMode) setPrintBedUI(false);
-      if (mode !== 'none' && !drone.canopyEnabled) {
-        drone.setCanopyVisible(true);
-        $('tog-canopy').classList.add('active');
-      }
-      payloadBtns.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      drone.setPayloadMode(mode);
-      valPayloadBadge.textContent = payloadMeta[mode].badge;
-      updateBOMTotals();
-      renderPartsList();
-      showToast(payloadMeta[mode].toast);
+      const mode = btn.dataset.payload as PayloadMode;
+      setPayloadModeUI(mode, true);
     });
   });
 
@@ -465,7 +567,7 @@ async function initStudio() {
     if (next && Number(sliderExplode.value) > 20) setExplodeUI(0);
   });
 
-  // Live CAD Cross-Section Inspection Controls
+  // Live CAD Cross-Section Inspection Controls (Local Clipping Plane — never clips floor/overlays/helper!)
   const btnSection = $('btn-section');
   const secControls = $('section-controls');
   const sliderSection = $<HTMLInputElement>('slider-section');
@@ -474,15 +576,10 @@ async function initStudio() {
 
   function syncSectionSliderRange() {
     if (sectionAxis === 'y') {
-      sliderSection.min = '1';
-      sliderSection.max = '34';
-      sliderSection.step = '0.2';
-      sectionOffset = 15.0;
-    } else if (sectionAxis === 'x') {
-      sliderSection.min = '-65';
+      sliderSection.min = '0';
       sliderSection.max = '65';
       sliderSection.step = '0.5';
-      sectionOffset = 0.0;
+      sectionOffset = 24.0;
     } else {
       sliderSection.min = '-65';
       sliderSection.max = '65';
@@ -502,7 +599,7 @@ async function initStudio() {
     if (sectionEnabled && drone.printBedMode) setPrintBedUI(false);
     applySectionClipping();
     if (sectionEnabled) {
-      showToast('โหมดผ่าดูหน้าตัด CAD — เลื่อนสไลเดอร์เพื่อตรวจเช็กความหนาผนัง รูสกรู M2 และร่องสายไฟ!');
+      showToast('โหมดผ่าดูหน้าตัด CAD — เลื่อนสไลเดอร์เพื่อตรวจเช็กความหนาผนัง หลุมน็อต M2 และร่องสายไฟ!');
     }
   });
 
@@ -555,6 +652,7 @@ async function initStudio() {
     if (simState.autoHover) {
       if (drone.printBedMode) setPrintBedUI(false);
       setExplodeUI(0);
+      simState.throttle = 0.53;
       sliderThrottle.value = '53';
       valThrottle.textContent = '53%';
     } else {
@@ -596,6 +694,7 @@ async function initStudio() {
         drone.setPrintBedMode(false);
         studioFloorGroup.visible = true;
         btnPrintBed.classList.remove('active');
+        if (elBedToggle) elBedToggle.style.display = 'none';
         applySectionClipping();
       }
       camBtns.forEach((b) => b.classList.remove('active'));
@@ -615,7 +714,7 @@ async function initStudio() {
     (e.currentTarget as HTMLElement).textContent = col ? '◀' : '▶';
   });
 
-  // 4-Tab Engineering Guide Modal
+  // 5-Tab Engineering Guide Modal
   const guideModal = $('schematic-modal');
   const tbody = $('pinout-tbody');
   WIRING_CONNECTIONS.forEach((row) => {
@@ -642,7 +741,8 @@ async function initStudio() {
       tabBtns.forEach((b) => b.classList.remove('active'));
       tabPanes.forEach((p) => p.classList.remove('active'));
       btn.classList.add('active');
-      $(btn.dataset.tab!).classList.add('active');
+      const targetTab = btn.dataset.tab;
+      if (targetTab) $(targetTab).classList.add('active');
     });
   });
 
@@ -662,14 +762,66 @@ async function initStudio() {
 
   document.querySelectorAll<HTMLElement>('[data-stl]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const mode = btn.dataset.stl!;
+      const mode = btn.dataset.stl || 'plate';
       const filename = drone.exportSTL(mode);
       stlModal.style.display = 'none';
       showToast(`ดาวน์โหลด ${filename} สำเร็จ! (Manifold Watertight • Z=0 Support: OFF)`);
     });
   });
 
-  // Raycasting Click & Hover Inspection
+  // Keyboard Shortcuts: Esc (close modal / clear selection), R (reset camera), E (toggle Explode), Space (toggle Auto Hover)
+  window.addEventListener('keydown', (e) => {
+    const target = e.target as HTMLElement | null;
+    const isTyping =
+      target !== null &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable);
+
+    if (e.key === 'Escape') {
+      if (guideModal.style.display !== 'none') {
+        guideModal.style.display = 'none';
+        return;
+      }
+      if (stlModal.style.display !== 'none') {
+        stlModal.style.display = 'none';
+        return;
+      }
+      if (selectedPartId) {
+        selectPart(null, false);
+        showToast('ยกเลิกการเลือกชิ้นส่วนแล้ว');
+      }
+      return;
+    }
+
+    if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (guideModal.style.display !== 'none' || stlModal.style.display !== 'none') return;
+
+    if (e.key === 'r' || e.key === 'R') {
+      if (drone.printBedMode) setPrintBedUI(false);
+      camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === 'iso'));
+      animateCameraTo(CAMERA_PRESETS.iso.pos, CAMERA_PRESETS.iso.target, 0.65);
+      showToast('รีเซ็ตมุมกล้อง Isometric');
+    } else if (e.key === 'e' || e.key === 'E') {
+      const willExplode = Number(sliderExplode.value) < 50;
+      setExplodeUI(willExplode ? 100 : 0);
+      if (willExplode) {
+        camBtns.forEach((b) => b.classList.remove('active'));
+        const expPreset = drone.payloadMode !== 'none' ? CAMERA_PRESETS.exploded5 : CAMERA_PRESETS.exploded;
+        animateCameraTo(expPreset.pos, expPreset.target, 0.75);
+      } else {
+        camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === 'iso'));
+        animateCameraTo(CAMERA_PRESETS.iso.pos, CAMERA_PRESETS.iso.target, 0.65);
+      }
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      toggleAutoHover();
+      showToast(simState.autoHover ? 'เริ่มจำลอง Auto Hover (Space)' : 'หยุดจำลอง Auto Hover');
+    }
+  });
+
+  // Raycasting Click & Hover Inspection (full ancestor visibility check + viewport tooltip clamping)
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const tooltip = $('hover-tooltip');
@@ -683,8 +835,10 @@ async function initStudio() {
 
     const hits = raycaster.intersectObjects(drone.flightGroup.children, true);
     for (const h of hits) {
-      if (sectionEnabled && globalClipPlane.distanceToPoint(h.point) < 0) continue;
-      if (h.object.visible && h.object.userData.partId) return h.object.userData.partId;
+      if (!isVisibleInHierarchy(h.object)) continue;
+      if (sectionEnabled && localClipPlane.distanceToPoint(h.point) < 0) continue;
+      const partId = h.object.userData.partId as string | undefined;
+      if (partId) return partId;
     }
     return null;
   }
@@ -708,9 +862,13 @@ async function initStudio() {
     if (partId && PARTS_CATALOG[partId]) {
       const p = PARTS_CATALOG[partId];
       tooltip.textContent = `${p.nameTh} • ฿${p.priceThb} (${p.weightG}g)`;
-      tooltip.style.left = `${e.clientX + 14}px`;
-      tooltip.style.top = `${e.clientY - 12}px`;
       tooltip.style.display = 'block';
+      const tipW = tooltip.offsetWidth || 220;
+      const tipH = tooltip.offsetHeight || 28;
+      const left = Math.min(Math.max(8, e.clientX + 14), window.innerWidth - tipW - 8);
+      const top = Math.min(Math.max(8, e.clientY - 12), window.innerHeight - tipH - 8);
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
       canvas.style.cursor = 'pointer';
     } else {
       tooltip.style.display = 'none';
@@ -753,6 +911,17 @@ async function initStudio() {
 
 initStudio().catch((err) => {
   console.error('Failed to initialize Manifold CAD Studio:', err);
+  const loader = document.getElementById('cad-loader');
+  if (loader) {
+    loader.classList.remove('hidden');
+    loader.classList.add('error');
+  }
+  const titleEl = document.getElementById('cad-loader-title');
+  const subEl = document.getElementById('cad-loader-sub');
+  if (titleEl) titleEl.textContent = 'ไม่สามารถโหลด Manifold 3D CAD Studio ได้';
+  if (subEl) {
+    subEl.textContent = `${err instanceof Error ? err.message : String(err)} — ลองรีเฟรชหน้าหรือเปิดด้วย WebGL2 Browser`;
+  }
 });
 
 window.addEventListener('resize', () => {

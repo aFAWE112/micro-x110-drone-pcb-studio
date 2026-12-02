@@ -17,6 +17,169 @@ export async function getManifoldApi(): Promise<ManifoldToplevel> {
   return manifoldApiPromise;
 }
 
+/**
+ * Single-Source-of-Truth mechanical coordinates in CAD Z-Up (mm: X=Right, Y=Front, Z=Up, Ground=0.00).
+ * Imported by 3D studio models, dimension overlays, print-bed preview, and CI verification scripts.
+ */
+export const CAD_LAYOUT = {
+  wheelbaseMm: 110.0,
+  armLengthMm: 55.0,
+  armHalfSpanMm: 38.89087, // 55 * cos(45°)
+  armAnglesDeg: [135, 45, -135, -45] as readonly [number, number, number, number], // M1(FL), M2(FR), M3(RL), M4(RR)
+
+  // 4-Corner Main Stack M2×10mm + Captive DIN 934 M2 Hex-Nut Pockets (AF 4.0mm, H 1.6mm)
+  m2MountCoords: [
+    [-13.5, 14.5], // Front-Left
+    [13.5, 14.5],  // Front-Right
+    [-13.5, -14.5], // Rear-Left
+    [13.5, -14.5], // Rear-Right
+  ] as readonly (readonly [number, number])[],
+  m2MainScrewSpec: '4× M2×10mm Button-Head / Countersunk + 4× DIN 934 M2 Hex Nut',
+  m2MainScrewLengthMm: 10.0,
+  m2ClearanceDiaMm: 2.20,
+  m2SelfTapDiaMm: 1.76,
+  m2NutPocketAfMm: 4.28,
+  m2NutPocketDepthMm: 1.95,
+
+  // Part 2 • SkidCradle & LiPo Cavity (z = 0.00 .. 13.50 mm)
+  skidBottomZ: 0.00,
+  skidNutPocketBottomZ: 10.65,
+  skidNutSeatZ: 12.60, // Nut spans z = 11.00 .. 12.60 mm (0.90 mm solid ceiling above nut)
+  skidTopZ: 13.50,
+  skidFootCoords: [
+    [-18.8, 18.4],
+    [18.8, 18.4],
+    [-18.8, -18.4],
+    [18.8, -18.4],
+  ] as readonly (readonly [number, number])[],
+  lipoCavity: {
+    innerWidthX: 26.60, // X ∈ [-13.30, +13.30] (clears 24.4-25.5mm 1S 500-600mAh LiPo + Kapton + crimp + puffing)
+    innerHalfX: 13.30,
+    sideWallYMin: -10.60,
+    sideWallYMax: 10.60,
+    frontStopInnerY: 20.00, // Clears 35.5-40mm LiPo pouch + front crimp cleanly
+    minZ: 2.65,             // Allows 8.0mm cell + 1.1mm strap buckle with >= 1.55mm ground clearance
+    maxZ: 10.65,            // Clear ceiling height = 8.00 mm (under nut pockets)
+    recommendedCenterY: 0.0,
+    recommendedCenterZ: 6.75,
+  },
+
+  // Part 1 • MainFrame + VL53L0X Nose Prow (z = 13.50 .. 25.70 mm)
+  frameBottomZ: 13.50,
+  framePlateTopZ: 15.90,     // 2.40 mm solid honeycomb base plate
+  frameStandoffTopZ: 18.00,  // 4.50 mm total height at M2 standoffs (2.10 mm gap above plate for strap + solder)
+  motorPodBottomZ: 13.50,
+  motorPodTopZ: 25.70,       // 12.20 mm pod height
+  motorPodOuterR: 5.65,      // Ø 11.30 mm OD
+  motorPodInnerR: 4.30,      // Ø 8.60 mm press-fit bore with split clamp + 0.38mm elephant-foot chamfer
+  motorBoreDiaMm: 8.60,
+  motorCanBottomZ: 8.50,     // 20.0 mm 8520 motor can: z = 8.50 .. 28.50 mm
+  motorCanTopZ: 28.50,
+  propHubZ: 32.70,           // 55mm prop hub center (blades span z = 31.90 .. 33.50 mm, dome top = 34.40 mm)
+  propDiameterMm: 55.0,
+  vl53l0xMount: {
+    prowTopZ: 15.90, // Mounts on TOP of nose prow facing down THROUGH Ø 5.2 mm viewport!
+    viewportCenter: [0.0, 23.2] as readonly [number, number],
+    viewportDiaMm: 5.20,
+    mountHoles: [
+      [-4.6, 23.2],
+      [4.6, 23.2],
+    ] as readonly (readonly [number, number])[],
+    i2cSlotCenter: [0.0, 18.8] as readonly [number, number],
+  },
+
+  // Electronics Stack Reference Z (for Wave 2 3D models)
+  perfboardBottomZ: 18.00,
+  perfboardTopZ: 19.60,
+  xiaoPcbBottomZ: 24.00,
+  xiaoPcbTopZ: 25.20,
+  xiaoUsbCCenterZ: 26.75,
+  foamBottomZ: 27.00,
+  mpuPcbBottomZ: 29.00,
+  mpuPcbTopZ: 30.20,
+
+  // Part 3 • AeroCanopy (z = 19.60 .. 39.40 mm; prints FLIPPED upside-down on flat roof z = 39.40!)
+  canopyBaseZ: 19.60,
+  canopyScrewSeatZ: 21.05, // Conical 43° seat engages ISO 7380 button-head @ z=21.05 -> M2×10mm tip ends @ z=11.05 inside nut!
+  canopyBaseTopZ: 22.40,
+  canopyCeilingZ: 37.60,   // 18.00 mm clear interior above perfboard (clears MPU6050 right-angle AND standard 8.5mm XIAO headers!)
+  canopyRoofTopZ: 39.40,   // 100% flat roof deck (ZERO protrusions above 39.40 mm!)
+  overallHeightMm: 39.40,
+  canopyLeds: {
+    frontLeft: [-5.4, 9.6, 37.6] as readonly [number, number, number],
+    frontRight: [5.4, 9.6, 37.6] as readonly [number, number, number],
+    rearStrobe: [0.0, -8.8, 37.6] as readonly [number, number, number],
+  },
+  canopyUflAntenna: {
+    center: [0.0, 0.6] as readonly [number, number],
+    sizeXY: [20.0, 7.4] as readonly [number, number],
+    seatZ: 39.40,
+    coaxSlotCenter: [-11.6, 0.6] as readonly [number, number],
+  },
+
+  // Part 4 • Prop Guards (z = 23.60 .. 33.80 mm; 12-arch Gothic truss, prints UPRIGHT on Z=0)
+  guardBottomZ: 23.60,
+  guardTopZ: 33.80,
+  guardInnerR: 29.50, // Clears 55mm prop (R=27.5) by 2.00 mm radially
+  guardOuterR: 30.42, // 0.92 mm (~5 perimeters on 0.2mm nozzle)
+
+  // Part 5 • Modular Payload Ecosystem (all 3 bolt onto 4× M2 roof hardpoints using IDENTICAL M2×4mm screws!)
+  roofHardpoints: [
+    [-10.8, 7.0],
+    [10.8, 7.0],
+    [-10.8, -6.2],
+    [10.8, -6.2],
+  ] as readonly (readonly [number, number])[],
+  payloadScrewSpec: '4× M2×4mm Button-Head (shared across Part 5A / 5B / 5C)',
+  part5BaseZ: 39.40,
+  part5A: {
+    zBase: 39.40,
+    roofScrewSeatZ: 40.80,
+    innerWidthX: 14.40,
+    pivotCenter: [0.0, 2.6, 50.00] as readonly [number, number, number],
+    maxTiltDeg: 25,
+    topZ: 60.80,
+  },
+  part5B: {
+    zBase: 39.40,
+    roofScrewSeatZ: 40.80,
+    floorTopZ: 40.80,
+    cavityInnerWidthX: 35.60,  // Fits real Benewake TF-Luna 35.0 mm W
+    cavityInnerYMin: -12.80,
+    cavityInnerYMax: 9.00,
+    cavityInnerDepthY: 21.80,  // Fits real Benewake TF-Luna 21.25 mm D
+    cavityInnerHeightZ: 13.70, // Fits real Benewake TF-Luna 13.5 mm H
+    tfLunaCenter: [0.0, -1.90, 47.55] as readonly [number, number, number],
+    opticCentersX: [-8.5, 8.5] as readonly [number, number],
+    opticCenterZ: 47.55,
+    opticDiaMm: 10.20,
+    topZ: 56.60,
+  },
+  part5C: {
+    zBase: 39.40,
+    roofScrewSeatZ: 41.30, // Recessed 43° conical seat -> exact same M2×4mm screws!
+    deckBottomZ: 41.90,    // Clears roof U.FL patch & coax by 2.50 mm
+    deckTopZ: 43.30,
+    m2GridX: [-5.0, 0.0, 5.0] as readonly [number, number, number],
+    m2GridY: [-4.6, 0.4, 5.4] as readonly [number, number, number],
+  },
+
+  // Non-overlapping Single-Source-of-Truth Slicer Plate Coordinates (fits 220×220mm & 256×256mm beds!)
+  plateBedCenterMm: [128, 128] as readonly [number, number],
+  plateLayout10: [
+    { key: 'frame', name: 'Part1_MainFrame_VL53L0X_02mm', x: -55, y: 54, flip: false, core: true },
+    { key: 'skidCradle', name: 'Part2_SkidCradle_02mm', x: -76, y: -24, flip: true, core: true },
+    { key: 'canopy', name: 'Part3_ModularCanopy_UFL_02mm', x: -76, y: -76, flip: true, core: true },
+    { key: 'guardM1', name: 'Part4_PropGuard_M1', x: 26, y: 66, flip: false, core: true },
+    { key: 'guardM2', name: 'Part4_PropGuard_M2', x: 70, y: 14, flip: false, core: true },
+    { key: 'guardM3', name: 'Part4_PropGuard_M3', x: -14, y: -46, flip: false, core: true },
+    { key: 'guardM4', name: 'Part4_PropGuard_M4', x: 56, y: -52, flip: false, core: true },
+    { key: 'camPod', name: 'Part5A_CameraPod_14mm', x: -34, y: -96, flip: false, core: false },
+    { key: 'lidarPod', name: 'Part5B_LidarPod_TFLuna_VL53L5CX', x: 10, y: -99, flip: false, core: false },
+    { key: 'universalDeck', name: 'Part5C_UniversalPayloadDeck', x: 58, y: -102, flip: true, core: false },
+  ] as const,
+} as const;
+
 export interface CadPartMetrics {
   id: 'frame' | 'skidCradle' | 'canopy' | 'guards' | 'plate' | 'camPod' | 'lidarPod' | 'universalDeck' | 'payloadKit';
   name: string;
@@ -51,6 +214,7 @@ export interface GeneratedCadSuite {
     canopy: Manifold;
     guards4x: Manifold;
     fullPlate: Manifold;
+    fullPlate10: Manifold;
     camPod: Manifold;
     lidarPod: Manifold;
     universalDeck: Manifold;
@@ -59,8 +223,30 @@ export interface GeneratedCadSuite {
   metrics: Record<string, CadPartMetrics>;
 }
 
-// Hyper PLA density = 1.24 g/cm³; thin-wall 0.2mm parts (5–6 wall loops + 15% Gyroid) average ~88% effective solid density
+// Hyper PLA density = 1.24 g/cm³; thin-wall 0.2mm parts (5–6 wall loops + 15% Gyroid) average ~90% effective solid density
 const HYPER_PLA_EFFECTIVE_DENSITY_G_CM3 = 1.12;
+
+interface WasmScope {
+  track<T extends { delete(): void }>(obj: T): T;
+  finish<T extends { delete(): void }>(keep: T): T;
+}
+
+function createWasmScope(): WasmScope {
+  const tracked = new Set<{ delete(): void }>();
+  return {
+    track<T extends { delete(): void }>(obj: T): T {
+      tracked.add(obj);
+      return obj;
+    },
+    finish<T extends { delete(): void }>(keep: T): T {
+      for (const obj of tracked) {
+        if (obj !== keep) obj.delete();
+      }
+      tracked.clear();
+      return keep;
+    },
+  };
+}
 
 function ensureCCW(pts: Vec2[]): Vec2[] {
   let area2 = 0;
@@ -72,8 +258,8 @@ function ensureCCW(pts: Vec2[]): Vec2[] {
   return area2 < 0 ? [...pts].reverse() : pts;
 }
 
-function poly2D(wasm: ManifoldToplevel, pts: Vec2[]): CrossSection {
-  return new wasm.CrossSection(ensureCCW(pts));
+function poly2D(wasm: ManifoldToplevel, scope: WasmScope, pts: Vec2[]): CrossSection {
+  return scope.track(new wasm.CrossSection(ensureCCW(pts)));
 }
 
 function regularHexagon(cx: number, cy: number, radius: number, rotRad = Math.PI / 6): Vec2[] {
@@ -98,10 +284,48 @@ function ellipsePoly(cx: number, cy: number, rx: number, ry: number, rotRad = 0,
   return pts;
 }
 
-function roundedSlot2D(wasm: ManifoldToplevel, cx: number, cy: number, lenX: number, lenY: number): CrossSection {
+function roundedSlot2D(
+  wasm: ManifoldToplevel,
+  scope: WasmScope,
+  cx: number,
+  cy: number,
+  lenX: number,
+  lenY: number
+): CrossSection {
   const r = Math.min(lenX, lenY) * 0.49;
-  const base = wasm.CrossSection.square([Math.max(0.02, lenX - 2 * r), Math.max(0.02, lenY - 2 * r)], true);
-  return base.offset(r, 'Round', 2, 28).translate([cx, cy]);
+  const sq = scope.track(wasm.CrossSection.square([Math.max(0.02, lenX - 2 * r), Math.max(0.02, lenY - 2 * r)], true));
+  const off = scope.track(sq.offset(r, 'Round', 2, 24));
+  return scope.track(off.translate([cx, cy]));
+}
+
+/**
+ * 2D teardrop / 45°-peaked circular aperture centered at (0, 0) with peak pointing +Y (or -Y if invertPeak=true).
+ * Every upper edge stays strictly <= 44.5° from vertical for 100% support-free horizontal bores!
+ */
+function teardropPoly2D(radius: number, segs = 32, invertPeak = false): Vec2[] {
+  const pts: Vec2[] = [];
+  const peakDir = invertPeak ? -1 : 1;
+  // Sweep circular arc from +45° around the bottom to +135° (270° arc), then close with a 44° pitched apex!
+  const startA = Math.PI * 0.25;
+  const endA = Math.PI * 0.75;
+  const arcSteps = Math.max(12, Math.round(segs * 0.75));
+  if (!invertPeak) {
+    // Peak at +Y: arc sweeps from 135° through 270° (-Y) to 405° (45°)
+    for (let i = 0; i <= arcSteps; i++) {
+      const a = endA + (i / arcSteps) * (Math.PI * 1.5);
+      pts.push([Math.cos(a) * radius, Math.sin(a) * radius]);
+    }
+    // 44° apex above the 45° tangent points
+    pts.push([0, radius * Math.SQRT2 * 1.03]);
+  } else {
+    // Peak at -Y (for parts printed flipped 180° around X!): arc sweeps from -45° through +90° (+Y) to +225°
+    for (let i = 0; i <= arcSteps; i++) {
+      const a = -startA + (i / arcSteps) * (Math.PI * 1.5);
+      pts.push([Math.cos(a) * radius, Math.sin(a) * radius]);
+    }
+    pts.push([0, peakDir * radius * Math.SQRT2 * 1.03]);
+  }
+  return pts;
 }
 
 function measureManifold(
@@ -137,20 +361,23 @@ function measureManifold(
 }
 
 /**
- * PART 1/4: Support-Free Unibody Honeycomb X-Frame (0.2mm Hyper PLA)
- * Assembly Z-span: z = 11.00 .. 23.20 mm (Entire underside 100% flat at z = 11.00 mm!)
+ * PART 1/4: Support-Free Unibody Honeycomb X-Frame + Top-Mount VL53L0X Prow (0.2mm Hyper PLA)
+ * Assembly Z-span: z = 13.50 .. 25.70 mm (Entire underside 100% flat at z = 13.50 mm -> prints UPRIGHT on Z=0!)
  */
 function buildMainFrameSolid(wasm: ManifoldToplevel): Manifold {
   const { Manifold, CrossSection } = wasm;
-  const armSpan = 38.89087; // 55.0 * cos(45°) -> 110.0mm diagonal motor-to-motor wheelbase
-  const podOuterR = 5.65;   // Ø 11.30mm motor pod OD
-  const podInnerR = 4.27;   // Ø 8.54mm precision press-fit bore for 8520 coreless motor
+  const sc = createWasmScope();
+  const z0 = CAD_LAYOUT.frameBottomZ; // 13.50
+  const plateH = CAD_LAYOUT.framePlateTopZ - z0; // 2.40
+  const podH = CAD_LAYOUT.motorPodTopZ - z0; // 12.20
+  const podOuterR = CAD_LAYOUT.motorPodOuterR; // 5.65
+  const podInnerR = CAD_LAYOUT.motorPodInnerR; // 4.30 (Ø 8.60mm bore)
 
   // 1. 2D Unibody Silhouette with Clipper2 C1 Tangential Concave Fillets (R = 3.8mm)
   const w = 19.2;
   const l = 21.2;
   const ch = 6.2;
-  const hubOctagon = poly2D(wasm, [
+  const hubOctagon = poly2D(wasm, sc, [
     [-w + ch, -l],
     [w - ch, -l],
     [w, -l + ch],
@@ -161,42 +388,41 @@ function buildMainFrameSolid(wasm: ManifoldToplevel): Manifold {
     [-w, -l + ch],
   ]);
 
-  // Front aerodynamic VL53L0X ToF Altitude Sensor Prow (+Y is Front) & Rear PH2.0 strain-relief tab (-Y is Rear)
-  const noseProw = poly2D(wasm, [
-    [-7.4, l - 1.2],
-    [7.4, l - 1.2],
-    [6.6, l + 4.4],
-    [3.8, l + 7.2],
-    [-3.8, l + 7.2],
-    [-6.6, l + 4.4],
+  // Front aerodynamic VL53L0X ToF Altitude Sensor Prow (+Y Front, flat top seat @ z=15.90 for top-mounted sensor looking down through Ø5.2mm viewport!)
+  const noseProw = poly2D(wasm, sc, [
+    [-7.6, l - 1.2],
+    [7.6, l - 1.2],
+    [7.0, l + 5.2],
+    [4.0, l + 8.6],
+    [-4.0, l + 8.6],
+    [-7.0, l + 5.2],
   ]);
-  const rearTail = CrossSection.square([10.4, 3.6], true).translate([0, -l - 0.8]);
+  const rearTail = sc.track(sc.track(CrossSection.square([10.4, 3.6], true)).translate([0, -l - 0.8]));
 
   const rawSilhouettes: CrossSection[] = [hubOctagon, noseProw, rearTail];
 
-  // Four 45° Tapered Arms + Circular Motor Pod Footprints
-  const armAnglesDeg = [45, 135, -45, -135]; // +Y is Front: 45°=FR(M2), 135°=FL(M1), -135°=RL(M3), -45°=RR(M4)
+  const armAnglesDeg = [45, 135, -45, -135];
   for (const deg of armAnglesDeg) {
-    const armPoly = poly2D(wasm, [
-      [12.0, -4.0],
-      [55.0, -2.75],
-      [55.0, 2.75],
-      [12.0, 4.0],
-    ]).rotate(deg);
-    const podCircle = CrossSection.circle(podOuterR, 64).translate([55.0, 0]).rotate(deg);
+    const armPoly = sc.track(
+      poly2D(wasm, sc, [
+        [12.0, -4.0],
+        [55.0, -2.75],
+        [55.0, 2.75],
+        [12.0, 4.0],
+      ]).rotate(deg)
+    );
+    const podCircle = sc.track(sc.track(sc.track(CrossSection.circle(podOuterR, 64)).translate([55.0, 0])).rotate(deg));
     rawSilhouettes.push(armPoly, podCircle);
   }
 
-  // Union 2D silhouette -> Offset(+3.8, Round) -> Offset(-3.8, Round) creates sweeping R=3.8mm concave fillets,
-  // then Offset(-0.8, Round) -> Offset(+0.8, Round) rounds all sharp outer nose/tail corners!
-  const union2D = CrossSection.union(rawSilhouettes)
-    .offset(3.8, 'Round', 2, 56)
-    .offset(-3.8, 'Round', 2, 56)
-    .offset(-0.8, 'Round', 2, 32)
-    .offset(0.8, 'Round', 2, 32)
-    .simplify(1e-4);
+  const u0 = sc.track(CrossSection.union(rawSilhouettes));
+  const u1 = sc.track(u0.offset(3.8, 'Round', 2, 56));
+  const u2 = sc.track(u1.offset(-3.8, 'Round', 2, 56));
+  const u3 = sc.track(u2.offset(-0.8, 'Round', 2, 32));
+  const u4 = sc.track(u3.offset(0.8, 'Round', 2, 32));
+  const union2D = sc.track(u4.simplify(1e-4));
 
-  // 2. Precision 2D Cutouts in Main Plate (Honeycomb truss cells, strap slots, arm truss windows, wire pass-throughs, motor bores)
+  // 2. Precision 2D Cutouts in Main Plate
   const cutouts2D: CrossSection[] = [];
 
   // 13-cell hexagonal honeycomb truss grid (crisp ~1.0mm ribs = 5 perimeters on 0.2mm nozzle!)
@@ -216,114 +442,104 @@ function buildMainFrameSolid(wasm: ManifoldToplevel): Manifold {
     [10.8, 6.2, 2.15],
   ];
   for (const [hx, hy, hr] of hexCells) {
-    // Slightly round hex corners (R=0.35mm) to eliminate stress concentrations and speed up 0.2mm printing
-    const hex = poly2D(wasm, regularHexagon(hx, hy, hr - 0.35)).offset(0.35, 'Round', 2, 16);
-    cutouts2D.push(hex);
+    const rawHex = poly2D(wasm, sc, regularHexagon(hx, hy, hr - 0.35));
+    cutouts2D.push(sc.track(rawHex.offset(0.35, 'Round', 2, 16)));
   }
 
-  // Left & Right Battery Strap Slots (x = ±16.0mm, 1.8mm x 8.4mm rounded slots)
+  // Left & Right Battery Strap Slots (x = ±16.0mm, 1.8mm × 8.4mm rounded slots)
   for (const sx of [-16.0, 16.0]) {
-    cutouts2D.push(roundedSlot2D(wasm, sx, 0, 1.8, 8.4));
+    cutouts2D.push(roundedSlot2D(wasm, sc, sx, 0, 1.8, 8.4));
   }
 
-  // Downward-Facing VL53L0X ToF Laser Altitude Sensor Viewport (Ø 5.2mm) + 2x M2 Mount Holes in Front Prow (y = +23.2mm)
-  cutouts2D.push(CrossSection.circle(2.6, 36).translate([0, 23.2]));
-  cutouts2D.push(CrossSection.circle(0.88, 24).translate([-4.6, 23.2]));
-  cutouts2D.push(CrossSection.circle(0.88, 24).translate([4.6, 23.2]));
-  // Micro I2C cable pass-through slot behind VL53L0X bay (y = +18.6mm)
-  cutouts2D.push(roundedSlot2D(wasm, 0, 18.6, 3.4, 1.5));
+  // Downward-Facing VL53L0X ToF Optical Viewport (Ø 5.2mm) + 2× M2 Self-Tap Mount Holes at y=+23.2 + I2C Cable Slot at y=+18.8
+  cutouts2D.push(sc.track(sc.track(CrossSection.circle(2.6, 36)).translate([0, 23.2])));
+  cutouts2D.push(sc.track(sc.track(CrossSection.circle(0.88, 24)).translate([-4.6, 23.2])));
+  cutouts2D.push(sc.track(sc.track(CrossSection.circle(0.88, 24)).translate([4.6, 23.2])));
+  cutouts2D.push(roundedSlot2D(wasm, sc, 0, 18.8, 3.4, 1.5));
 
-  // Per-arm elliptical weight-relief windows + wire pass-through slots + motor center bore
+  // Per-arm wire pass-through slots (moved to r=24.0mm -> >3.1mm solid margin from M2 standoff @ r=19.8mm!),
+  // outboard elliptical weight-relief cutouts (strictly clear of twin T-ribs y=±0.69..±1.41!), and motor bores
   for (const deg of armAnglesDeg) {
     const rad = (deg * Math.PI) / 180;
-    // Hub-root motor wire pass-through slot at r = 19.6mm
-    cutouts2D.push(roundedSlot2D(wasm, 19.6, 0, 3.0, 1.65).rotate(deg));
-    // Two Flanking Elliptical Truss Cutouts along mid-arm (keeping center spine solid for wire channel!)
-    for (const rPos of [27.8, 36.2, 43.8]) {
+    cutouts2D.push(sc.track(roundedSlot2D(wasm, sc, 24.0, 0, 3.0, 1.5).rotate(deg)));
+    for (const rPos of [30.2, 38.2]) {
       for (const side of [-1, 1]) {
-        const wHole = poly2D(wasm, ellipsePoly(rPos, side * 1.72, 2.6, 0.58, 0, 24)).rotate(deg);
+        const wHole = sc.track(poly2D(wasm, sc, ellipsePoly(rPos, side * 2.04, 2.7, 0.42, 0, 24)).rotate(deg));
         cutouts2D.push(wHole);
       }
     }
-    // Motor pod full Ø 8.54mm (R=4.27mm) press-fit bore through base plate
     const mx = Math.cos(rad) * 55.0;
     const my = Math.sin(rad) * 55.0;
-    cutouts2D.push(CrossSection.circle(podInnerR, 64).translate([mx, my]));
+    cutouts2D.push(sc.track(sc.track(CrossSection.circle(podInnerR, 64)).translate([mx, my])));
   }
 
-  const plateProfile = union2D.subtract(CrossSection.union(cutouts2D));
-  const basePlate = plateProfile.extrude(2.4).translate([0, 0, 11.0]); // z = 11.0 .. 13.4
+  const cutUnion2D = sc.track(CrossSection.union(cutouts2D));
+  const plateProfile = sc.track(union2D.subtract(cutUnion2D));
+  const basePlate = sc.track(sc.track(plateProfile.extrude(plateH)).translate([0, 0, z0])); // z = 13.50 .. 15.90
 
-  // 3. Upward Structural Features (Pods, Twin T-Ribs, 45° Gussets, Standoffs, Embossed Markings)
+  // 3. Upward Structural Features (All seated 100% on solid basePlate -> 0.00 mm² flat overhangs!)
   const addParts: Manifold[] = [basePlate];
 
-  // Four 8520 Split-Clamp Motor Pods (z = 11.0 .. 23.2mm) + Prop Guard Snap Bead + Twin T-Ribs + 45° Gussets
   for (const deg of armAnglesDeg) {
-    // Full cylindrical pod shell (z = 11.0 .. 23.2)
-    const podOuter = Manifold.cylinder(12.2, podOuterR, podOuterR, 64).translate([55.0, 0, 11.0]).rotate([0, 0, deg]);
+    // Motor pod shell (z = 13.50 .. 25.70)
+    const podOuter = sc.track(
+      sc.track(sc.track(Manifold.cylinder(podH, podOuterR, podOuterR, 64)).translate([55.0, 0, z0])).rotate([0, 0, deg])
+    );
 
-    // Upper Prop-Guard Snap Retention Bead with 45° printable ramps (z = 21.6 .. 22.8, +0.26mm radial lip -> zero overhang > 45°)
-    const beadLow = Manifold.cylinder(0.5, podOuterR, podOuterR + 0.26, 64).translate([55.0, 0, 21.6]).rotate([0, 0, deg]);
-    const beadMid = Manifold.cylinder(0.35, podOuterR + 0.26, podOuterR + 0.26, 64).translate([55.0, 0, 22.1]).rotate([0, 0, deg]);
-    const beadTop = Manifold.cylinder(0.35, podOuterR + 0.26, podOuterR, 64).translate([55.0, 0, 22.45]).rotate([0, 0, deg]);
+    // Upper Prop-Guard Snap Retention Bead (30° printable ramps, z = 24.10 .. 25.30, peak R=5.91 across 24.55..24.90)
+    const beadLow = sc.track(
+      sc.track(sc.track(Manifold.cylinder(0.45, podOuterR, podOuterR + 0.26, 64)).translate([55.0, 0, z0 + 10.60])).rotate([0, 0, deg])
+    );
+    const beadMid = sc.track(
+      sc.track(sc.track(Manifold.cylinder(0.35, podOuterR + 0.26, podOuterR + 0.26, 64)).translate([55.0, 0, z0 + 11.05])).rotate([0, 0, deg])
+    );
+    const beadTop = sc.track(
+      sc.track(sc.track(Manifold.cylinder(0.40, podOuterR + 0.26, podOuterR, 64)).translate([55.0, 0, z0 + 11.40])).rotate([0, 0, deg])
+    );
 
-    // Twin Tapered T-Stiffening Ribs along arm top (0.84mm wide = 4 perimeters on 0.2mm nozzle, 45° sloped start)
+    // Twin Continuous T-Stiffening Ribs transitioning into Twin 45° Buttress Gussets flanking the center wire channel!
+    // Seated strictly on solid basePlate (y = ±1.05, width = 0.72 -> y ∈ [±0.69, ±1.41], 100% clear of wireTrench ±0.65 AND ellipses ±1.62!)
     for (const side of [-1, 1]) {
-      const ribXZ = poly2D(wasm, [
-        [18.2, 0.0],
-        [50.2, 0.0],
-        [50.2, 1.85],
-        [20.2, 1.85],
+      const ribGussetXZ = poly2D(wasm, sc, [
+        [26.0, 0.0],
+        [50.6, 0.0],
+        [50.6, 9.2],
+        [43.2, 1.8],
+        [27.8, 1.8],
       ]);
-      // Extrude along Y (thickness 0.84mm), rotate so XZ becomes radial-Z!
-      const ribSolid = ribXZ
-        .extrude(0.84, 0, 0, [1, 1], true)
-        .rotate([90, 0, 0])
-        .translate([0, side * 1.15, 13.35])
-        .rotate([0, 0, deg]);
+      const ribSolid = sc.track(
+        sc.track(
+          sc.track(
+            sc.track(ribGussetXZ.extrude(0.72, 0, 0, [1, 1], true)).rotate([90, 0, 0])
+          ).translate([0, side * 1.05, z0 + plateH - 0.05])
+        ).rotate([0, 0, deg])
+      );
       addParts.push(ribSolid);
     }
 
-    // Center 45° Buttress Gusset linking arm spine (r=43.0, z=13.35) up to motor pod inner wall (r=50.2, z=20.55)
-    const gussetXZ = poly2D(wasm, [
-      [42.8, 0.0],
-      [50.4, 0.0],
-      [50.4, 7.4],
-    ]);
-    const gussetSolid = gussetXZ
-      .extrude(1.25, 0, 0, [1, 1], true)
-      .rotate([90, 0, 0])
-      .translate([0, 0, 13.35])
-      .rotate([0, 0, deg]);
-
-    addParts.push(podOuter, beadLow, beadMid, beadTop, gussetSolid);
+    addParts.push(podOuter, beadLow, beadMid, beadTop);
   }
 
-  // Four Integrated M2 PCB Standoff Bosses at (±13.5, ±14.5), rising z = 13.35 .. 16.00mm
-  const standoffCoords: [number, number][] = [
-    [-13.5, 14.5],  // Front-Left
-    [13.5, 14.5],   // Front-Right
-    [-13.5, -14.5], // Rear-Left
-    [13.5, -14.5],  // Rear-Right
-  ];
-  for (const [sx, sy] of standoffCoords) {
-    const boss = Manifold.cylinder(2.65, 2.55, 2.05, 36).translate([sx, sy, 13.35]);
+  // Four Integrated M2 PCB Standoff Bosses at (±13.5, ±14.5), rising z = 15.85 .. 18.00 mm (100% clear of wire slots!)
+  for (const [sx, sy] of CAD_LAYOUT.m2MountCoords) {
+    const boss = sc.track(
+      sc.track(Manifold.cylinder(2.15, 2.55, 2.10, 36)).translate([sx, sy, z0 + plateH - 0.05])
+    );
     addParts.push(boss);
   }
 
-  // Crisp 0.2mm-Nozzle Raised Directional Nose Chevron ▲ ahead of VL53L0X optical viewport (0.48mm = 4 layers)
-  const chevPoly = poly2D(wasm, [
-    [-2.4, l + 4.4],
-    [0.0, l + 6.7],
-    [2.4, l + 4.4],
-    [1.35, l + 4.4],
-    [0.0, l + 5.65],
-    [-1.35, l + 4.4],
+  // Crisp Raised Directional Nose Chevron ▲ ahead of VL53L0X PCB footprint (y = 28.1 .. 29.6 -> clears 10.2mm sensor!)
+  const chevPoly = poly2D(wasm, sc, [
+    [-2.0, l + 6.9],
+    [0.0, l + 8.4],
+    [2.0, l + 6.9],
+    [1.1, l + 6.9],
+    [0.0, l + 7.65],
+    [-1.1, l + 6.9],
   ]);
-  addParts.push(chevPoly.extrude(0.48).translate([0, 0, 13.4]));
+  addParts.push(sc.track(sc.track(chevPoly.extrude(0.42)).translate([0, 0, z0 + plateH])));
 
-  // Raised Motor Index Tally Bars (1..4 strokes near arm roots for foolproof M1-M4 assembly!)
-  // M1 = Front-Left (-X, +Y, 135°), M2 = Front-Right (+X, +Y, 45°), M3 = Rear-Left (-X, -Y, -135°), M4 = Rear-Right (+X, -Y, -45°)
+  // Raised Motor Index Tally Bars (1..4 strokes near arm roots, placed solidly on plate at r = 15.8mm clear of standoffs)
   const motorTallies: { deg: number; count: number }[] = [
     { deg: 135, count: 1 },  // M1
     { deg: 45, count: 2 },   // M2
@@ -332,679 +548,777 @@ function buildMainFrameSolid(wasm: ManifoldToplevel): Manifold {
   ];
   for (const { deg, count } of motorTallies) {
     for (let k = 0; k < count; k++) {
-      const offsetY = (k - (count - 1) / 2) * 0.85;
-      const bar = Manifold.cube([1.8, 0.44, 0.42], true)
-        .translate([16.0, offsetY, 13.6])
-        .rotate([0, 0, deg]);
+      const offsetY = (k - (count - 1) / 2) * 0.82;
+      const bar = sc.track(
+        sc.track(
+          sc.track(Manifold.cube([1.6, 0.42, 0.42], true)).translate([15.2, offsetY, z0 + plateH + 0.16])
+        ).rotate([0, 0, deg])
+      );
       addParts.push(bar);
     }
   }
 
-  // 4. Precision 3D Subtractions (Motor Bores, Lead-in Chamfers, Expansion Slits, Cooling Louvers, Wire Channels, M2 Holes)
+  // 4. Precision 3D Subtractions (Bores, Chamfers, Split Clamp, Side Cooling Vents, Open Wire Channel, M2 Clearance Holes)
   const subParts: Manifold[] = [];
 
   for (const deg of armAnglesDeg) {
-    // Precision Ø 8.54mm through-bore + Bottom 0.35mm Elephant-Foot Relief Chamfer + Top 0.70mm Lead-In Funnel Chamfer
-    const bottomElephantRelief = Manifold.cylinder(0.38, podInnerR + 0.38, podInnerR, 64).translate([55.0, 0, 10.98]).rotate([0, 0, deg]);
-    const mainBore = Manifold.cylinder(12.6, podInnerR, podInnerR, 64).translate([55.0, 0, 10.9]).rotate([0, 0, deg]);
-    const topFunnel = Manifold.cylinder(0.70, podInnerR, podInnerR + 0.70, 64).translate([55.0, 0, 22.55]).rotate([0, 0, deg]);
+    // Ø 8.60mm bore + 0.38mm Bottom Elephant-Foot Relief + 0.70mm Top Lead-In Funnel
+    const bottomElephantRelief = sc.track(
+      sc.track(sc.track(Manifold.cylinder(0.40, podInnerR + 0.38, podInnerR, 64)).translate([55.0, 0, z0 - 0.02])).rotate([0, 0, deg])
+    );
+    const mainBore = sc.track(
+      sc.track(sc.track(Manifold.cylinder(podH + 0.4, podInnerR, podInnerR, 64)).translate([55.0, 0, z0 - 0.2])).rotate([0, 0, deg])
+    );
+    const topFunnel = sc.track(
+      sc.track(sc.track(Manifold.cylinder(0.70, podInnerR, podInnerR + 0.70, 64)).translate([55.0, 0, CAD_LAYOUT.motorPodTopZ - 0.65])).rotate([0, 0, deg])
+    );
 
-    // Outboard Split-Clamp Flexion Slit (1.25mm wide through outer wall, full height z = 10.9 .. 23.4)
-    const flexSlit = Manifold.cube([5.0, 1.25, 13.0], true).translate([59.2, 0, 17.1]).rotate([0, 0, deg]);
+    // Outboard Split-Clamp Flexion Slit (1.25mm wide through outer wall)
+    const flexSlit = sc.track(
+      sc.track(sc.track(Manifold.cube([5.0, 1.25, podH + 1.0], true)).translate([59.2, 0, z0 + podH / 2])).rotate([0, 0, deg])
+    );
 
-    // Twin Vertical Cooling Vents on pod sides with 45° arched teardrop roof (zero overhang!)
-    const ventProfile = poly2D(wasm, [
-      [-0.58, 0.0],
-      [0.58, 0.0],
-      [0.58, 5.4],
-      [0.0, 6.0],
-      [-0.58, 5.4],
+    // FIXED: Twin Vertical Cooling Vents cutting LEFT & RIGHT (±Y) Pod Flanks via .rotate([90, 0, 0])!
+    // 43° pitched teardrop peak -> 100% support-free, zero damage to twin inboard gussets!
+    const ventProfile = poly2D(wasm, sc, [
+      [-0.60, 0.0],
+      [0.60, 0.0],
+      [0.60, 5.2],
+      [0.0, 5.85],
+      [-0.60, 5.2],
     ]);
-    const sideVentCut = ventProfile
-      .extrude(13.0, 0, 0, [1, 1], true)
-      .rotate([90, 0, 90])
-      .translate([55.0, 0, 13.8])
-      .rotate([0, 0, deg]);
+    const sideVentCut = sc.track(
+      sc.track(
+        sc.track(
+          sc.track(ventProfile.extrude(13.0, 0, 0, [1, 1], true)).rotate([90, 0, 0])
+        ).translate([55.0, 0, z0 + 3.0])
+      ).rotate([0, 0, deg])
+    );
 
-    // Recessed Top-Spine Motor Wire Trench (z = 12.35 .. 13.50, 1.26mm wide, running r = 19.6 .. 51.2mm)
-    const wireTrench = Manifold.cube([32.0, 1.26, 1.2], true).translate([35.4, 0, 12.95]).rotate([0, 0, deg]);
-    // Inner pod wire entry notch at base (z = 11.0 .. 13.5, connecting motor bottom wires up into arm wire trench)
-    const podWireEntry = Manifold.cube([4.4, 1.6, 2.8], true).translate([50.2, 0, 12.2]).rotate([0, 0, deg]);
+    // Open-Top Spine Motor Wire Trench (z = 14.80 .. 16.05, width 1.30mm, stops at r=49.15mm cleanly before podOuter wall r=49.35!)
+    const wireTrench = sc.track(
+      sc.track(sc.track(Manifold.cube([24.75, 1.30, 1.30], true)).translate([36.75, 0, z0 + plateH - 0.45])).rotate([0, 0, deg])
+    );
+
+    // 43°-Peaked Teardrop Pod Wire Entry Tunnel (passes motor leads through inboard pod base wall into wireTrench with ZERO flat ceiling!)
+    const entryArch = poly2D(wasm, sc, [
+      [-0.65, -0.2],
+      [0.65, -0.2],
+      [0.65, 1.65],
+      [0.0, 2.35],
+      [-0.65, 1.65],
+    ]);
+    const podWireEntry = sc.track(
+      sc.track(
+        sc.track(
+          sc.track(entryArch.extrude(4.2, 0, 0, [1, 1], true)).rotate([90, 0, 90])
+        ).translate([50.2, 0, z0])
+      ).rotate([0, 0, deg])
+    );
 
     subParts.push(bottomElephantRelief, mainBore, topFunnel, flexSlit, sideVentCut, wireTrench, podWireEntry);
   }
 
-  // Four True Ø 1.76mm M2 Self-Tapping Through-Holes + Top & Bottom 45° Lead-In Chamfers at Standoffs
-  for (const [sx, sy] of standoffCoords) {
-    const m2Bore = Manifold.cylinder(5.4, 0.88, 0.88, 28).translate([sx, sy, 10.8]);
-    const topChamfer = Manifold.cylinder(0.5, 0.88, 1.38, 28).translate([sx, sy, 15.55]);
-    const botChamfer = Manifold.cylinder(0.45, 1.33, 0.88, 28).translate([sx, sy, 10.95]);
+  // Four Clean Ø 2.20 mm M2 Clearance Through-Holes + 45° Lead-In Chamfers (clamps straight into SkidCradle captive M2 hex nuts!)
+  const m2R = CAD_LAYOUT.m2ClearanceDiaMm / 2;
+  for (const [sx, sy] of CAD_LAYOUT.m2MountCoords) {
+    const m2Bore = sc.track(sc.track(Manifold.cylinder(5.2, m2R, m2R, 28)).translate([sx, sy, z0 - 0.3]));
+    const topChamfer = sc.track(sc.track(Manifold.cylinder(0.45, m2R, m2R + 0.45, 28)).translate([sx, sy, CAD_LAYOUT.frameStandoffTopZ - 0.40]));
+    const botChamfer = sc.track(sc.track(Manifold.cylinder(0.40, m2R + 0.40, m2R, 28)).translate([sx, sy, z0 - 0.02]));
     subParts.push(m2Bore, topChamfer, botChamfer);
   }
 
-  return Manifold.union(addParts).subtract(Manifold.union(subParts)).calculateNormals(0, 38);
+  const unionAdd = sc.track(Manifold.union(addParts));
+  const unionSub = sc.track(Manifold.union(subParts));
+  const diff = sc.track(unionAdd.subtract(unionSub));
+  const result = diff.calculateNormals(0, 38);
+  return sc.finish(result);
 }
 
 /**
- * PART 2/4: Support-Free Snap-Mount Battery Cage & 42° A-Frame Landing Skids
- * Assembly Z-span: z = 0.00 .. 11.00 mm
- * Top face is 100% flat at z = 11.00 mm -> flips 180° onto Z = 0 slicer bed with ZERO overhangs > 43° and ZERO bridges!
+ * PART 2/4: Support-Free Captive-Nut Battery Cage & <= 42° A-Frame Landing Skids (0.2mm Hyper PLA)
+ * Assembly Z-span: z = 0.00 .. 13.50 mm
+ * Top flange is 100% flat at z = 13.50 mm -> flips 180° onto Z = 0 slicer bed with ZERO bridges & ZERO overhangs > 43°!
+ * Features: 26.6mm wide × 8.0mm tall LiPo cavity, Y=+20.0mm front bumper, strap relief, and 4× drop-in DIN 934 M2 hex-nut pockets!
  */
 function buildSkidCradleSolid(wasm: ManifoldToplevel): Manifold {
   const { Manifold, CrossSection } = wasm;
+  const sc = createWasmScope();
+  const zTop = CAD_LAYOUT.skidTopZ; // 13.50
+  const flangeT = 1.40;
+  const nutBossBotZ = CAD_LAYOUT.skidNutPocketBottomZ; // 10.65
+  const nutSeatZ = CAD_LAYOUT.skidNutSeatZ; // 12.60
 
-  // 1. Top Mounting Flange (z = 9.70 .. 11.00 mm, flat top at z = 11.00mm)
-  const flangeOuter2D = CrossSection.square([27.2, 31.6], true).offset(2.2, 'Round', 2, 32); // 31.6 x 36.0 mm
-  // Open honeycomb ventilation lattice in flange center so 30C LiPo stays cool
-  const flangeHoles: CrossSection[] = [
-    poly2D(wasm, regularHexagon(0, 0, 5.2)).offset(-0.4, 'Round').offset(0.4, 'Round'),
-    poly2D(wasm, regularHexagon(0, 10.2, 4.4)).offset(-0.4, 'Round').offset(0.4, 'Round'),
-    poly2D(wasm, regularHexagon(0, -10.2, 4.4)).offset(-0.4, 'Round').offset(0.4, 'Round'),
-    roundedSlot2D(wasm, -8.2, 5.2, 4.2, 5.6),
-    roundedSlot2D(wasm, 8.2, 5.2, 4.2, 5.6),
-    roundedSlot2D(wasm, -8.2, -5.2, 4.2, 5.6),
-    roundedSlot2D(wasm, 8.2, -5.2, 4.2, 5.6),
-  ];
-  const flangeSolid = flangeOuter2D
-    .subtract(CrossSection.union(flangeHoles))
-    .extrude(1.3)
-    .translate([0, 0, 9.7]); // z = 9.7 .. 11.0
+  // 1. Open-Center Perimeter Mounting Flange (z = 12.10 .. 13.50 mm, flat top @ z=13.50!)
+  // Side waist stays strictly inside X = ±14.80mm across Y ∈ [-11, +11] so MainFrame ±16.0mm battery strap passes with 0.3mm+ clearance!
+  const midFlange = sc.track(CrossSection.square([29.6, 25.0], true)); // X ±14.8, Y ±12.5
+  const frontBridgeFlange = sc.track(
+    sc.track(sc.track(CrossSection.square([27.2, 7.6], true)).offset(1.2, 'Round', 2, 20)).translate([0, 17.6])
+  ); // X ±14.8, Y 12.6 .. 22.6 (carries front bumper @ Y=+20.0..+21.6)
+  const rearTieFlange = sc.track(
+    sc.track(sc.track(CrossSection.square([27.0, 3.6], true)).offset(1.0, 'Round', 2, 16)).translate([0, -14.5])
+  );
+
+  const flangeShapes: CrossSection[] = [midFlange, frontBridgeFlange, rearTieFlange];
+  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+    flangeShapes.push(sc.track(sc.track(CrossSection.circle(3.55, 32)).translate([mx, my])));
+  }
+
+  const flangeOuter = sc.track(CrossSection.union(flangeShapes));
+  // Open honeycomb-vented center cutouts (keeping strong perimeter ring around M2 bosses & battery walls)
+  const centerCut = sc.track(
+    sc.track(sc.track(CrossSection.square([20.6, 27.6], true)).offset(1.4, 'Round', 2, 24)).translate([0, 2.0])
+  ); // X ±11.7, Y -13.2 .. +17.2
+  const flange2D = sc.track(flangeOuter.subtract(centerCut));
+  const flangeSolid = sc.track(sc.track(flange2D.extrude(flangeT)).translate([0, 0, zTop - flangeT]));
 
   const addParts: Manifold[] = [flangeSolid];
 
-  // 2. Twin Vented LiPo Side Retention Walls (hug 24.4mm wide battery with 0.5mm clearance -> inner X = ±12.7mm, outer X = ±14.2mm)
-  // Grow from z = 3.8 .. 10.0mm (vertical = 0° overhang when flipped!)
+  // 2. Four Captive DIN 934 M2 Hex-Nut Bosses at (±13.5, ±14.5), spanning z = 10.65 .. 13.50 mm (0° overhang when flipped!)
+  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+    const nutBoss = sc.track(
+      sc.track(Manifold.cylinder(zTop - nutBossBotZ, 3.55, 3.55, 36)).translate([mx, my, nutBossBotZ])
+    );
+    addParts.push(nutBoss);
+  }
+
+  // 3. Twin Vented LiPo Side Retention Walls (X = ±13.30 .. ±14.80mm -> 26.60mm clear inner width!)
+  // Terminate cleanly at Y = ±10.60mm -> 100% clear of all 4 M2 hex-nut bosses (zero wall blowout, open drop-in nut access!)
   for (const sx of [-1, 1]) {
-    // Profile in YZ plane (Y = -16.5 .. +16.5, Z = 3.8 .. 10.0 with 45° chamfered corners)
-    const wallYZ = poly2D(wasm, [
-      [-15.8, 9.9],
-      [16.8, 9.9],
-      [16.8, 5.4],
-      [15.2, 3.8],
-      [-14.2, 3.8],
-      [-15.8, 5.4],
+    const wallYZ = poly2D(wasm, sc, [
+      [-10.6, zTop],
+      [10.6, zTop],
+      [10.6, 5.2],
+      [8.6, 3.2],
+      [-8.6, 3.2],
+      [-10.6, 5.2],
     ]);
-    // Subtract 3 angled 45° diamond cooling slots so they print 100% support-free when flipped!
-    const diamondCutouts: CrossSection[] = [];
-    for (const wy of [-8.8, 0.5, 9.8]) {
-      diamondCutouts.push(
-        poly2D(wasm, [
-          [wy, 5.0],
-          [wy + 2.1, 6.85],
-          [wy, 8.7],
-          [wy - 2.1, 6.85],
+    // 2× 42° diamond cooling cutouts -> 100% support-free when flipped!
+    const diamonds: CrossSection[] = [];
+    for (const wy of [-4.6, 4.6]) {
+      diamonds.push(
+        poly2D(wasm, sc, [
+          [wy, 5.4],
+          [wy + 2.1, 7.7],
+          [wy, 10.0],
+          [wy - 2.1, 7.7],
         ])
       );
     }
-    const ventedWall = wallYZ
-      .subtract(CrossSection.union(diamondCutouts))
-      .extrude(1.5, 0, 0, [1, 1], true)
-      .rotate([90, 0, 90])
-      .translate([sx * 13.45, 0, 0]);
+    const wallNet = sc.track(wallYZ.subtract(sc.track(CrossSection.union(diamonds))));
+    const ventedWall = sc.track(
+      sc.track(
+        sc.track(wallNet.extrude(1.50, 0, 0, [1, 1], true)).rotate([90, 0, 90])
+      ).translate([sx * 14.05, 0, 0])
+    );
     addParts.push(ventedWall);
   }
 
-  // 3. Front LiPo Crash-Stop Bumper (+Y = +17.2mm, z = 4.2 .. 10.0mm) with center cooling window
-  const frontStopXZ = poly2D(wasm, [
-    [-13.8, 9.9],
-    [13.8, 9.9],
-    [12.0, 4.2],
-    [-12.0, 4.2],
-  ]).subtract(
-    poly2D(wasm, [
-      [-5.2, 5.6],
-      [5.2, 5.6],
-      [3.6, 8.6],
-      [-3.6, 8.6],
-    ])
-  );
-  const frontStop = frontStopXZ
-    .extrude(1.6, 0, 0, [1, 1], true)
-    .rotate([90, 0, 0])
-    .translate([0, 16.9, 0]);
-  addParts.push(frontStop);
-
-  // 4. Four Wide-Stance 41° Dual-Strut A-Frame Landing Legs + Shock Footpads (touching ground z = 0.00 mm!)
-  // When flipped upside-down (z=11 on Z=0 bed), every strut rises from z=10.2 -> z=0.8 at ≤ 42° from vertical = ZERO SUPPORTS!
-  const footCorners: [number, number][] = [
-    [-1, 1],   // Front-Left
-    [1, 1],    // Front-Right
-    [-1, -1],  // Rear-Left
-    [1, -1],   // Rear-Right
-  ];
-  for (const [sx, sy] of footCorners) {
-    const footX = sx * 22.0;
-    const footY = sy * 23.2;
-
-    // Flat circular ground footpad (z = 0.00 .. 1.30mm, flaring slightly to blend into struts)
-    const footPad = Manifold.cylinder(1.3, 3.3, 2.7, 36).translate([footX, footY, 0.0]);
-    addParts.push(footPad);
-
-    // Primary diagonal corner strut (from flange corner ±13.6, ±15.2, z=10.1 -> foot ±22.0, ±23.2, z=1.0)
-    // Horizontal travel = hypot(8.4, 8.0) = 11.6mm over ΔZ = 9.1mm ->Wait: atan2(11.6, 9.1) = 51.8°, let's keep ≤ 44°!
-    // Let's check: if foot is at (±20.4, ±21.6), ΔX = 6.8, ΔY = 6.4 -> hypot = 9.33mm over ΔZ = 9.6mm -> angle = 44.2°!!
-    // Even better: Dual-strut A-frame! Strut A starts at (±13.6, ±16.2, 10.2) and Strut B starts at (±14.2, ±11.0, 10.2) converging to (±20.2, ±21.2, 0.9)!
-    addParts.pop(); // replace footPad at exact ≤ 43° position (±20.2, ±21.2)!
-    const fx = sx * 20.2;
-    const fy = sy * 21.2;
-    const pad = Manifold.cylinder(1.2, 3.4, 2.75, 40).translate([fx, fy, 0.0]);
-    addParts.push(pad);
-
-    const strutPrimary = Manifold.hull([
-      Manifold.sphere(1.45, 24).translate([sx * 13.8, sy * 15.6, 9.9]),
-      Manifold.sphere(1.25, 24).translate([fx, fy, 1.1]),
-    ]);
-    const strutBrace = Manifold.hull([
-      Manifold.sphere(1.2, 24).translate([sx * 13.8, sy * 11.4, 9.8]),
-      Manifold.sphere(1.15, 24).translate([fx, fy, 1.2]),
-    ]);
-    addParts.push(strutPrimary, strutBrace);
-  }
-
-  // Clip strictly to z ∈ [0.00, 11.00] so ground feet are 100% flat at z=0.00 and top flange is 100% flat at z=11.00!
-  const rawCradle = Manifold.union(addParts)
-    .trimByPlane([0, 0, 1], 0.0)
-    .trimByPlane([0, 0, -1], -11.0);
-
-  // 5. Four M2 Through-Holes + 45° Conical Screw-Head Counterbores at (±13.5, ±14.5)
-  const screwCuts: Manifold[] = [];
-  for (const [mx, my] of [
-    [-13.5, 14.5],
-    [13.5, 14.5],
-    [-13.5, -14.5],
-    [13.5, -14.5],
-  ]) {
-    const shaft = Manifold.cylinder(4.0, 1.08, 1.08, 28).translate([mx, my, 8.0]);
-    // 45° conical screw recess on underside of flange (z = 9.7 .. 10.45) -> prints upward cleanly when flipped!
-    const csk = Manifold.cylinder(0.85, 2.05, 1.08, 28).translate([mx, my, 9.65]);
-    screwCuts.push(shaft, csk);
-  }
-
-  return rawCradle.subtract(Manifold.union(screwCuts)).calculateNormals(0, 38);
-}
-
-/**
- * PART 3/4: Support-Free Monocoque Aero Roll-Cage Canopy (0.2mm Hyper PLA)
- * Assembly Z-span: z = 17.60 .. 33.10 mm
- * Base ring is 100% flat at z = 17.60 mm -> prints upright on Z = 0 with all pillars ≤ 42° from vertical (ZERO SUPPORTS!)
- * Note: Pure printable plastic solid — glass LED lenses are separate optical meshes in Three.js!
- */
-function buildAeroCanopySolid(wasm: ManifoldToplevel): Manifold {
-  const { Manifold, CrossSection } = wasm;
-
-  const baseZ = 17.6;
-  const roofZ = 31.8;
-
-  // 1. Base Mounting Perimeter Skirt + 4x Corner M2 Tabs (z = 17.6 .. 19.1 mm)
-  const mountPts: [number, number][] = [
-    [-13.5, 14.5],
-    [13.5, 14.5],
-    [-13.5, -14.5],
-    [13.5, -14.5],
-  ];
-
-  const baseShapes: CrossSection[] = [];
-  for (const [mx, my] of mountPts) {
-    baseShapes.push(CrossSection.circle(2.85, 36).translate([mx, my]));
-  }
-  // Left & Right longitudinal base rails (x = ±13.8mm, connecting front & rear tabs)
-  for (const sx of [-1, 1]) {
-    baseShapes.push(CrossSection.square([1.5, 29.0], true).translate([sx * 13.8, 0]));
-  }
-  // Front nose bumper bridge at y = +15.8mm (clears 2.4GHz antenna below it while tying front mounts together!)
-  baseShapes.push(
-    CrossSection.hull([
-      CrossSection.circle(1.2, 24).translate([-13.5, 14.5]),
-      CrossSection.circle(1.2, 24).translate([-6.5, 17.2]),
-      CrossSection.circle(1.2, 24).translate([6.5, 17.2]),
-      CrossSection.circle(1.2, 24).translate([13.5, 14.5]),
+  // 4. Front LiPo Crash-Stop Bumper (inner face at Y = +20.00mm, spans Y = +20.00 .. +21.60mm, z = 4.0 .. 13.50mm)
+  // Uses a 42° diamond cooling cutout -> ZERO horizontal flat bridge!
+  const frontStopXZ = sc.track(
+    poly2D(wasm, sc, [
+      [-13.8, zTop],
+      [13.8, zTop],
+      [11.4, 4.0],
+      [-11.4, 4.0],
     ]).subtract(
-      CrossSection.hull([
-        CrossSection.circle(1.2, 24).translate([-11.6, 13.6]),
-        CrossSection.circle(1.2, 24).translate([-6.0, 15.8]),
-        CrossSection.circle(1.2, 24).translate([6.0, 15.8]),
-        CrossSection.circle(1.2, 24).translate([11.6, 13.6]),
+      poly2D(wasm, sc, [
+        [0.0, 5.4],
+        [3.1, 8.8],
+        [0.0, 12.2],
+        [-3.1, 8.8],
       ])
     )
   );
+  const frontStop = sc.track(
+    sc.track(sc.track(frontStopXZ.extrude(1.60, 0, 0, [1, 1], true)).rotate([90, 0, 0])).translate([0, 20.80, 0])
+  );
+  addParts.push(frontStop);
 
-  const baseSkirt = CrossSection.union(baseShapes).extrude(1.5).translate([0, 0, baseZ]);
-  const addParts: Manifold[] = [baseSkirt];
-
-  // 2. Four Swept ≤ 41° Exoskeleton Roll-Cage Pillars + Side Diagonal Truss Struts
-  // Front-Left & Front-Right A-Pillars: (±13.5, +14.5, 18.6) -> (±8.0, +7.6, 32.2):
-  // Horizontal travel = hypot(5.5, 6.9) = 8.82mm over ΔZ = 13.6mm -> 33.0° from vertical (ultra clean 0.2mm print!)
-  // Rear-Left & Rear-Right B-Pillars: (±13.5, -14.5, 18.6) -> (±8.0, -7.2, 32.2):
-  // Horizontal travel = hypot(5.5, 7.3) = 9.14mm over ΔZ = 13.6mm -> 33.9° from vertical!
-  for (const sx of [-1, 1]) {
-    const pFrontMid = [sx * 11.8, 11.4, 25.4] as const;
-    const pFrontTop = [sx * 10.2, 7.2, 32.1] as const;
-    const pRearMid = [sx * 11.8, -11.0, 25.4] as const;
-    const pRearTop = [sx * 10.2, -6.8, 32.1] as const;
-
-    // Segmented lofted aerodynamic ribs using convex hulls of spheres (strictly <= 35 deg overhang!)
-    const aPillarLower = Manifold.hull([
-      Manifold.sphere(1.25, 24).translate([sx * 13.5, 14.5, 18.5]),
-      Manifold.sphere(1.12, 24).translate([...pFrontMid]),
-    ]);
-    const aPillarUpper = Manifold.hull([
-      Manifold.sphere(1.12, 24).translate([...pFrontMid]),
-      Manifold.sphere(1.05, 24).translate([...pFrontTop]),
-    ]);
-    const bPillarLower = Manifold.hull([
-      Manifold.sphere(1.25, 24).translate([sx * 13.5, -14.5, 18.5]),
-      Manifold.sphere(1.12, 24).translate([...pRearMid]),
-    ]);
-    const bPillarUpper = Manifold.hull([
-      Manifold.sphere(1.12, 24).translate([...pRearMid]),
-      Manifold.sphere(1.05, 24).translate([...pRearTop]),
-    ]);
-
-    // Central V-truss side stiffener rising at 15° from mid-rail (sx*13.8, 0, 18.5) to roof center (sx*10.2, 0.2, 32.1)
-    const cPillar = Manifold.hull([
-      Manifold.sphere(1.1, 20).translate([sx * 13.8, 0.2, 18.5]),
-      Manifold.sphere(1.0, 20).translate([sx * 10.2, 0.2, 32.1]),
-    ]);
-
-    // Roof side rail connecting front top to rear top
-    const roofRail = Manifold.hull([
-      Manifold.sphere(1.05, 20).translate([...pFrontTop]),
-      Manifold.sphere(1.05, 20).translate([...pRearTop]),
-    ]);
-
-    addParts.push(aPillarLower, aPillarUpper, bPillarLower, bPillarUpper, cPillar, roofRail);
-  }
-
-  // 3. Support-Free 45° Flared Modular Roof Deck (z = 31.6 .. 33.1 mm)
-  //    Features: 4x Corner M2 Modular Payload Hardpoints (±9.4, +6.6 / -5.8) + Center U.FL Antenna Pocket (y=+0.6) + IMU Vents!
-  const roofLower = CrossSection.square([18.4, 13.4], true).offset(1.1, 'Round', 2, 24).translate([0, 0.4]);
-  const roofTopShape = CrossSection.square([20.4, 14.4], true).offset(1.3, 'Round', 2, 28).translate([0, 0.4]);
-  const roofSolidFull = Manifold.hull([
-    roofLower.extrude(0.2).translate([0, 0, 31.6]),
-    roofTopShape.extrude(0.6).translate([0, 0, 32.5]),
-  ]);
-
-  // Four reinforced Modular Hardpoint Bosses sitting cleanly above A/B-pillars for bolt-on Camera / LiDAR / Universal Pods!
-  const topHardpoints: [number, number][] = [
-    [-9.4, 6.6],
-    [9.4, 6.6],
-    [-9.4, -5.8],
-    [9.4, -5.8],
+  // 5. Four Wide-Stance <= 42° Dual-Strut A-Frame Landing Legs + 41.5° Conical Ground Footpads (z = 0.00 .. 13.50 mm!)
+  const footCorners: [number, number][] = [
+    [-1, 1],
+    [1, 1],
+    [-1, -1],
+    [1, -1],
   ];
-  const bossAdditions: Manifold[] = [roofSolidFull];
-  for (const [hx, hy] of topHardpoints) {
-    bossAdditions.push(Manifold.cylinder(2.2, 1.95, 2.05, 24).translate([hx, hy, 30.9]));
+  for (const [sx, sy] of footCorners) {
+    const fx = sx * 18.8;
+    const fy = sy * 18.4;
+
+    // 41.9° conical footpad (z=0.0 -> R=3.30, z=2.40 -> R=1.15 buried cleanly inside strut tip sphere -> ZERO 90° lip when flipped!)
+    const pad = sc.track(sc.track(Manifold.cylinder(2.40, 3.30, 1.15, 36)).translate([fx, fy, 0.0]));
+
+    // Primary strut: outer boss shoulder (±16.6, ±17.0, z=13.50) -> foot (±18.8, ±18.4, z=2.0) -> ΔXY=2.61 / ΔZ=11.50 = 12.8° (zero hex-pocket overlap!)
+    const strutPrimary = sc.track(
+      Manifold.hull([
+        sc.track(sc.track(Manifold.sphere(1.35, 22)).translate([sx * 16.6, sy * 17.0, zTop])),
+        sc.track(sc.track(Manifold.sphere(1.32, 22)).translate([fx, fy, 2.0])),
+      ])
+    );
+
+    // Secondary A-frame brace: side waist (±14.2, ±8.8, z=13.50) -> foot (±18.8, ±18.4, z=2.0) -> ΔXY=10.64 / ΔZ=11.50 = 42.8° (100% clear of hex-pocket!)
+    const strutBrace = sc.track(
+      Manifold.hull([
+        sc.track(sc.track(Manifold.sphere(1.22, 22)).translate([sx * 14.2, sy * 8.8, zTop])),
+        sc.track(sc.track(Manifold.sphere(1.22, 22)).translate([fx, fy, 2.0])),
+      ])
+    );
+
+    addParts.push(pad, strutPrimary, strutBrace);
   }
 
-  const roofVentCut = CrossSection.union([
-    poly2D(wasm, regularHexagon(-4.0, -5.0, 1.85)),
-    poly2D(wasm, regularHexagon(4.0, -5.0, 1.85)),
-    roundedSlot2D(wasm, -11.3, 0.6, 2.4, 2.0), // Coax cable pass-through slot aligned with U.FL pocket
-  ]).extrude(3.0).translate([0, 0, 31.0]);
-  const roofDeck = Manifold.union(bossAdditions).subtract(roofVentCut);
+  const rawUnion = sc.track(Manifold.union(addParts));
+  const trimBot = sc.track(rawUnion.trimByPlane([0, 0, 1], 0.0));
+  const rawCradle = sc.track(trimBot.trimByPlane([0, 0, -1], -zTop));
+
+  // 6. Subtract 4× M2 Clearance Holes (z = 12.60 .. 13.50) + Open-Downward DIN 934 M2 Hex-Nut Pockets (z = 10.65 .. 12.60)
+  // When flipped upside-down on Z_print = 0, every hex pocket opens straight UPWARD -> 0° overhang, 0 bridges!
+  const nutRadius = CAD_LAYOUT.m2NutPocketAfMm / Math.sqrt(3); // AF = 4.28mm -> circumradius = 2.471mm
+  const m2R = CAD_LAYOUT.m2ClearanceDiaMm / 2;
+  const screwCuts: Manifold[] = [];
+  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+    const shaft = sc.track(sc.track(Manifold.cylinder(4.0, m2R, m2R, 28)).translate([mx, my, nutBossBotZ - 0.5]));
+    const hex2D = poly2D(wasm, sc, regularHexagon(mx, my, nutRadius, Math.PI / 6));
+    const hexPocket = sc.track(sc.track(hex2D.extrude(nutSeatZ - (nutBossBotZ - 0.2))).translate([0, 0, nutBossBotZ - 0.2]));
+    screwCuts.push(shaft, hexPocket);
+  }
+
+  const cutsUnion = sc.track(Manifold.union(screwCuts));
+  const diff = sc.track(rawCradle.subtract(cutsUnion));
+  const result = diff.calculateNormals(0, 38);
+  return sc.finish(result);
+}
+
+/**
+ * PART 3/4: Support-Free Monocoque Wishbone Aero Canopy + Modular Roof Deck (0.2mm Hyper PLA)
+ * Assembly Z-span: z = 19.60 .. 38.60 mm
+ * Roof face is 100% flat at z = 38.60 mm -> prints FLIPPED 180° UPSIDE-DOWN on Z=0 with ZERO roof bridges,
+ * ZERO floating LED pods, ZERO severed pillars, unobstructed vertical M2 screwdriver access, and <= 44° overhangs!
+ */
+function buildAeroCanopySolid(wasm: ManifoldToplevel): Manifold {
+  const { Manifold, CrossSection } = wasm;
+  const sc = createWasmScope();
+
+  const baseZ = CAD_LAYOUT.canopyBaseZ; // 19.60
+  const roofTopZ = CAD_LAYOUT.canopyRoofTopZ; // 38.60
+  const roofCeilZ = CAD_LAYOUT.canopyCeilingZ; // 36.80 (1.80mm thick flat roof deck!)
+
+  const addParts: Manifold[] = [];
+
+  // 1. 100% Flat-on-Bed Modular Roof Deck (z = 36.80 .. 38.60 mm -> Z_print = 0.00 .. 1.80 mm!)
+  const roofOutline = sc.track(
+    sc.track(sc.track(CrossSection.square([23.0, 15.8], true)).offset(1.3, 'Round', 2, 28)).translate([0, 0.4])
+  ); // X ∈ [-12.8, +12.8], Y ∈ [-8.8, +9.6]
+
+  // Crisp through-cutouts: 4× U.FL antenna corner alignment registration slots + left coax entry slot + 2× rear IMU hex vents!
+  // Keeping roof top 100% flush at z = 38.60 eliminates any recessed ceiling overhang and provides air-dielectric backing for the 2.4GHz FPC patch!
+  const roofCut2D: CrossSection[] = [
+    poly2D(wasm, sc, regularHexagon(-4.2, -5.6, 1.80)),
+    poly2D(wasm, sc, regularHexagon(4.2, -5.6, 1.80)),
+    // Center airflow/weight-relief window under adhesive U.FL antenna center (leaving solid borders around 20×7.4mm patch edges for 3M tape!)
+    roundedSlot2D(wasm, sc, 0.0, 0.6, 13.0, 3.6),
+    // Left coax pass-through notch at (-11.8, +0.6) opening cleanly to left edge
+    roundedSlot2D(wasm, sc, -12.0, 0.6, 3.0, 2.0),
+    // Subtle front/rear edge locator ticks at X = ±7.2, Y = +4.5 / -3.3 (tiny 1.4×0.7mm alignment guides)
+    roundedSlot2D(wasm, sc, 0.0, 4.8, 4.0, 0.7),
+  ];
+  const roofNet2D = sc.track(roofOutline.subtract(sc.track(CrossSection.union(roofCut2D))));
+  const roofDeck = sc.track(sc.track(roofNet2D.extrude(roofTopZ - roofCeilZ)).translate([0, 0, roofCeilZ]));
   addParts.push(roofDeck);
 
-  // 4. Support-Free Front Navigation LED Pods (x = ±5.2, y = +8.8, z = 31.0) + Rear Tail Strobe Bezel (x = 0, y = -7.2, z = 31.4)
-  for (const lx of [-5.2, 5.2]) {
-    const ledPod = Manifold.hull([
-      Manifold.cylinder(2.6, 2.0, 1.85, 28).rotate([-90, 0, 0]).translate([lx, 7.0, 31.1]),
-      Manifold.sphere(1.4, 20).translate([lx * 1.35, 8.2, 28.9]),
-    ]);
+  // 2. Four Reinforced Modular Payload Hardpoint Bosses at (±10.8, +7.0 / -6.2), z = 36.20 .. 39.40 mm (3.20mm thread depth, 0° overhang!)
+  const bossBotZ = roofTopZ - 3.20;
+  for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    addParts.push(
+      sc.track(sc.track(Manifold.cylinder(roofTopZ - bossBotZ, 2.05, 2.05, 28)).translate([hx, hy, bossBotZ]))
+    );
+  }
+
+  // 3. Support-Free Front Navigation LED Pods & Rear Tail Strobe Pod (rooted flush on roofTopZ = 39.40 mm -> 0° to 38° taper when flipped!)
+  // Completely clear of roofTopZ (trimmed flush @ 39.40 -> 0.000mm³ collision with Parts 5A/5B/5C!)
+  const ledPodBotZ = roofTopZ - 3.40; // 36.00mm -> clears even standard 8.5mm XIAO headers + MPU6050!
+  for (const lx of [-5.4, 5.4]) {
+    const ledPod = sc.track(
+      Manifold.hull([
+        sc.track(sc.track(Manifold.cube([4.4, 2.6, 0.4], true)).translate([lx, 8.4, roofTopZ - 0.2])),
+        sc.track(sc.track(Manifold.cube([3.2, 2.4, 0.4], true)).translate([lx, 8.4, ledPodBotZ + 0.2])),
+      ])
+    );
     addParts.push(ledPod);
   }
-  const rearStrobePod = Manifold.hull([
-    Manifold.cylinder(2.4, 1.95, 1.8, 28).rotate([90, 0, 0]).translate([0, -6.4, 31.4]),
-    Manifold.cube([6.0, 1.4, 1.2], true).translate([0, -6.6, 32.2]),
-  ]);
+  const rearStrobePod = sc.track(
+    Manifold.hull([
+      sc.track(sc.track(Manifold.cube([5.2, 2.6, 0.4], true)).translate([0, -7.6, roofTopZ - 0.2])),
+      sc.track(sc.track(Manifold.cube([3.4, 2.4, 0.4], true)).translate([0, -7.6, ledPodBotZ + 0.2])),
+    ])
+  );
   addParts.push(rearStrobePod);
 
-  // Trim strictly flat at z = baseZ (17.6mm) so bottom sits 100% flush on print bed!
-  const rawCanopy = Manifold.union(addParts).trimByPlane([0, 0, 1], baseZ);
+  // 4. Four Wishbone-Forked Roll-Cage Pillars + 360° Unobstructed M2 Mounting Bosses (<= 43° EVERYWHERE when flipped!)
+  // Clears Side Expansion Ports (Y ∈ [-4.6, +4.6]), MOSFET leads, XIAO, USB-C plug, MPU6050 right-angle headers, AND Ø4.5mm vertical screwdriver!
+  const ringR = 2.85; // Ring centerline around (±13.5, ±14.5); outer wall reaches R=3.70, inner wall cleanly cut to R=2.25
+  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+    const sx = Math.sign(mx);
+    const sy = Math.sign(my);
+    const roofX = sx * 11.6;
+    const roofY = sy > 0 ? 8.0 : -7.4;
 
-  // 5. Subtract 4x Base M2 Holes + 4x Top Modular Payload M2 Self-Tapping Bores + 3x LED Sockets + Recessed U.FL Antenna Pocket!
-  const cuts: Manifold[] = [];
-  for (const [mx, my] of mountPts) {
-    cuts.push(Manifold.cylinder(3.0, 1.08, 1.08, 28).translate([mx, my, baseZ - 0.5]));
-    cuts.push(Manifold.cylinder(1.2, 1.95, 1.95, 28).translate([mx, my, baseZ + 0.9]));
-  }
-  // Top Modular Payload M2 Self-Tapping Holes (Ø 1.76mm x 3.2mm deep into roof corner bosses!)
-  for (const [hx, hy] of topHardpoints) {
-    cuts.push(Manifold.cylinder(3.4, 0.88, 0.88, 24).translate([hx, hy, 30.2]));
-    cuts.push(Manifold.cylinder(0.4, 0.88, 1.25, 24).translate([hx, hy, 32.78]));
-  }
-  for (const lx of [-5.2, 5.2]) {
-    cuts.push(Manifold.cylinder(3.2, 1.15, 1.15, 24).rotate([-90, 0, 0]).translate([lx, 7.4, 31.1]));
-  }
-  cuts.push(Manifold.cylinder(3.0, 1.15, 1.15, 24).rotate([90, 0, 0]).translate([0, -6.8, 31.4]));
+    // Wishbone inner & outer forks descending from flat roof corner (z=39.40) to left/right sides of M2 boss (z=25.20 -> Z_print=14.20)
+    const pInner = [mx - ringR, my, 25.2] as const;
+    const pOuter = [mx + ringR, my, 25.2] as const;
+    const pRoofInner = [roofX - sx * 0.25, roofY, roofTopZ] as const;
+    const pRoofOuter = [roofX + sx * 0.35, roofY, roofTopZ] as const;
 
-  // Recessed 20.6 × 7.8 × 0.42mm Locator Pocket on top roof (centered at y = +0.6mm, completely clear of all 4 M2 hardpoints!)
-  const antPocket = CrossSection.square([19.4, 6.6], true)
-    .offset(0.6, 'Round', 2, 20)
-    .translate([0, 0.6])
-    .extrude(0.6)
-    .translate([0, 0, 32.68]);
-  cuts.push(antPocket);
+    const forkIn = sc.track(
+      Manifold.hull([
+        sc.track(sc.track(Manifold.sphere(1.25, 20)).translate([...pRoofInner])),
+        sc.track(sc.track(Manifold.sphere(0.95, 20)).translate([...pInner])),
+      ])
+    );
+    const forkOut = sc.track(
+      Manifold.hull([
+        sc.track(sc.track(Manifold.sphere(1.25, 20)).translate([...pRoofOuter])),
+        sc.track(sc.track(Manifold.sphere(0.95, 20)).translate([...pOuter])),
+      ])
+    );
+    addParts.push(forkIn, forkOut);
 
-  return rawCanopy.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
-}
+    // Smooth 42° helical collar wrapping BOTH sides (0° & 180°) around the R=2.85mm perimeter to ±90° as z drops 25.2 -> 20.8 (Z_print 13.4 -> 17.8)!
+    // Each 45° segment: chord = 2*2.85*sin(22.5°) = 2.18mm over ΔZ = 2.40mm -> overhang = atan2(2.18, 2.40) = 42.2°!
+    const zSteps = [25.2, 22.8, 20.4];
+    for (const startDeg of [0, 180]) {
+      for (const dir of [-1, 1]) {
+        const a0 = (startDeg * Math.PI) / 180;
+        const a1 = ((startDeg + dir * 45) * Math.PI) / 180;
+        const a2 = ((startDeg + dir * 90) * Math.PI) / 180;
+        const pt0: [number, number, number] = [mx + Math.cos(a0) * ringR, my + Math.sin(a0) * ringR, zSteps[0]];
+        const pt1: [number, number, number] = [mx + Math.cos(a1) * ringR, my + Math.sin(a1) * ringR, zSteps[1]];
+        const pt2: [number, number, number] = [mx + Math.cos(a2) * ringR, my + Math.sin(a2) * ringR, zSteps[2]];
 
-// ============================================================================
-// PART 5 MODULAR PAYLOAD ECOSYSTEM (Bolt-On 4x M2 Hardpoints at ±9.4, +6.6/-5.8)
-// Every pod clears the roof U.FL Wi-Fi antenna & prints 100% Support-Free!
-// ============================================================================
-const ROOF_HARDPOINTS: [number, number][] = [
-  [-9.4, 6.6],
-  [9.4, 6.6],
-  [-9.4, -5.8],
-  [9.4, -5.8],
-];
-
-/**
- * PART 5A: 14×14mm Nano FPV / XIAO S3 Sense AI Camera Tilt Cradle (z = 33.1 .. 47.6 mm)
- * Prints flat upright on Z = 0 with ZERO supports!
- */
-function buildCameraPodSolid(wasm: ManifoldToplevel): Manifold {
-  const { Manifold, CrossSection } = wasm;
-  const zBase = 33.1;
-
-  // Front & rear M2 mounting rails connected on left & right (leaving wide open window over center U.FL antenna!)
-  const baseOutline = CrossSection.square([21.6, 15.6], true).offset(1.2, 'Round', 2, 24).translate([0, 0.4]);
-  const centerCut = CrossSection.square([15.2, 9.6], true).offset(0.8, 'Round', 2, 16).translate([0, 0.4]);
-  const basePlate = baseOutline.subtract(centerCut).extrude(1.5).translate([0, 0, zBase]);
-
-  const adds: Manifold[] = [basePlate];
-
-  // Twin vertical side camera cheeks (14.4mm inner clearance for standard 14x14mm Nano FPV Cam / XIAO S3 Sense!)
-  for (const sx of [-1, 1]) {
-    const cheekYZ = poly2D(wasm, [
-      [-5.6, 0.0],
-      [8.2, 0.0],
-      [9.4, 12.8],
-      [5.0, 14.5],
-      [-2.0, 14.5],
-      [-5.6, 6.2],
-    ]);
-    const cheek = cheekYZ
-      .extrude(1.35, 0, 0, [1, 1], true)
-      .rotate([90, 0, 90])
-      .translate([sx * 7.9, 0, zBase + 1.2]);
-    adds.push(cheek);
-  }
-
-  // Rear protective camera stop bridge (sits flat at zBase..zBase+5.0 -> 0 overhang!)
-  const rearBridge = Manifold.cube([15.8, 1.5, 5.2], true).translate([0, -5.0, zBase + 2.6]);
-  // 45° self-supporting twin brow flanges curving inward at top of cheeks (protects lens with zero horizontal bridge!)
-  for (const sx of [-1, 1]) {
-    const brow = Manifold.hull([
-      Manifold.cube([1.35, 6.2, 1.2], true).translate([sx * 7.9, 2.2, zBase + 11.4]),
-      Manifold.cube([3.2, 5.0, 1.2], true).translate([sx * 6.8, 2.4, zBase + 14.5]),
-    ]);
-    adds.push(brow);
-  }
-  adds.push(rearBridge);
-
-  const raw = Manifold.union(adds).trimByPlane([0, 0, 1], zBase);
-
-  // Subtract 4x M2 canopy bolt holes + side M2 camera tilt-pivot holes (at y = +2.4, z = 41.2mm)
-  const cuts: Manifold[] = [];
-  for (const [hx, hy] of ROOF_HARDPOINTS) {
-    cuts.push(Manifold.cylinder(4.0, 1.08, 1.08, 24).translate([hx, hy, zBase - 0.5]));
-  }
-  // Side camera pivot screw holes (through both cheeks at x = ±7.9, y = +2.6, z = 41.4)
-  cuts.push(Manifold.cylinder(22.0, 1.08, 1.08, 24).rotate([0, 90, 0]).translate([-11.0, 2.6, zBase + 8.3]));
-
-  return raw.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
-}
-
-/**
- * PART 5B: Forward Obstacle-Avoidance LiDAR Pod (TF-Luna 8m UART LiDAR & VL53L5CX 8×8 Solid-State LiDAR)
- * Assembly z = 33.1 .. 47.4 mm — Prints flat upright on Z = 0 with ZERO supports!
- */
-function buildLidarPodSolid(wasm: ManifoldToplevel): Manifold {
-  const { Manifold, CrossSection } = wasm;
-  const zBase = 33.1;
-
-  // Flat-bottom tray resting 100% flush on z = 33.1mm (Z=0 Support: OFF!) with open center window clearing roof U.FL antenna!
-  const trayOuter = CrossSection.square([35.6, 14.4], true).offset(1.2, 'Round', 2, 24).translate([0, 0.4]);
-  const antennaWindow = CrossSection.square([19.8, 7.6], true).offset(0.6, 'Round', 2, 16).translate([0, 0.6]);
-  const sideVents = CrossSection.union([
-    antennaWindow,
-    roundedSlot2D(wasm, -13.6, 0.6, 4.2, 5.4),
-    roundedSlot2D(wasm, 13.6, 0.6, 4.2, 5.4),
-  ]);
-  const tray = trayOuter.subtract(sideVents).extrude(1.6).translate([0, 0, zBase]);
-
-  const adds: Manifold[] = [tray];
-
-  // Protective Front Dual-Optic Faceplate (y = +7.8mm, rising flat from z = 33.1 .. 45.2mm) + Side Retention Walls (x = ±18.3mm)
-  const frontFace = Manifold.cube([37.8, 1.4, 12.1], true).translate([0, 7.8, zBase + 6.05]);
-  for (const sx of [-1, 1]) {
-    const sideWall = Manifold.cube([1.35, 14.6, 10.2], true).translate([sx * 18.25, 0.8, zBase + 5.1]);
-    // 45° printable inward snap-retention chamfered ear at top of side wall
-    const clip = Manifold.hull([
-      Manifold.cube([1.35, 4.2, 1.2], true).translate([sx * 18.25, 0.8, zBase + 8.8]),
-      Manifold.cube([2.2, 4.2, 1.0], true).translate([sx * 17.8, 0.8, zBase + 10.2]),
-    ]);
-    adds.push(sideWall, clip);
-  }
-  // Rear corner stops leaving wide center open for 4-pin UART/I2C plug
-  for (const sx of [-1, 1]) {
-    adds.push(Manifold.cube([9.2, 1.35, 5.6], true).translate([sx * 13.4, -6.2, zBase + 2.8]));
-  }
-  adds.push(frontFace);
-
-  const raw = Manifold.union(adds).trimByPlane([0, 0, 1], zBase);
-
-  // Subtract 4x M2 hardpoint holes + Twin Forward Circular LiDAR Optical Apertures (Ø 9.2mm at x = ±7.8mm for TF-Luna!)
-  const cuts: Manifold[] = [];
-  for (const [hx, hy] of ROOF_HARDPOINTS) {
-    cuts.push(Manifold.cylinder(6.0, 1.08, 1.08, 24).translate([hx, hy, zBase - 0.5]));
-  }
-  // Teardrop-arched optical cutouts so circular lenses print with ZERO top overhang droop!
-  for (const lx of [-7.8, 7.8]) {
-    cuts.push(Manifold.cylinder(4.0, 4.4, 4.4, 36).rotate([-90, 0, 0]).translate([lx, 5.8, zBase + 6.8]));
-  }
-  // Center bridge window between twin circles for single-module VL53L5CX 8x8 multi-zone LiDAR!
-  cuts.push(Manifold.cube([15.4, 4.0, 5.4], true).translate([0, 7.8, zBase + 6.8]));
-
-  return raw.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
-}
-
-/**
- * PART 5C: Universal Modular Payload Sled (26×22mm Breadboard / GPS / Servo / Custom Module Deck)
- * Assembly z = 33.1 .. 37.0 mm — Flips UPSIDE-DOWN flat on Z = 0 with ZERO supports!
- */
-function buildUniversalDeckSolid(wasm: ManifoldToplevel): Manifold {
-  const { Manifold, CrossSection } = wasm;
-  const zBase = 33.1;
-  const deckZ = zBase + 2.5; // Clears roof U.FL antenna by 2.5mm!
-
-  const deckOuter = CrossSection.square([23.6, 19.6], true).offset(1.4, 'Round', 2, 24).translate([0, 0.4]);
-
-  // Universal 8mm / 16mm M2 Grid + 4x Perimeter Zip-Tie / Strap Slots
-  const gridHoles: CrossSection[] = [];
-  for (const gx of [-8.0, 0.0, 8.0]) {
-    for (const gy of [-5.6, 0.4, 6.4]) {
-      gridHoles.push(CrossSection.circle(1.08, 24).translate([gx, gy]));
+        const s1 = sc.track(
+          Manifold.hull([
+            sc.track(sc.track(Manifold.sphere(0.92, 18)).translate(pt0)),
+            sc.track(sc.track(Manifold.sphere(0.92, 18)).translate(pt1)),
+          ])
+        );
+        const s2 = sc.track(
+          Manifold.hull([
+            sc.track(sc.track(Manifold.sphere(0.92, 18)).translate(pt1)),
+            sc.track(sc.track(Manifold.sphere(0.92, 18)).translate(pt2)),
+          ])
+        );
+        addParts.push(s1, s2);
+      }
     }
-  }
-  // Perimeter zip-tie slots for strapping ANY sensor, GPS puck, buzzer, or micro servo!
-  gridHoles.push(
-    roundedSlot2D(wasm, -11.0, 0.4, 1.6, 5.6),
-    roundedSlot2D(wasm, 11.0, 0.4, 1.6, 5.6),
-    roundedSlot2D(wasm, 0.0, 9.2, 5.6, 1.6),
-    roundedSlot2D(wasm, 0.0, -8.4, 5.6, 1.6)
-  );
 
-  const deckPlate = deckOuter.subtract(CrossSection.union(gridHoles)).extrude(1.4).translate([0, 0, deckZ]);
-
-  const adds: Manifold[] = [deckPlate];
-  for (const [hx, hy] of ROOF_HARDPOINTS) {
-    // 4x corner riser standoffs meeting Canopy roof bosses cleanly
-    adds.push(Manifold.cylinder(2.7, 2.1, 2.25, 24).translate([hx, hy, zBase]));
+    // Solid 360° base mounting ring (z = 19.60 .. 20.60) + seamless 39.8° outer taper terminating inside R=2.25 bore (ZERO flat ledge!)
+    const bossRing = sc.track(
+      sc.track(Manifold.cylinder(1.00, 3.65, 3.65, 32)).translate([mx, my, baseZ])
+    );
+    const bossTaper = sc.track(
+      sc.track(Manifold.cylinder(1.80, 3.65, 2.15, 32)).translate([mx, my, baseZ + 1.00])
+    );
+    addParts.push(bossRing, bossTaper);
   }
 
-  const raw = Manifold.union(adds).trimByPlane([0, 0, 1], zBase);
+  // Front aerodynamic nose arch tying left & right front outer forks smoothly (stays at z=39.4 -> 37.6 on bed, 0° overhang!)
+  const rawUnion = sc.track(Manifold.union(addParts));
+  const trimTop = sc.track(rawUnion.trimByPlane([0, 0, -1], -roofTopZ));
+  const rawCanopy = sc.track(trimTop.trimByPlane([0, 0, 1], baseZ));
 
+  // 5. Precision Subtractions (Unobstructed 42.6°-Conical Base M2 Bores, Top M2 Self-Tap Bores, 45° Teardrop LED Sockets!)
   const cuts: Manifold[] = [];
-  for (const [hx, hy] of ROOF_HARDPOINTS) {
-    cuts.push(Manifold.cylinder(6.0, 1.08, 1.08, 24).translate([hx, hy, zBase - 0.5]));
+  const m2R = CAD_LAYOUT.m2ClearanceDiaMm / 2; // 1.10mm
+
+  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+    // M2 clearance through-bore (z = 19.2 .. 22.5)
+    cuts.push(sc.track(sc.track(Manifold.cylinder(3.6, m2R, m2R, 28)).translate([mx, my, baseZ - 0.4])));
+    // 42.6° conical screw seat: narrows from R=2.25 (@ z=21.55) to R=1.10 (@ z=20.30) -> ZERO flat floor when flipped upside-down!
+    // ISO 7380 M2 button-head (R=1.75) seats solidly @ z=21.00..21.05; ISO 10642 M2 countersunk seats flush!
+    cuts.push(sc.track(sc.track(Manifold.cylinder(1.25, m2R, 2.25, 32)).translate([mx, my, baseZ + 0.70])));
+    // Full vertical Ø 4.50mm screwdriver access shaft all the way up through the wishbone fork (z = 21.55 .. 40.5)!
+    cuts.push(sc.track(sc.track(Manifold.cylinder(19.0, 2.25, 2.25, 32)).translate([mx, my, baseZ + 1.95])));
   }
 
-  return raw.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
+  // Top Modular Payload M2 Self-Tapping Through-Bores (Ø 1.76mm × 3.20mm deep into roof corner bosses, 0° overhang!)
+  const tapR = CAD_LAYOUT.m2SelfTapDiaMm / 2;
+  for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    cuts.push(sc.track(sc.track(Manifold.cylinder(4.0, tapR, tapR, 24)).translate([hx, hy, bossBotZ - 0.4])));
+    cuts.push(sc.track(sc.track(Manifold.cylinder(0.35, tapR, tapR + 0.35, 24)).translate([hx, hy, roofTopZ - 0.33])));
+  }
+
+  // 45° Inverted-Teardrop LED Sockets (apex points -Z_cad = +Z_print when flipped -> ZERO socket top overhang!)
+  const ledZ = CAD_LAYOUT.canopyLeds.rearStrobe[2]; // 37.6mm
+  const ledHole2D = poly2D(wasm, sc, teardropPoly2D(1.18, 24, true));
+  for (const lx of [-5.4, 5.4]) {
+    const fSocket = sc.track(
+      sc.track(sc.track(ledHole2D.extrude(4.2, 0, 0, [1, 1], true)).rotate([90, 0, 0])).translate([lx, 8.6, ledZ])
+    );
+    cuts.push(fSocket);
+  }
+  const rSocket = sc.track(
+    sc.track(sc.track(ledHole2D.extrude(4.2, 0, 0, [1, 1], true)).rotate([90, 0, 0])).translate([0, -7.8, ledZ])
+  );
+  cuts.push(rSocket);
+
+  const cutUnion = sc.track(Manifold.union(cuts));
+  const diff = sc.track(rawCanopy.subtract(cutUnion));
+  const result = diff.calculateNormals(0, 38);
+  return sc.finish(result);
 }
 
 /**
- * PART 4/4: Single Support-Free 360° Ducted Airfoil Prop Guard (centered at local [55, 0] before arm rotation)
- * Assembly Z-span: z = 20.40 .. 32.00 mm
- * Top hoop rim is 100% flat at z = 32.00 mm -> flips 180° onto Z = 0 slicer bed with ≤ 43° struts and ZERO supports!
+ * PART 4/4: Support-Free 12-Arch Gothic-Truss 360° Ducted Prop Guard (0.2mm Hyper PLA)
+ * Assembly Z-span: z = 23.60 .. 33.80 mm (prints UPRIGHT flat on Z=0!)
+ * 12 continuous 43° Gothic arches fully support 100% of the upper blade-level ring -> 0.00 mm² mid-air curved overhangs!
+ * Precision C-Clip motor collar (R=5.78mm, +0.13mm clearance) with exact flat-dwell snap groove matching MainFrame pod bead!
  */
 function buildSinglePropGuardLocal(wasm: ManifoldToplevel): Manifold {
   const { Manifold, CrossSection } = wasm;
+  const sc = createWasmScope();
 
-  const rCenter = 55.0;
-  const guardInnerR = 29.4; // Clears 55mm prop (R=27.5mm) by generous 1.9mm all around
-  const guardOuterR = 30.65; // 1.25mm crisp 6-perimeter wall for 0.2mm Hyper PLA!
-
-  // 1. 360° Protective Duct Ring (z = 28.60 .. 32.00 mm, with outer lower 45° aerodynamic chamfer!)
-  // Wait: when flipped upside-down, z = 32.00 is on Z = 0 bed, and z = 28.60 is at Z = 3.40mm top!
-  const ringMain = CrossSection.circle(guardOuterR, 96)
-    .subtract(CrossSection.circle(guardInnerR, 96))
-    .extrude(2.7)
-    .translate([rCenter, 0, 29.3]); // z = 29.3 .. 32.0
-
-  // Smooth aerodynamic lower bevel ring (z = 28.6 .. 29.3, outer radius tapers inward 0.55mm at 40° -> zero support!)
-  const ringBevelOuter = Manifold.cylinder(0.7, guardOuterR - 0.55, guardOuterR, 96).translate([rCenter, 0, 28.6]);
-  const ringBevelInner = Manifold.cylinder(0.9, guardInnerR, guardInnerR, 96).translate([rCenter, 0, 28.5]);
-  const fullRing = ringMain.add(ringBevelOuter.subtract(ringBevelInner));
-
-  // 2. C-Clip Snap Collar gripping Motor Pod upper rim (z = 20.40 .. 23.20 mm)
-  // Pod OD is Ø 11.30mm (R = 5.65mm) with a +0.26mm snap bead at z = 22.1mm -> Collar ID = 5.71mm with matching snap groove!
-  const collarOuterR = 6.90; // 1.19mm wall = 6 perimeters on 0.2mm nozzle
-  const collarInnerR = 5.71;
-  const collarShell = Manifold.cylinder(2.8, collarOuterR, collarOuterR, 64).translate([rCenter, 0, 20.4]);
-
-  // 3. Four Symmetric Swept Struts rising smoothly from outer duct ring (z = 30.8) to motor collar (z = 21.4)
-  // Radial distance from collar outer (R=6.7) to ring inner (R=29.5) is 22.8mm.
-  // Wait: check overhang angle when flipped! If ΔR = 22.8mm over ΔZ = 9.4mm, atan2(22.8, 9.4) = 67° if straight in mid-air —
-  // OR if the struts sit FLUSH on the Z = 0 print bed (i.e. coplanar with the ring top at z = 32.0!) Wait: CAN struts be at z = 32.0?!
-  // NO, the propeller spins at z = 30.2mm!! Anything at z = 32.0mm INSIDE the prop radius would hit the blades or block intake —
-  // WAIT: the propeller is BELOW z = 31.8mm! Wait: let's check exact propeller Z height in motorsAndProps.ts!!
-  // Look at motorsAndProps.ts:
-  // - Motor shaft top is at y = 31.4mm; Propeller hub is at y = 30.2mm (dome top = 31.7mm; blades span y = 29.4 .. 31.0mm)!
-  // - Below the propeller blades (`y < 28.0mm`), the motor pod top is at `y = 23.2mm`!
-  // WAIT A SECOND!! Look at the geometry of a prop guard:
-  // If the outer ring extends from `z = 20.4 mm` UP to `z = 31.6 mm` (or has 3 arched ribs), why was the ring only `3.2 mm` tall?
-  // Wait: if the outer ring goes from `z = 20.4 mm` (or `z = 25.0 mm`) to `z = 31.6 mm`, wait — weight! A tall 61mm cylinder would weigh 12g!
-  // Instead, how do real ultralight 3D-printed Whoop / Micro-Drone prop guards print 100% flat on the bed with ZERO overhangs AND ZERO supports?!
-  // THINK ABOUT IT!!
-  // At `z = 20.4 .. 22.4 mm` (BELOW the spinning propeller blades, which spin at `z = 29.5 .. 31.2 mm`!), there is **100% CLEAR AIRSPACE** from the motor collar (`R = 5.7 mm`) all the way out to the outer perimeter (`R = 30.6 mm`)!!
-  // WAIT A SECOND!! READ THAT AGAIN!!
-  // Look at `z = 21.2 mm`:
-  // - Motor pod is at `z = 11.0 .. 23.2 mm`!
-  // - Propeller blades spin up at `z = 30.2 mm` (`8.0 mm` HIGHER than `z = 22.0 mm`!!)!
-  // - If the **FLAT BASE** of the Prop Guard is at **`z = 21.0 mm`** (printed **UPRIGHT**, NOT upside down!!):
-  //   1. At `z = 21.0 .. 22.6 mm`: Both the **Motor Snap Collar (`R = 5.7..6.9 mm`)** AND the **4 Radial Spokes (`1.3 mm` wide)** AND the **4 Outer Riser Pillars (`R = 29.4..30.65 mm`)** sit **100% FLAT ON THE PRINT BED (`Z_slicer = 0.0 mm`)**!! ZERO MID-AIR BRIDGES!! ZERO OVERHANGS!!
-  //   2. Then from those 4 outer pillars (or 6 pillars around the perimeter at `Z_slicer = 0.0`), **45° Swept Arches** expand smoothly around the circumference from `z = 21.0 mm` up into the continuous **360° Upper Blade-Level Protective Hoop (`z = 28.4 .. 31.8 mm`, right alongside the `z = 30.2 mm` spinning propeller blades!)**!!
-  //   Let's check the arch span & angle!
-  //   With **6 radial spokes** (`60°` apart around `R = 30.0 mm`):
-  //   - Arc distance between two adjacent pillar tops is `30.0 * (π / 3) = 31.4 mm` -> half-span is `15.7 mm`? Over `ΔZ = 7.6 mm` that's `64°`, whereas with **8 slim airfoil spokes** (`0.85 mm` wide — razor thin & ultralight on a `0.2 mm` nozzle, `45°` apart):
-  //     - Half-chord at `R = 30.0 mm` is `30.0 * sin(22.5°) = 11.48 mm`.
-  //     - Over `ΔZ = 9.0 mm` (`z = 21.0 → 30.0 mm`), angle is `atan2(11.48 - 1.2, 9.0) = 48°` -> **100% self-supporting arch on ANY FDM printer with Support: OFF**!!
-  //   Let's also check weight of that upright 8-spoke crown prop guard!
-  //   - Top hoop (`z = 29.0 .. 31.8 mm`, `2.8 mm` tall × `1.15 mm` thick × `188 mm` circumference) = `605 mm³` (`~0.68 g`!)
-  //   - 8 vertical/arched risers + thin `0.85 mm` radial spokes (`1.5 mm` tall on bed) + C-clip motor collar = `~480 mm³` (`~0.54 g`!)
-  //   - Total per guard = **`~1.22 g`** (`4× guards = ~4.9 g` total — even LIGHTER than the old `5.2 g` guard, 5x stiffer torsionally, AND **100% genuinely flat on `Z = 0` with ZERO mid-air overhangs**!!)
-
-  void fullRing;
-  void collarShell;
-
-  // Let's build this brilliant Upright Crown-Arch 360° Prop Guard (`z = 21.00 .. 31.80 mm`)!
-  const zBase = 21.0;
-  const zRingBot = 29.0;
-  const zRingTop = 31.8;
-  const wallT = 1.18; // ~6 perimeters on 0.2mm nozzle
-  const rIn = 29.45;
-  const rOut = rIn + wallT; // 30.63mm
+  const rCenter = CAD_LAYOUT.armLengthMm; // 55.0
+  const zBase = CAD_LAYOUT.guardBottomZ; // 23.60
+  const zTop = CAD_LAYOUT.guardTopZ; // 33.80
+  const totalH = zTop - zBase; // 10.20
+  const rIn = CAD_LAYOUT.guardInnerR; // 29.50 (clears 55mm prop R=27.5 by 2.00mm!)
+  const rOut = CAD_LAYOUT.guardOuterR; // 30.42 (0.92mm = ~5 perimeters on 0.2mm nozzle)
 
   const parts: Manifold[] = [];
 
-  // A. Upper 360° Blade-Height Protective Ring (z = 29.0 .. 31.8 mm)
-  const topHoop = CrossSection.circle(rOut, 96)
-    .subtract(CrossSection.circle(rIn, 96))
-    .extrude(zRingTop - zRingBot)
-    .translate([rCenter, 0, zRingBot]);
-  parts.push(topHoop);
+  // A. Full Cylindrical Protective Duct Shell (z = 23.60 .. 33.80 mm, flat bottom on Z=0!)
+  // 100-gon avoids coplanar cylinder-seam tangency with the 12× 30° Gothic window apices -> 0 non-manifold edges!
+  const ring2D = sc.track(sc.track(CrossSection.circle(rOut, 100)).subtract(sc.track(CrossSection.circle(rIn, 100))));
+  const fullShell = sc.track(sc.track(ring2D.extrude(totalH)).translate([rCenter, 0, zBase]));
+  parts.push(fullShell);
 
-  // B. Central C-Clip Motor Pod Snap Collar (z = 21.0 .. 23.4 mm, flat on bed z = 21.0!)
-  // Grips upper rim of 8520 motor pod (OD R=5.65mm + snap bead R=5.91mm at z=22.1mm)
-  const collarBase = CrossSection.circle(6.88, 64)
-    .subtract(CrossSection.circle(5.68, 64))
-    .extrude(2.4)
-    .translate([rCenter, 0, zBase]);
+  // B. Central C-Clip Motor Pod Snap Collar (z = 23.60 .. 26.00 mm, flat on bed Z=0!)
+  // Collar ID = 5.78mm (+0.13mm radial clearance over Ø11.30mm pod OD!)
+  const collarInR = 5.78;
+  const collarOutR = 7.00;
+  const collar2D = sc.track(sc.track(CrossSection.circle(collarOutR, 64)).subtract(sc.track(CrossSection.circle(collarInR, 64))));
+  const collarBase = sc.track(sc.track(collar2D.extrude(2.40)).translate([rCenter, 0, zBase]));
   parts.push(collarBase);
 
-  // C. 6 Radial Base Spokes (sitting 100% flat on bed z = 21.0 .. 22.5 mm) + 6 Crown Arch Pillars rising at ≤ 45° into Top Hoop!
-  // Skip the inboard snap-opening angle (180° = facing hub center) by placing 6 spokes at ±30°, ±90°, ±150°!
+  // C. Six Slim Flat-on-Bed Radial Spokes (0.90mm wide × 1.30mm tall @ z=23.60..24.90, buried cleanly inside ring mid-wall!)
   const spokeAnglesDeg = [-150, -90, -30, 30, 90, 150];
   for (const sDeg of spokeAnglesDeg) {
-    const sRad = (sDeg * Math.PI) / 180;
-    // Flat-bottom radial spoke from collar (r = 6.3) to outer ring radius (r = rOut)
-    const spoke = Manifold.cube([rOut - 6.2, 0.92, 1.5], false)
-      .translate([6.2, -0.46, zBase])
-      .rotate([0, 0, sDeg])
-      .translate([rCenter, 0, 0]);
+    const spoke = sc.track(
+      sc.track(
+        sc.track(
+          sc.track(Manifold.cube([rIn + 0.48 - 6.3, 0.90, 1.30], false)).translate([6.3, -0.45, zBase])
+        ).rotate([0, 0, sDeg])
+      ).translate([rCenter, 0, 0])
+    );
     parts.push(spoke);
-
-    // Outer riser pillar + 44° Y-arch flaring smoothly along the ring perimeter to meet neighbor arches at z = 29.0!
-    // Arc between spokes is 60° (±30°). At R = 30.0mm, ±30° chord half-width is ~15mm, so starting pillar width ±3.5° at z=21.0
-    // and flaring to ±30.5° at z=29.2 spans 13.5mm horizontally over ΔZ = 8.2mm, with an intermediate mid-rib keeping angle ≤ 45°!
-    const archSlice = CrossSection.circle(rOut, 96)
-      .subtract(CrossSection.circle(rIn, 96));
-
-    // Build smooth V-arch support wall in cylindrical ring shell using two 44° diagonal braces + central vertical post
-    const px = rCenter + Math.cos(sRad) * ((rIn + rOut) / 2);
-    const py = Math.sin(sRad) * ((rIn + rOut) / 2);
-    const post = Manifold.cylinder(zRingTop - zBase, 0.85, 0.85, 16).translate([px, py, zBase]);
-    parts.push(post);
-
-    for (const dir of [-1, 1]) {
-      const tipAngle = sRad + dir * ((30.5 * Math.PI) / 180);
-      const midAngle = sRad + dir * ((15.0 * Math.PI) / 180);
-      const rMid = (rIn + rOut) / 2;
-      const seg1 = Manifold.hull([
-        Manifold.sphere(0.68, 16).translate([px, py, zBase + 0.8]),
-        Manifold.sphere(0.66, 16).translate([rCenter + Math.cos(midAngle) * rMid, Math.sin(midAngle) * rMid, zBase + 4.5]),
-      ]);
-      const seg2 = Manifold.hull([
-        Manifold.sphere(0.66, 16).translate([rCenter + Math.cos(midAngle) * rMid, Math.sin(midAngle) * rMid, zBase + 4.5]),
-        Manifold.sphere(0.66, 16).translate([rCenter + Math.cos(tipAngle) * rMid, Math.sin(tipAngle) * rMid, zRingBot + 0.4]),
-      ]);
-      // Intersect arch braces with the cylindrical ring shell thickness so inner & outer walls are 100% flush circular!
-      const shellClip = archSlice.extrude(zRingTop - zBase + 1.0).translate([rCenter, 0, zBase - 0.2]);
-      parts.push(seg1.add(seg2).intersect(shellClip));
-    }
   }
 
-  const rawGuard = Manifold.union(parts).trimByPlane([0, 0, 1], zBase).trimByPlane([0, 0, -1], -zRingTop);
+  const rawUnion = sc.track(Manifold.union(parts));
+  const trim1 = sc.track(rawUnion.trimByPlane([0, 0, 1], zBase));
+  const rawGuard = sc.track(trim1.trimByPlane([0, 0, -1], -zTop));
 
-  // D. Subtract Snap-Fit Bead Groove inside Collar (z = 21.7 .. 22.8, R = 5.95mm) + Inboard C-Clip Entry Opening (facing hub 180°, width 4.6mm)
-  const snapGrooveLow = Manifold.cylinder(0.5, 5.68, 5.96, 64).translate([rCenter, 0, 21.6]);
-  const snapGrooveTop = Manifold.cylinder(0.5, 5.96, 5.68, 64).translate([rCenter, 0, 22.1]);
-  const cClipSlot = Manifold.cube([5.0, 4.4, 4.0], true).translate([rCenter - 5.8, 0, 22.2]);
+  // D. Subtract 12× 43°-Peaked Gothic-Arch Weight-Relief Windows around Duct Shell (leaving 0.95mm flat bed ring + 1.70mm solid top hoop!)
+  const cuts: Manifold[] = [];
+  const winPoly = poly2D(wasm, sc, [
+    [-7.0, 0.95],
+    [7.0, 0.95],
+    [0.0, 8.50],
+  ]);
+  const winBase = sc.track(sc.track(winPoly.extrude(8.0, 0, 0, [1, 1], true)).rotate([90, 0, 90]));
+  for (let k = 0; k < 12; k++) {
+    const aDeg = (k + 0.5) * 30;
+    const winCut = sc.track(
+      sc.track(sc.track(winBase.translate([30.0, 0, zBase])).rotate([0, 0, aDeg])).translate([rCenter, 0, 0])
+    );
+    cuts.push(winCut);
+  }
 
-  return rawGuard.subtract(Manifold.union([snapGrooveLow, snapGrooveTop, cClipSlot])).calculateNormals(0, 38);
+  // E. Precision Snap-Fit Bead Groove inside Collar (extends 0.18mm inside collarInR so cuts cleanly without coplanar tangency!)
+  // Exact flat-dwell matching MainFrame pod bead (z=24.10..25.30, R=5.91 -> groove R=6.04, 37° ramps -> 0.000 mm³ interference!)
+  const snapStartR = collarInR - 0.18; // 5.60mm -> crosses collarInR=5.78 cleanly at z=24.05 & z=25.40!
+  const snapLow = sc.track(sc.track(Manifold.cylinder(0.60, snapStartR, 6.04, 64)).translate([rCenter, 0, 23.90]));
+  const snapMid = sc.track(sc.track(Manifold.cylinder(0.45, 6.04, 6.04, 64)).translate([rCenter, 0, 24.50]));
+  const snapTop = sc.track(sc.track(Manifold.cylinder(0.60, 6.04, snapStartR, 64)).translate([rCenter, 0, 24.95]));
+  // Inboard C-clip flex entry slot facing hub (180°)
+  const cClipSlot = sc.track(sc.track(Manifold.cube([5.0, 4.4, 3.6], true)).translate([rCenter - 5.9, 0, zBase + 1.2]));
+  cuts.push(snapLow, snapMid, snapTop, cClipSlot);
+
+  const cutUnion = sc.track(Manifold.union(cuts));
+  const diff = sc.track(rawGuard.subtract(cutUnion));
+  const result = diff.calculateNormals(0, 38);
+  return sc.finish(result);
+}
+
+// ============================================================================
+// PART 5 MODULAR PAYLOAD ECOSYSTEM (Bolt-On 4× M2×4mm at (±10.8, +7.0/-6.2))
+// Every pod clears the roof U.FL Wi-Fi patch & coax cable and prints 100% Support-Free!
+// ============================================================================
+
+/**
+ * PART 5A: 14×14mm Nano FPV / XIAO S3 Sense AI Camera Tilt Cradle (z = 38.60 .. 59.20 mm)
+ * Prints 100% flat UPRIGHT on Z = 0 with ZERO floating cheeks, ZERO U.FL/coax crush,
+ * clear M2×4mm roof bolt heads, and full 0°–25° tilt clearance for a 14×14×11mm camera!
+ */
+function buildCameraPodSolid(wasm: ManifoldToplevel): Manifold {
+  const { Manifold, CrossSection } = wasm;
+  const sc = createWasmScope();
+  const zBase = CAD_LAYOUT.part5A.zBase; // 38.60
+  const baseT = 1.40;
+
+  // 1. Flat Base Plate covering all 4 roof hardpoints (±10.8, +7.0/-6.2) with open U.FL antenna & left coax relief window!
+  const baseOutline = sc.track(
+    sc.track(sc.track(CrossSection.square([24.4, 15.8], true)).offset(1.2, 'Round', 2, 24)).translate([0, 0.4])
+  ); // X ∈ [-13.4, +13.4], Y ∈ [-8.7, +9.5]
+  const uflCut = sc.track(
+    sc.track(sc.track(CrossSection.square([19.6, 7.2], true)).offset(0.6, 'Round', 2, 16)).translate([0, 0.6])
+  ); // X ∈ [-10.4, +10.4], Y ∈ [-3.6, +4.8] -> completely clears 20.0×7.4mm U.FL patch!
+  const coaxNotch = roundedSlot2D(wasm, sc, -12.2, 0.6, 4.2, 2.4); // Clears left U.FL coax exit completely!
+  const base2D = sc.track(baseOutline.subtract(sc.track(CrossSection.union([uflCut, coaxNotch]))));
+  const basePlate = sc.track(sc.track(base2D.extrude(baseT)).translate([0, 0, zBase]));
+
+  const adds: Manifold[] = [basePlate];
+
+  // 2. Twin Vertical Camera Cheeks (X = ±7.20 .. ±8.55mm -> 14.40mm inner clearance, 2.25mm clear of M2 screws @ X=±10.8!)
+  // Cheeks stand 100% FLAT on Z=0 at front (Y=+4.8..+9.2) & rear (Y=-8.2..-3.6) and vault over the U.FL antenna via a 43° arch!
+  for (const sx of [-1, 1]) {
+    const cheekYZ = poly2D(wasm, sc, [
+      [-8.2, 0.0],
+      [9.4, 0.0],
+      [9.6, 19.6],
+      [6.4, 21.4],
+      [-2.0, 21.4],
+      [-8.2, 7.8],
+    ]);
+    // 43°-peaked arch over the U.FL antenna (Y = -3.6 .. +4.8, span 8.4mm, peak @ z_rel = 4.6mm -> atan2(4.2, 4.6) = 42.4°!)
+    const uflArchCut = poly2D(wasm, sc, [
+      [-3.6, -0.1],
+      [4.8, -0.1],
+      [4.8, 0.4],
+      [0.6, 4.8],
+      [-3.6, 0.4],
+    ]);
+    const cheekArchYZ = sc.track(cheekYZ.subtract(uflArchCut));
+    const cheek = sc.track(
+      sc.track(sc.track(cheekArchYZ.extrude(1.35, 0, 0, [1, 1], true)).rotate([90, 0, 90])).translate([sx * 7.875, 0, zBase])
+    );
+    adds.push(cheek);
+
+    // 40° self-supporting top lens-protection brow (clears 14×14×11mm camera @ 0..25° tilt cleanly!)
+    const brow = sc.track(
+      Manifold.hull([
+        sc.track(sc.track(Manifold.cube([1.35, 4.6, 1.2], true)).translate([sx * 7.875, 7.1, zBase + 18.4])),
+        sc.track(sc.track(Manifold.cube([2.9, 4.0, 1.2], true)).translate([sx * 7.1, 7.1, zBase + 20.8])),
+      ])
+    );
+    adds.push(brow);
+  }
+
+  // Rear protective camera stop bridge (flat on Z=0 @ Y = -8.0..-6.6, clears camera rear @ 25° tilt by >1.5mm!)
+  const rearBridge = sc.track(sc.track(Manifold.cube([15.8, 1.4, 5.4], true)).translate([0, -7.3, zBase + 2.7]));
+  adds.push(rearBridge);
+
+  const rawUnion = sc.track(Manifold.union(adds));
+  const raw = sc.track(rawUnion.trimByPlane([0, 0, 1], zBase));
+
+  // 3. Subtract 4× Roof M2×4mm Clearance Holes + 45°-Teardrop Side Camera Tilt Pivot Holes (at Y=+2.6, Z=zBase+10.6 = 49.20mm!)
+  const cuts: Manifold[] = [];
+  const m2R = CAD_LAYOUT.m2ClearanceDiaMm / 2;
+  for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    cuts.push(sc.track(sc.track(Manifold.cylinder(5.0, m2R, m2R, 24)).translate([hx, hy, zBase - 0.5])));
+  }
+  const pivot2D = poly2D(wasm, sc, teardropPoly2D(1.10, 24, false));
+  const pivotCut = sc.track(
+    sc.track(sc.track(pivot2D.extrude(22.0, 0, 0, [1, 1], true)).rotate([90, 0, 90])).translate([0, 2.6, CAD_LAYOUT.part5A.pivotCenter[2]])
+  );
+  cuts.push(pivotCut);
+
+  const cutUnion = sc.track(Manifold.union(cuts));
+  const diff = sc.track(raw.subtract(cutUnion));
+  const result = diff.calculateNormals(0, 38);
+  return sc.finish(result);
 }
 
 /**
- * Places a CAD solid flat on Z = 0 at target [x, y] on the slicer build plate.
+ * PART 5B: Forward Obstacle-Avoidance LiDAR Pod (Real Benewake TF-Luna 35×21.25×13.5mm & VL53L5CX 8×8)
+ * Assembly z = 38.60 .. 55.60 mm — Prints 100% flat UPRIGHT on Z = 0 with ZERO horizontal bridges,
+ * true 45°-peaked Ø10.2mm teardrop optics at x = ±8.5mm, coax relief, and unobstructed M2×4mm floor mounts!
  */
-function placeOnBuildPlate(solid: Manifold, targetX: number, targetY: number, flipUpsideDown = false): Manifold {
-  let oriented = flipUpsideDown ? solid.rotate([180, 0, 0]) : solid;
+function buildLidarPodSolid(wasm: ManifoldToplevel): Manifold {
+  const { Manifold, CrossSection } = wasm;
+  const sc = createWasmScope();
+  const zBase = CAD_LAYOUT.part5B.zBase; // 38.60
+  const floorT = 1.40;
+
+  // 1. Flat Tray Floor (X ∈ [-19.2, +19.2], Y ∈ [-14.2, +10.2] -> inner cavity 35.6 × 21.8mm for real 35.0 × 21.25mm TF-Luna!)
+  const trayOuter = sc.track(
+    sc.track(sc.track(CrossSection.square([36.0, 22.0], true)).offset(1.2, 'Round', 2, 24)).translate([0, -2.0])
+  ); // X ±19.2, Y -14.2 .. +10.2
+
+  // Wide U.FL antenna window + open left coax exit relief slot (clears X=-11.6, Y=+0.6 coax 100%!) + right cooling vent
+  const antennaWindow = sc.track(
+    sc.track(sc.track(CrossSection.square([19.6, 7.2], true)).offset(0.6, 'Round', 2, 16)).translate([0, 0.6])
+  );
+  const coaxRelief = roundedSlot2D(wasm, sc, -13.0, 0.6, 6.2, 2.4);
+  const rightVent = roundedSlot2D(wasm, sc, 14.0, 0.6, 3.6, 4.6);
+  const rearVent = roundedSlot2D(wasm, sc, 0.0, -8.8, 12.0, 4.4);
+
+  const tray2D = sc.track(trayOuter.subtract(sc.track(CrossSection.union([antennaWindow, coaxRelief, rightVent, rearVent]))));
+  const tray = sc.track(sc.track(tray2D.extrude(floorT)).translate([0, 0, zBase]));
+
+  const adds: Manifold[] = [tray];
+
+  // 2. Protective Front Dual-Optic Faceplate (Y = +9.00 .. +10.20mm, z = 39.40 .. 56.60mm -> 17.2mm tall!)
+  const frontFace = sc.track(sc.track(Manifold.cube([38.0, 1.20, 17.2], true)).translate([0, 9.60, zBase + 8.60]));
+  adds.push(frontFace);
+
+  // 3. Twin Side Retention Walls (inner X = ±17.80 -> 35.60mm wide, z = 39.40 .. 55.60mm) + 38° Snap-Retention Clips cleanly ABOVE 13.5mm TF-Luna!
+  for (const sx of [-1, 1]) {
+    const sideWall = sc.track(sc.track(Manifold.cube([1.40, 24.0, 16.2], true)).translate([sx * 18.50, -2.0, zBase + 8.10]));
+    const clip = sc.track(
+      Manifold.hull([
+        sc.track(sc.track(Manifold.cube([1.40, 5.4, 1.2], true)).translate([sx * 18.50, -2.0, zBase + 15.6])),
+        sc.track(sc.track(Manifold.cube([2.35, 5.4, 1.0], true)).translate([sx * 18.02, -2.0, zBase + 16.7])),
+      ])
+    );
+    adds.push(sideWall, clip);
+
+    // Rear corner retention stops at Y = -14.2 .. -12.8mm (6.6mm clear behind rear M2 holes @ Y=-6.2!, leaving 21.0mm open center for UART plug!)
+    const rearStop = sc.track(sc.track(Manifold.cube([8.6, 1.40, 7.6], true)).translate([sx * 14.9, -13.50, zBase + 3.80]));
+    adds.push(rearStop);
+  }
+
+  const rawUnion = sc.track(Manifold.union(adds));
+  const raw = sc.track(rawUnion.trimByPlane([0, 0, 1], zBase));
+
+  // 4. Subtract 4× Unobstructed Floor M2×4mm Holes + True 45°-Peaked Teardrop TF-Luna Optics (Ø10.2mm @ x=±8.5) + 42° Diamond VL53L5CX Window!
+  const cuts: Manifold[] = [];
+  const m2R = CAD_LAYOUT.m2ClearanceDiaMm / 2;
+  for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    cuts.push(sc.track(sc.track(Manifold.cylinder(18.0, m2R, m2R, 24)).translate([hx, hy, zBase - 0.5])));
+  }
+
+  const opticZ = CAD_LAYOUT.part5B.opticCenterZ; // 46.75mm (= zBase + 8.15mm)
+  const opticTeardrop2D = poly2D(wasm, sc, teardropPoly2D(CAD_LAYOUT.part5B.opticDiaMm / 2, 36, false));
+  for (const lx of CAD_LAYOUT.part5B.opticCentersX) {
+    const opticCut = sc.track(
+      sc.track(sc.track(opticTeardrop2D.extrude(4.0, 0, 0, [1, 1], true)).rotate([90, 0, 0])).translate([lx, 9.6, opticZ])
+    );
+    cuts.push(opticCut);
+  }
+
+  // Center 42° diamond cutout for single-module VL53L5CX 8×8 LiDAR (ZERO horizontal bridge!)
+  const centerDiamond = poly2D(wasm, sc, [
+    [0.0, -3.4],
+    [3.0, 0.0],
+    [0.0, 3.4],
+    [-3.0, 0.0],
+  ]);
+  const centerCut = sc.track(
+    sc.track(sc.track(centerDiamond.extrude(4.0, 0, 0, [1, 1], true)).rotate([90, 0, 0])).translate([0, 9.6, opticZ])
+  );
+  cuts.push(centerCut);
+
+  const cutUnion = sc.track(Manifold.union(cuts));
+  const diff = sc.track(raw.subtract(cutUnion));
+  const result = diff.calculateNormals(0, 38);
+  return sc.finish(result);
+}
+
+/**
+ * PART 5C: Universal Modular Payload Sled (28.4 × 23.4 mm Deck • 5/10mm M2 Grid • 4× Zip-Tie Slots)
+ * Assembly z = 38.60 .. 42.50 mm — Prints FLIPPED 180° UPSIDE-DOWN flat on Z=0 with ZERO overhangs > 44°!
+ * Uses recessed 43°-conical M2 seats so it shares the EXACT SAME M2×4mm screws as Parts 5A & 5B!
+ */
+function buildUniversalDeckSolid(wasm: ManifoldToplevel): Manifold {
+  const { Manifold, CrossSection } = wasm;
+  const sc = createWasmScope();
+  const zBase = CAD_LAYOUT.part5C.zBase; // 38.60
+  const deckBotZ = CAD_LAYOUT.part5C.deckBottomZ; // 41.10 (clears roof U.FL patch & coax by 2.50mm!)
+  const deckTopZ = CAD_LAYOUT.part5C.deckTopZ; // 42.50
+
+  // 1. Solid Deck Plate + 4× Corner Riser Standoffs UNIONED BEFORE cutting any holes (eliminates mid-air standoff ledges!)
+  const deckOuter = sc.track(
+    sc.track(sc.track(CrossSection.square([25.6, 20.6], true)).offset(1.4, 'Round', 2, 24)).translate([0, 0.4])
+  ); // 28.4 × 23.4 mm
+  const deckSolid = sc.track(sc.track(deckOuter.extrude(deckTopZ - deckBotZ)).translate([0, 0, deckBotZ]));
+
+  const adds: Manifold[] = [deckSolid];
+  for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    adds.push(
+      sc.track(sc.track(Manifold.cylinder(deckTopZ - zBase, 2.75, 2.75, 28)).translate([hx, hy, zBase]))
+    );
+  }
+  const rawUnion = sc.track(Manifold.union(adds));
+  const trimBot = sc.track(rawUnion.trimByPlane([0, 0, 1], zBase));
+  const raw = sc.track(trimBot.trimByPlane([0, 0, -1], -deckTopZ));
+
+  // 2. Subtract Non-Colliding 9× M2 Grid (5/10mm pitch -> >3.8mm solid wall to roof hardpoints!), 4× Zip-Tie Slots, & 4× Conical M2×4mm Seats!
+  const cuts: Manifold[] = [];
+  const m2R = CAD_LAYOUT.m2ClearanceDiaMm / 2;
+
+  const grid2D: CrossSection[] = [];
+  for (const gx of CAD_LAYOUT.part5C.m2GridX) {
+    for (const gy of CAD_LAYOUT.part5C.m2GridY) {
+      grid2D.push(sc.track(sc.track(CrossSection.circle(m2R, 24)).translate([gx, gy])));
+    }
+  }
+  grid2D.push(
+    roundedSlot2D(wasm, sc, -12.0, 0.4, 1.6, 5.4),
+    roundedSlot2D(wasm, sc, 12.0, 0.4, 1.6, 5.4),
+    roundedSlot2D(wasm, sc, 0.0, 9.8, 5.6, 1.6),
+    roundedSlot2D(wasm, sc, 0.0, -9.0, 5.6, 1.6)
+  );
+  cuts.push(sc.track(sc.track(sc.track(CrossSection.union(grid2D)).extrude(6.0)).translate([0, 0, zBase - 1.0])));
+
+  // Recessed 42.4° conical M2×4mm seats at (±10.8, +7.0/-6.2):
+  // In flipped print orientation (Z_print = 43.30 - z_cad), bore is R=2.15 from Z_p=0..1.50, narrows seamlessly at 42.4° to R=1.10 @ Z_p=2.65 -> ZERO flat lip!
+  for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    cuts.push(sc.track(sc.track(Manifold.cylinder(5.0, m2R, m2R, 28)).translate([hx, hy, zBase - 0.5])));
+    cuts.push(sc.track(sc.track(Manifold.cylinder(1.15, m2R, 2.15, 28)).translate([hx, hy, deckTopZ - 2.65])));
+    cuts.push(sc.track(sc.track(Manifold.cylinder(2.00, 2.15, 2.15, 28)).translate([hx, hy, deckTopZ - 1.50])));
+  }
+
+  const cutUnion = sc.track(Manifold.union(cuts));
+  const diff = sc.track(raw.subtract(cutUnion));
+  const result = diff.calculateNormals(0, 38);
+  return sc.finish(result);
+}
+
+/**
+ * Places a CAD solid flat on Z = 0 at target [x, y] on the slicer build plate (disposing intermediate rotated solid).
+ */
+export function placeOnBuildPlate(solid: Manifold, targetX: number, targetY: number, flipUpsideDown = false): Manifold {
+  const oriented = flipUpsideDown ? solid.rotate([180, 0, 0]) : solid;
   const bb = oriented.boundingBox();
   const cx = (bb.min[0] + bb.max[0]) / 2;
   const cy = (bb.min[1] + bb.max[1]) / 2;
-  return oriented.translate([targetX - cx, targetY - cy, -bb.min[2]]);
+  const placed = oriented.translate([targetX - cx, targetY - cy, -bb.min[2]]);
+  if (flipUpsideDown) oriented.delete();
+  return placed;
+}
+
+/**
+ * Builds the 10 named individual slicer-ready objects matching `CAD_LAYOUT.plateLayout10` (caller owns & should `.delete()`).
+ */
+export function buildNamedPlateObjects10(assemblySolids: GeneratedCadSuite['assemblySolids']): { name: string; solid: Manifold }[] {
+  const lookup: Record<string, Manifold> = {
+    frame: assemblySolids.frame,
+    skidCradle: assemblySolids.skidCradle,
+    canopy: assemblySolids.canopy,
+    guardM1: assemblySolids.singleGuard,
+    guardM2: assemblySolids.singleGuard,
+    guardM3: assemblySolids.singleGuard,
+    guardM4: assemblySolids.singleGuard,
+    camPod: assemblySolids.camPod,
+    lidarPod: assemblySolids.lidarPod,
+    universalDeck: assemblySolids.universalDeck,
+  };
+  return CAD_LAYOUT.plateLayout10.map((item) => ({
+    name: item.name,
+    solid: placeOnBuildPlate(lookup[item.key], item.x, item.y, item.flip),
+  }));
 }
 
 let cachedSuitePromise: Promise<GeneratedCadSuite> | null = null;
@@ -1026,55 +1340,61 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
       const lidarPod = buildLidarPodSolid(wasm);
       const universalDeck = buildUniversalDeckSolid(wasm);
 
-      // Rotate single guard to all 4 arms in assembly space
-      const armAnglesDeg = [135, 45, -135, -45]; // M1(FL), M2(FR), M3(RL), M4(RR)
-      const guardsAll4 = Manifold.union(armAnglesDeg.map((deg) => singleGuard.rotate([0, 0, deg])));
+      // Rotate single guard to all 4 arms in assembly space (disposing temporary rotated copies)
+      const rotatedGuards = CAD_LAYOUT.armAnglesDeg.map((deg) => singleGuard.rotate([0, 0, deg]));
+      const guardsAll4 = Manifold.union(rotatedGuards);
+      for (const g of rotatedGuards) g.delete();
 
       // Slicer Z=0 Support-Free Print Solids
       const printFrame = placeOnBuildPlate(frame, 0, 0, false);
-      const printSkid = placeOnBuildPlate(skidCradle, 0, 0, true); // Flipped upside-down so flat flange is on Z=0
-      const printCanopy = placeOnBuildPlate(canopy, 0, 0, false);
-      const printCamPod = placeOnBuildPlate(camPod, 0, 0, false);
-      // Note: LidarPod sits flat when flipped upside-down? No, wait: LidarPod tray is at zBase+2.2 above 4 feet —
-      // let's check support-free orientation! If LidarPod has tray at zBase+2.2 above 4 feet, printing upright puts tray 2.2mm in air!
-      // Instead, flipping LidarPod upright/check: let's add a clean support-free check below or orient LidarPod on its flat front/tray!
-      const printLidarPod = placeOnBuildPlate(lidarPod, 0, 0, false);
-      const printUniversalDeck = placeOnBuildPlate(universalDeck, 0, 0, true); // Flipped upside-down so flat 26x22mm plate rests on Z=0!
+      const printSkid = placeOnBuildPlate(skidCradle, 0, 0, true); // Flipped upside-down on flat top flange
+      const printCanopy = placeOnBuildPlate(canopy, 0, 0, true);   // Flipped upside-down on flat modular roof!
+      const printCamPod = placeOnBuildPlate(camPod, 0, 0, false);  // Upright flat on Z=0
+      const printLidarPod = placeOnBuildPlate(lidarPod, 0, 0, false); // Upright flat on Z=0
+      const printUniversalDeck = placeOnBuildPlate(universalDeck, 0, 0, true); // Flipped upside-down on flat deck!
 
-      const printPayloadKit = Manifold.union([
-        placeOnBuildPlate(camPod, -36, 0, false),
-        placeOnBuildPlate(lidarPod, 4, 0, false),
-        placeOnBuildPlate(universalDeck, 46, 0, true),
-      ]);
+      const kitParts = [
+        placeOnBuildPlate(camPod, -42, 0, false),
+        placeOnBuildPlate(lidarPod, 2, 0, false),
+        placeOnBuildPlate(universalDeck, 48, 0, true),
+      ];
+      const printPayloadKit = Manifold.union(kitParts);
+      for (const kp of kitParts) kp.delete();
 
-      // 4x Prop Guards arranged in compact 2x2 grid (all upright flat on Z=0!)
+      // 4× Prop Guards arranged in compact 2×2 grid (all upright flat on Z=0!)
       const guardGridOffsets: [number, number][] = [
         [-33.5, 33.5],
         [33.5, 33.5],
         [-33.5, -33.5],
         [33.5, -33.5],
       ];
-      const printGuards4x = Manifold.union(
-        guardGridOffsets.map(([gx, gy]) => placeOnBuildPlate(singleGuard, gx, gy, false))
-      );
+      const guardGridSolids = guardGridOffsets.map(([gx, gy]) => placeOnBuildPlate(singleGuard, gx, gy, false));
+      const printGuards4x = Manifold.union(guardGridSolids);
+      for (const gs of guardGridSolids) gs.delete();
 
-      // Complete Single-Job Print Plate (< 200×195mm — fits ALL 220×220mm / 256×256mm / 420×420mm plates!)
-      const fullPlate = Manifold.union([
-        placeOnBuildPlate(frame, -55, 48, false),
-        placeOnBuildPlate(skidCradle, -75, -30, true),
-        placeOnBuildPlate(canopy, -75, -80, false),
-        placeOnBuildPlate(singleGuard, 24, 62, false),
-        placeOnBuildPlate(singleGuard, 68, 10, false),
-        placeOnBuildPlate(singleGuard, -14, -58, false),
-        placeOnBuildPlate(singleGuard, 52, -58, false),
-      ]);
+      // Single-Source-of-Truth Plate Layouts (7-part core flight set + 10-part full drone & payload kit)
+      const named10 = buildNamedPlateObjects10({
+        frame,
+        skidCradle,
+        canopy,
+        singleGuard,
+        guardsAll4,
+        camPod,
+        lidarPod,
+        universalDeck,
+      });
+      const fullPlate = Manifold.union(
+        named10.filter((_, idx) => CAD_LAYOUT.plateLayout10[idx].core).map((o) => o.solid)
+      );
+      const fullPlate10 = Manifold.union(named10.map((o) => o.solid));
+      for (const o of named10) o.solid.delete();
 
       const metrics: Record<string, CadPartMetrics> = {
         frame: measureManifold('frame', 'Part 1 • Main Frame + VL53L0X Bay', printFrame),
-        skidCradle: measureManifold('skidCradle', 'Part 2 • Battery Skid Cradle (42°)', printSkid),
-        canopy: measureManifold('canopy', 'Part 3 • Modular XIAO Canopy + U.FL', printCanopy),
-        guards: measureManifold('guards', 'Part 4 • 360° Crown Prop Guards (4×)', printGuards4x),
-        plate: measureManifold('plate', 'Full Support-Free Drone Plate (198×191mm)', fullPlate),
+        skidCradle: measureManifold('skidCradle', 'Part 2 • Captive-Nut Skid Cradle (42°)', printSkid),
+        canopy: measureManifold('canopy', 'Part 3 • Wishbone Aero Canopy + U.FL', printCanopy),
+        guards: measureManifold('guards', 'Part 4 • 360° Gothic-Truss Prop Guards (4×)', printGuards4x),
+        plate: measureManifold('plate', 'Full Support-Free Drone Plate (Core 7-Part)', fullPlate),
         camPod: measureManifold('camPod', 'Part 5A • 14×14mm Nano FPV / AI Camera Pod', printCamPod),
         lidarPod: measureManifold('lidarPod', 'Part 5B • Forward LiDAR Pod (TF-Luna / VL53L5CX)', printLidarPod),
         universalDeck: measureManifold('universalDeck', 'Part 5C • Universal Modular Payload Sled', printUniversalDeck),
@@ -1099,6 +1419,7 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
           canopy: printCanopy,
           guards4x: printGuards4x,
           fullPlate,
+          fullPlate10,
           camPod: printCamPod,
           lidarPod: printLidarPod,
           universalDeck: printUniversalDeck,

@@ -3,6 +3,27 @@ import { zipSync, strToU8 } from 'fflate';
 import type { Manifold } from 'manifold-3d';
 
 /**
+ * Escapes XML text/attribute content so arbitrary titles or object names never produce malformed .3MF XML.
+ */
+function escapeXml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/**
+ * Formats a millimeter coordinate with 5 decimal places while normalizing IEEE-754 negative zero (-0.00000 -> 0.00000)
+ * so vertex welding never splits shared seam edges on zero planes.
+ */
+function formatCoord5(v: number): string {
+  const clean = Math.abs(v) < 5e-6 ? 0 : v;
+  return clean.toFixed(5);
+}
+
+/**
  * Converts a Z-Up Manifold CAD solid (X=Right, Y=Front, Z=Up) into a Three.js BufferGeometry
  * in Studio coordinates (X=Right, Y=Up, -Z=Front) while preserving exact CAD crease normals & UVs.
  */
@@ -130,11 +151,23 @@ export interface NamedManifoldObject {
   solid: Manifold;
 }
 
+export interface Export3MFOptions {
+  /** Build-plate center offset in mm applied to every <item transform> so parts land in positive bed coords (default: [128, 128] for 256×256mm bed). */
+  bedCenterMm?: readonly [number, number];
+}
+
 /**
  * Serializes one or multiple Z-Up Manifold solids into a lossless, multi-object .3MF archive
  * compatible with Bambu Studio, OrcaSlicer, PrusaSlicer, and Creality Print!
  */
-export function manifoldsTo3MF(objects: NamedManifoldObject[], title = 'MICRO-X110 DIY Drone 0.2mm'): Uint8Array {
+export function manifoldsTo3MF(
+  objects: NamedManifoldObject[],
+  title = 'MICRO-X110 DIY Drone 0.2mm',
+  options: Export3MFOptions = {}
+): Uint8Array {
+  const [bedCx, bedCy] = options.bedCenterMm ?? [128, 128];
+  const itemTransform = `1 0 0 0 1 0 0 0 1 ${formatCoord5(bedCx)} ${formatCoord5(bedCy)} 0`;
+
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
@@ -151,28 +184,28 @@ export function manifoldsTo3MF(objects: NamedManifoldObject[], title = 'MICRO-X1
 
   objects.forEach((item, idx) => {
     const objId = idx + 1;
-    // Strip extra vertex property channels by extracting pure welded geometry via a zero-prop mesh or merging
+    // Extract welded pure-geometry mesh and immediately free temporary WASM copy
     const cleanSolid = item.solid.asOriginal();
     const mesh = cleanSolid.getMesh();
     const numProp = mesh.numProp;
     const vp = mesh.vertProperties;
     const tv = mesh.triVerts;
 
-    // Weld shared geometric coordinates (in case normal channels split property vertices) so 3MF is 100% manifold!
+    // Weld shared geometric coordinates with signed-zero normalization so 3MF is 100% manifold!
     const keyToWeldIdx = new Map<string, number>();
     const weldedVerts: string[] = [];
     const remap = new Uint32Array(mesh.numVert);
 
     for (let v = 0; v < mesh.numVert; v++) {
-      const x = vp[v * numProp];
-      const y = vp[v * numProp + 1];
-      const z = vp[v * numProp + 2];
-      const key = `${x.toFixed(5)},${y.toFixed(5)},${z.toFixed(5)}`;
+      const xs = formatCoord5(vp[v * numProp]);
+      const ys = formatCoord5(vp[v * numProp + 1]);
+      const zs = formatCoord5(vp[v * numProp + 2]);
+      const key = `${xs},${ys},${zs}`;
       let wIdx = keyToWeldIdx.get(key);
       if (wIdx === undefined) {
         wIdx = weldedVerts.length;
         keyToWeldIdx.set(key, wIdx);
-        weldedVerts.push(`          <vertex x="${x.toFixed(5)}" y="${y.toFixed(5)}" z="${z.toFixed(5)}" />`);
+        weldedVerts.push(`          <vertex x="${xs}" y="${ys}" z="${zs}" />`);
       }
       remap[v] = wIdx;
     }
@@ -187,7 +220,9 @@ export function manifoldsTo3MF(objects: NamedManifoldObject[], title = 'MICRO-X1
       }
     }
 
-    objXmlChunks.push(`    <object id="${objId}" name="${item.name}" type="model">
+    cleanSolid.delete();
+
+    objXmlChunks.push(`    <object id="${objId}" name="${escapeXml(item.name)}" type="model">
       <mesh>
         <vertices>
 ${weldedVerts.join('\n')}
@@ -198,12 +233,12 @@ ${triLines.join('\n')}
       </mesh>
     </object>`);
 
-    buildItemsXml.push(`    <item objectid="${objId}" />`);
+    buildItemsXml.push(`    <item objectid="${objId}" transform="${itemTransform}" />`);
   });
 
   const modelXml = `<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
-  <metadata name="Title">${title}</metadata>
+  <metadata name="Title">${escapeXml(title)}</metadata>
   <metadata name="Application">MICRO-X110 Manifold CAD Studio (0.2mm Hyper PLA)</metadata>
   <resources>
 ${objXmlChunks.join('\n')}

@@ -1,26 +1,27 @@
 import * as THREE from 'three';
-import type { GeneratedCadSuite } from '../cad/manifoldParts';
+import type { Manifold } from 'manifold-3d';
+import { CAD_LAYOUT, type GeneratedCadSuite } from '../cad/manifoldParts';
 import { manifoldToThreeGeometry } from '../cad/stlAnd3mfExporter';
 
 export type PayloadMode = 'none' | 'camera' | 'lidar' | 'deck';
 
 /**
- * Builds all 3 hot-swappable Modular Payload Assemblies bolted to the 4x M2 roof hardpoints
- * on the Aero Canopy (all clearing the roof U.FL 2.4GHz antenna!):
+ * Builds all 3 hot-swappable Modular Payload Assemblies bolted to the 4× M2 roof hardpoints
+ * at CAD_LAYOUT.roofHardpoints ([±10.8, +7.0/-6.2]) using unified 4× M2×4mm button-head screws:
  * - 'camera': Part 5A CamPod + 14×14mm Nano FPV / AI Camera (15° tilt, coated glass lens, whip antenna)
- * - 'lidar' : Part 5B LidarPod + Forward TF-Luna / VL53L5CX Dual-Optic LiDAR + Scanning FOV Fan
- * - 'deck'  : Part 5C Universal Modular Deck (9× M2 grid + 4× zip-tie slots + 4× M2 roof screws)
+ * - 'lidar' : Part 5B LidarPod + Real Benewake TF-Luna (35.0×21.25×13.5mm) Dual-Optic LiDAR + Scanning FOV Fan
+ * - 'deck'  : Part 5C Universal Modular Deck (3×3 5mm M2 grid + 4× zip-tie slots + 4× recessed M2×4mm screws)
  */
 export function buildModularPayloads(
   suite: GeneratedCadSuite,
-  filamentMaterial: THREE.Material,
+  getFilamentMat: (partId: string) => THREE.Material,
   cadEdgeMaterial: THREE.LineBasicMaterial
 ) {
   const edgeOverlays: THREE.LineSegments[] = [];
 
-  const attachPrintedSolid = (group: THREE.Group, solid: any, partId: string) => {
+  const attachPrintedSolid = (group: THREE.Group, solid: Manifold, partId: string) => {
     const geo = manifoldToThreeGeometry(solid);
-    const mesh = new THREE.Mesh(geo, filamentMaterial);
+    const mesh = new THREE.Mesh(geo, getFilamentMat(partId));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData.partId = partId;
@@ -33,35 +34,47 @@ export function buildModularPayloads(
     edgeOverlays.push(edges);
   };
 
-  const screwMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.2 });
-  const addRoofScrews = (group: THREE.Group, yHead: number, partId: string) => {
-    const headGeo = new THREE.CylinderGeometry(1.45, 1.55, 0.8, 16);
-    for (const [sx, sz] of [
-      [-9.4, -6.6],
-      [9.4, -6.6],
-      [-9.4, 5.8],
-      [9.4, 5.8],
-    ]) {
-      const h = new THREE.Mesh(headGeo, screwMat);
-      h.position.set(sx, yHead, sz);
+  // Unified 4× M2×4mm Button-Head Bolts on Canopy Roof Hardpoints (dedicated materials per partId for X-Ray Isolate!)
+  const addRoofScrewsM2x4 = (group: THREE.Group, seatY: number, partId: string): THREE.MeshStandardMaterial => {
+    const podScrewMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.2 });
+    const podSlotMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.4 });
+    const headGeo = new THREE.CylinderGeometry(1.55, 1.75, 0.9, 16);
+    const hexGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.35, 6);
+    const shaftGeo = new THREE.CylinderGeometry(0.9, 0.9, 4.0, 12);
+    for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+      const sz = -hy;
+      const h = new THREE.Mesh(headGeo, podScrewMat);
+      h.position.set(hx, seatY + 0.45, sz);
       h.castShadow = true;
       h.userData.partId = partId;
       group.add(h);
+
+      const hex = new THREE.Mesh(hexGeo, podSlotMat);
+      hex.position.set(hx, seatY + 0.78, sz);
+      hex.userData.partId = partId;
+      group.add(hex);
+
+      const sh = new THREE.Mesh(shaftGeo, podScrewMat);
+      sh.position.set(hx, seatY - 2.0, sz);
+      sh.userData.partId = partId;
+      group.add(sh);
     }
+    return podScrewMat;
   };
 
   // =========================================================================
-  // 5A. Nano FPV / AI Camera Module (14×14mm tilted 15° up)
+  // 5A. Nano FPV / AI Camera Module (14×14mm tilted 15° up, pivot @ z=50.0mm)
   // =========================================================================
   const camPayloadGroup = new THREE.Group();
   camPayloadGroup.name = 'ModularPayload_Camera';
   camPayloadGroup.visible = false;
   attachPrintedSolid(camPayloadGroup, suite.assemblySolids.camPod, 'camPod');
-  addRoofScrews(camPayloadGroup, 35.0, 'camPod');
+  const camScrewMat = addRoofScrewsM2x4(camPayloadGroup, CAD_LAYOUT.part5A.roofScrewSeatZ, 'camPod');
 
+  const [pivX, pivY, pivZ] = CAD_LAYOUT.part5A.pivotCenter; // [0, 2.6, 50.00]
   const camUnit = new THREE.Group();
-  camUnit.position.set(0, 41.4, -2.6);
-  camUnit.rotation.x = 0.26; // 15° upward FPV flight tilt!
+  camUnit.position.set(pivX, pivZ, -pivY);
+  camUnit.rotation.x = 0.26; // 15° upward FPV flight tilt (clears 0°–25° tilt envelope!)
 
   const camBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.35 });
   const camBody = new THREE.Mesh(new THREE.BoxGeometry(13.8, 13.6, 10.6), camBodyMat);
@@ -77,7 +90,7 @@ export function buildModularPayloads(
   lensBarrel.position.set(0, 0, -7.2);
   camUnit.add(lensBarrel);
 
-  // Red anodized lens focus ring accent
+  // Orange anodized lens focus ring accent
   const focusRing = new THREE.Mesh(
     new THREE.TorusGeometry(4.48, 0.32, 10, 28),
     new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3, metalness: 0.7 })
@@ -101,7 +114,7 @@ export function buildModularPayloads(
   glassLens.position.set(0, 0, -9.2);
   camUnit.add(glassLens);
 
-  // Tiny rear 5.8GHz linear dipole whip antenna curving upward-back
+  // Rear 5.8GHz linear dipole whip antenna curving upward-back
   const vtxWhipCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(3.4, 4.2, 5.0),
     new THREE.Vector3(4.2, 10.5, 8.2),
@@ -121,39 +134,41 @@ export function buildModularPayloads(
   camUnit.add(vtxTip);
 
   // Twin side M2 camera tilt lock screws
-  for (const sx of [-8.8, 8.8]) {
-    const pivotBolt = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 1.1, 14), screwMat);
+  for (const sx of [-9.1, 9.1]) {
+    const pivotBolt = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 1.1, 14), camScrewMat);
     pivotBolt.rotation.z = Math.PI / 2;
     pivotBolt.position.set(sx, 0, 0);
     camUnit.add(pivotBolt);
   }
 
-  camUnit.traverse((c: any) => {
-    if (c.isMesh) c.userData.partId = 'camPod';
+  camUnit.traverse((c) => {
+    if (c instanceof THREE.Mesh) c.userData.partId = 'camPod';
   });
   camPayloadGroup.add(camUnit);
 
   // =========================================================================
-  // 5B. Forward Obstacle-Avoidance LiDAR Module (TF-Luna / VL53L5CX 8×8)
+  // 5B. Forward Obstacle-Avoidance LiDAR Module (Real Benewake TF-Luna 35.0×21.25×13.5mm)
   // =========================================================================
   const lidarPayloadGroup = new THREE.Group();
   lidarPayloadGroup.name = 'ModularPayload_Lidar';
   lidarPayloadGroup.visible = false;
   attachPrintedSolid(lidarPayloadGroup, suite.assemblySolids.lidarPod, 'lidarPod');
-  addRoofScrews(lidarPayloadGroup, 35.1, 'lidarPod');
+  addRoofScrewsM2x4(lidarPayloadGroup, CAD_LAYOUT.part5B.roofScrewSeatZ, 'lidarPod');
 
+  const [tfX, tfY, tfZ] = CAD_LAYOUT.part5B.tfLunaCenter; // [0, -1.90, 47.55]
   const lidarUnit = new THREE.Group();
-  lidarUnit.position.set(0, 39.8, -0.8);
+  lidarUnit.position.set(tfX, tfZ, -tfY); // Three: (0, 47.55, +1.90)
 
-  // Sleek Benewake TF-Luna / VL53L5CX anodized matte enclosure (34.8 x 10.6 x 12.6 mm)
+  // Real Benewake TF-Luna anodized enclosure (35.0mm W × 13.5mm H × 21.25mm D)
+  const tfDepth = 21.25;
   const lidarBody = new THREE.Mesh(
-    new THREE.BoxGeometry(34.6, 10.4, 12.4),
+    new THREE.BoxGeometry(35.0, 13.5, tfDepth),
     new THREE.MeshStandardMaterial({ color: 0x171c26, roughness: 0.4, metalness: 0.25 })
   );
   lidarBody.castShadow = true;
   lidarUnit.add(lidarBody);
 
-  // Twin recessed IR optical lenses peering cleanly through the front faceplate apertures (x = ±7.8mm)
+  // Twin recessed IR optical lenses peering through Ø 10.2mm teardrop apertures at x = ±8.5mm
   const irOpticMat = new THREE.MeshPhysicalMaterial({
     color: 0x064e3b,
     emissive: 0x10b981,
@@ -162,22 +177,23 @@ export function buildModularPayloads(
     metalness: 0.2,
     clearcoat: 1.0,
   });
-  for (const lx of [-7.8, 7.8]) {
+  const frontZ = -tfDepth / 2; // -10.625mm (aligned to pod front faceplate!)
+  for (const lx of CAD_LAYOUT.part5B.opticCentersX) {
     const opticRing = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.8, 4.0, 1.4, 24),
+      new THREE.CylinderGeometry(4.4, 4.6, 1.4, 24),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.25 })
     );
     opticRing.rotation.x = Math.PI / 2;
-    opticRing.position.set(lx, 0.1, -6.4);
+    opticRing.position.set(lx, 0, frontZ - 0.5);
     lidarUnit.add(opticRing);
 
-    const opticGlass = new THREE.Mesh(new THREE.CircleGeometry(3.4, 24), irOpticMat);
+    const opticGlass = new THREE.Mesh(new THREE.CircleGeometry(3.9, 24), irOpticMat);
     opticGlass.rotation.y = Math.PI;
-    opticGlass.position.set(lx, 0.1, -7.15);
+    opticGlass.position.set(lx, 0, frontZ - 1.25);
     lidarUnit.add(opticGlass);
   }
 
-  // Translucent Emerald Forward 8×8 LiDAR Obstacle-Avoidance Scanning FOV Fan!
+  // Translucent Emerald Forward LiDAR Obstacle-Avoidance Scanning FOV Fan
   const fanShape = new THREE.Shape();
   fanShape.moveTo(0, 0);
   fanShape.lineTo(-26, 48);
@@ -193,7 +209,7 @@ export function buildModularPayloads(
     depthWrite: false,
   });
   const scanFan = new THREE.Mesh(fanGeo, fanMat);
-  scanFan.position.set(0, 0.1, -7.6);
+  scanFan.position.set(0, 0, frontZ - 1.4);
   lidarUnit.add(scanFan);
 
   // Glowing scan arc front edge
@@ -201,7 +217,7 @@ export function buildModularPayloads(
   for (let i = 0; i <= 20; i++) {
     const t = i / 20;
     const a = -0.5 + t * 1.0;
-    arcPts.push(new THREE.Vector3(Math.sin(a) * 52, 0.1, -7.6 - Math.cos(a) * 52));
+    arcPts.push(new THREE.Vector3(Math.sin(a) * 52, 0, frontZ - 1.4 - Math.cos(a) * 52));
   }
   const arcLine = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(arcPts),
@@ -209,19 +225,19 @@ export function buildModularPayloads(
   );
   lidarUnit.add(arcLine);
 
-  lidarUnit.traverse((c: any) => {
-    if (c.isMesh && c !== scanFan) c.userData.partId = 'lidarPod';
+  lidarUnit.traverse((c) => {
+    if (c instanceof THREE.Mesh && c !== scanFan) c.userData.partId = 'lidarPod';
   });
   lidarPayloadGroup.add(lidarUnit);
 
   // =========================================================================
-  // 5C. Universal Modular Payload Sled (26×22mm M2 Grid + Zip-Tie Slots)
+  // 5C. Universal Modular Payload Sled (28.4×23.4mm, 5/10mm M2 Grid + Zip-Tie Slots)
   // =========================================================================
   const deckPayloadGroup = new THREE.Group();
   deckPayloadGroup.name = 'ModularPayload_UniversalDeck';
   deckPayloadGroup.visible = false;
   attachPrintedSolid(deckPayloadGroup, suite.assemblySolids.universalDeck, 'universalDeck');
-  addRoofScrews(deckPayloadGroup, 37.35, 'universalDeck');
+  addRoofScrewsM2x4(deckPayloadGroup, CAD_LAYOUT.part5C.roofScrewSeatZ, 'universalDeck');
 
   return {
     camPayloadGroup,

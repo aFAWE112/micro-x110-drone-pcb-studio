@@ -1,8 +1,8 @@
 # MICRO-X110 • DIY ≤600฿ Micro Drone (XIAO ESP32-C3 Edition • Manifold 3D CAD & 0.2mm STL)
 
-โปรเจกต์โดรนจิ๋ว **Micro Brushed Quadcopter (Wheelbase 110 mm)** ขับเคลื่อนด้วยบอร์ด **Seeed Studio XIAO ESP32-C3 + สายอากาศ U.FL** ควบคุม จูน PID และดูแรงดันแบตเตอรี่ **Real-Time ผ่าน Wi-Fi บนสมาร์ตโฟน** ออกแบบโมเดล 3D ทุกชิ้นด้วย **Manifold 3D Solid CAD Kernel (C++/WASM)** ให้ปิดผิวสนิท 100% (**Watertight 2-Manifold • `0 Open Edges` • `0 Non-Manifold Edges`**) สำหรับหัวฉีดละเอียด **`0.2 mm` (Hyper PLA)** โดยวางเรียบติดฐาน `Z = 0` พิมพ์แบบ **ไม่ใช้ Support 100% (`Support: OFF`)**
+โปรเจกต์โดรนจิ๋ว **Micro Brushed Quadcopter (Wheelbase 110 mm)** ขับเคลื่อนด้วยบอร์ด **Seeed Studio XIAO ESP32-C3 + สายอากาศ U.FL** ควบคุมแบบ **Dual-Stick Mode-2**, จูน PID และดูแรงดันแบตเตอรี่ **Real-Time ผ่าน Wi-Fi บนสมาร์ตโฟน** ออกแบบโมเดล 3D ทุกชิ้นด้วย **Manifold 3D Solid CAD Kernel (C++/WASM)** ให้ปิดผิวสนิท 100% (**Watertight 2-Manifold • `0 Open Edges` • `0 Non-Manifold Edges`**) สำหรับหัวฉีดละเอียด **`0.2 mm` (Hyper PLA)** โดยวางเรียบติดฐาน `Z = 0` พิมพ์แบบ **ไม่ใช้ Support 100% (`Support: OFF`)**
 
-| Interactive 3D Manifold CAD Studio (XIAO C3) | 1:1 Support-Free Slicer Build Plate (`198×191 mm`) |
+| Interactive 3D Manifold CAD Studio (XIAO C3) | 1:1 Support-Free Slicer Build Plate (`200×193 mm`) |
 | :---: | :---: |
 | ![3D CAD Studio](docs/preview_cad_studio.png) | ![3D Print Plate](docs/preview_print_plate.png) |
 
@@ -13,17 +13,18 @@
 ## จุดเด่นเชิงวิศวกรรม (XIAO ESP32-C3 CAD & Firmware Highlights)
 
 - **ออกแบบเฉพาะสำหรับ Seeed Studio XIAO ESP32-C3 + สายอากาศ U.FL:**
-  - **ฝาครอบ `AeroCanopy` รุ่นใหม่:** หลังคาผาย 45° Support-Free พร้อม **หลุมฝังแผ่นเสาอากาศ U.FL (`20.8 × 8.0 × 0.42 mm`)** + ช่องร้อยสาย Coax ด้านซ้าย ช่วยยกเสาห่างจากกราวด์บอร์ด เพิ่มระยะ Wi-Fi และกันใบพัดเกี่ยวสาย 100%
-  - **ช่องเซนเซอร์เลเซอร์ `VL53L0X` ชี้ลงพื้นใต้จมูกเฟรมหลัก:** เจาะช่องแสง `Ø 5.2 mm` พร้อมรูสกรู `M2` 2 จุดและช่องร้อยสาย I2C พ้นระยะแบตเตอรี่ 100% รองรับการต่อยอด **Altitude Hold (ล็อกความสูงอัตโนมัติ)**
-  - **ชาร์จแบต LiPo 1S ผ่าน USB-C ของ XIAO ได้ในตัว:** เว้นช่องซุ้มหลัง Canopy ให้เสียบสาย USB-C แฟลชโค้ดหรือชาร์จแบตผ่านวงจร `BAT+ / BAT-` ของ XIAO ได้ทันทีโดยไม่ต้องถอดน็อต
+  - **ฝาครอบ `AeroCanopy` รุ่นใหม่ (ความสูงรวมทั้งลำ `39.40 mm`):** พิมพ์แบบ **คว่ำหลังคาเรียบลงฐาน (`Flipped • Support: OFF`)** พร้อม **หลุมฝังแผ่นเสาอากาศ U.FL (`20.0 × 7.4 mm`)** + ช่องร้อยสาย Coax ด้านซ้าย ช่วยยกเสาห่างจากกราวด์บอร์ด เพิ่มระยะ Wi-Fi และกันใบพัดเกี่ยวสาย 100%
+  - **ช่องเซนเซอร์เลเซอร์ `VL53L0X` บนจมูกเฟรมหลัก:** แท่นยึดเรียบบนจมูกเฟรมหันเลนส์ชี้ลงพื้นผ่านช่องแสง `Ø 5.2 mm` พร้อมรูสกรู `M2` 2 จุดและช่องร้อยสาย I2C พ้นระยะแบตเตอรี่ 100% รองรับการต่อยอด **Altitude Hold (ล็อกความสูงอัตโนมัติ)**
+  - **ชาร์จแบต LiPo 1S ผ่าน USB-C ของ XIAO ได้ในตัว:** วาง XIAO หันช่อง USB-C ไปด้านหลังตรงซุ้มหลัง Canopy ให้เสียบสาย USB-C แฟลชโค้ดหรือชาร์จแบตผ่านวงจร `BAT+ / BAT-` ของ XIAO ได้ทันทีโดยไม่ต้องถอดน็อต
 - **100% Watertight Manifold CAD (`0.2 mm` Hyper PLA • `Support: OFF`):**
-  - **Fillet โค้งรับแรง `R = 3.8 mm`** เชื่อมทุกโคนแขนและเบ้ามอเตอร์
-  - **เบ้ามอเตอร์ผ่าบีบ `Ø 8.54 mm`** + กรวยนำร่องด้านบน `45°` (`0.70 mm`) + ลบคมกันตีนช้างด้านล่าง (`0.38 mm Elephant-Foot Relief`) + ช่องระบายอากาศข้างมอเตอร์ + บ่าล็อกการ์ดใบพัด (`Snap Bead`)
-  - **ร่องฝังสายมอเตอร์กลางแขนกว้าง `1.26 mm`** ขนาบคานคู่ `Twin T-Ribs (0.84 mm)` + เสาบอร์ดเจาะรูสกรู `M2 Ø 1.76 mm` ทะลุจริง
-  - **ขาตั้งคู่ `A-Frame ≤ 42°` & การ์ดใบพัดทรงโค้ง `Crown-Arch 360°`** วางฐานเรียบบน `Z = 0` เต็มหน้า ไม่มีคานลอย พิมพ์จบในแผ่นเดียวขนาด **`198.4 × 190.8 mm`** (รองรับทั้งฐาน `220×220 mm`, `256×256 mm` และ `Creality Ender-3 V3 Mega 420×420 mm`)
-- **Firmware XIAO ESP32-C3 ครบฟีเจอร์:**
-  - ขาควบคุมมอเตอร์ Boot-Safe เลี่ยงขา Strapping ทั้งหมด (`D1/GPIO3`, `D2/GPIO4`, `D3/GPIO5`, `D10/GPIO10`)
-  - **วัดแรงดันแบต LiPo 1S แบบ Real-Time (`D0/GPIO2` ผ่าน R `100kΩ + 100kΩ`)** แสดงผล `%` และโวลต์ขึ้นจอมือถือ พร้อมแถบเตือนแบตอ่อน `< 3.45V` + ไฟท้ายกระพริบถี่ 3 จังหวะ
+  - **ยึดโครง 4 ชั้นด้วยน็อตฝังจริง (`Captive DIN 934 M2 Hex Nuts`):** ใช้สกรูหัวกลม **`4× M2 × 10 mm`** ร้อยทะลุ `Canopy → Perfboard → MainFrame` ลงขันจับกับ **น็อตหกเหลี่ยม M2 ฝังในเบ้าหกเหลี่ยมของ `SkidCradle`** ไม่ต้องขันต๊าปเกลียวลงเนื้อพลาสติกและปลายสกรูไม่โผล่ชนแบต!
+  - **ช่องใส่แบตเตอรี่ `SkidCradle` กว้าง `26.6 mm` × สูง `8.0 mm`** พร้อมผนังกันชนหน้า `Y = +20 mm` รองรับแบต LiPo 1S `500–600mAh 30C` + สายรัดได้พอดี
+  - **เบ้ามอเตอร์ผ่าบีบ `Ø 8.60 mm`** + กรวยนำร่องด้านบน `45°` + ลบคมกันตีนช้างด้านล่าง + Fillet โค้งรับแรง `R = 3.8 mm` เชื่อมทุกโคนแขน + ร่องฝังสายมอเตอร์กลางแขนกว้าง `1.26 mm` ขนาบคานคู่ `Twin T-Ribs`
+  - **การ์ดใบพัดทรงโค้ง `12-Arch Gothic-Truss 360°`** เว้นระยะห่างปลายใบพัด `55 mm` รอบด้าน **`2.0 mm`** วางฐานเรียบบน `Z = 0` ไม่มีคานลอย พิมพ์แผ่นหลัก 7 ชิ้นขนาด **`200.2 × 193.1 mm`** หรือไฟล์ `.3MF` ครบ 10 ชิ้นขนาด **`200.2 × 212.5 mm`** (จัดกึ่งกลางฐาน `256×256 mm` และพอดีฐาน `220×220 mm` ด้วย!)
+- **Firmware XIAO ESP32-C3 ครบฟีเจอร์และปลอดภัยสูงสุด:**
+  - **Pinout แบบ Boot-Safe 100%:** ย้าย I2C SDA ไปไว้ `D0 (GPIO 2)` ซึ่งมี R Pull-up `4.7kΩ` บน GY-521 คอยดึง HIGH ทุกครั้งที่บูต, เว้นขา Strapping `D8/D9` ว่างสนิท, และวางมอเตอร์ 4 ช่อง (`D4`, `D2`, `D3`, `D10`) + VBAT (`D1`) บนขาที่ไม่ใช่ Strapping ทั้งหมด
+  - **วัดแรงดันแบต LiPo 1S แบบ Real-Time (`D1 / GPIO 3` ผ่าน R `100kΩ + 100kΩ` + Cap `0.1µF`):** แสดง `%` และโวลต์บนมือถือ ปรับละเอียดด้วย `VBAT_CAL_FACTOR` ใน [`config.h`](firmware/micro_x110_fc/config.h) พร้อมระบบป้องกัน **เตือนแบตอ่อน + ห้าม Arm เมื่อ `< 3.45V`**, ไฟท้ายกระพริบถี่ 3 จังหวะ และ **ตัดมอเตอร์อัตโนมัติ (Critical Cutoff) เมื่อ `< 3.15V` ต่อเนื่อง `2` วินาที**
+  - **Mobile Web Flight Deck (`http://192.168.4.1`):** คันบังคับ **Mode-2 Dual Sticks** (ซ้าย = Throttle + Yaw, ขวา = Roll + Pitch), ปุ่ม **`ARM MOTORS` / `DISARM`**, **`EMERGENCY STOP`**, **`Manual`**, **`Auto Hover`**, **`Step +10°`**, **`Cal IMU`**, **`Reset Defaults`**, **`Save Flash`**, **`Scan I2C`**, **`Test M1–M4`** พร้อมล็อกความปลอดภัย **ห้าม Arm** หากคันเร่ง `> 2%`, ลำเอียง/หงายท้อง, IMU ผิดพลาด หรือแบต `< 3.45V` (และโหมด `Auto Hover` / `Step +10°` เปิดใช้ได้เฉพาะหลัง Arm เท่านั้น)
   - **โมดูล `VL53L0X Altitude Hold`** พร้อมใช้งานทันทีใน [`tof_vl53l0x.h`](firmware/micro_x110_fc/tof_vl53l0x.h) แค่เปิดคอมเมนต์ `#define ENABLE_VL53L0X_ALTHOLD` ใน [`config.h`](firmware/micro_x110_fc/config.h)
 
 ---
@@ -32,16 +33,16 @@
 
 | ชิ้นส่วน | ไฟล์ `.STL` / `.3MF` ใน Repo | การวางบนฐานพิมพ์ | Triangles | ปริมาตร | น้ำหนัก Hyper PLA | Topology |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **โปรเจกต์รวม 10 ชิ้นอิสระ (.3MF)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf) | ครบทั้งลำ + ชุด Pod กล้อง/LiDAR/ฐาน | 53,390 | 18.44 cm³ | **20.66 g** | Lossless 3MF |
-| **แผ่นพิมพ์หลักทั้งลำ (.STL)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl) | 7 ชิ้นหลัก (`198×191 mm` • `Z = 0`) | 48,784 | 15.22 cm³ | **17.05 g** | `0 Open Edges` |
-| **Part 1 • โครงหลัก + ช่อง VL53L0X** | [`MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl`](stl/MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl) | วางหงายปกติ (`Support: OFF`) | 16,076 | 6.83 cm³ | **7.65 g** | `0 Open Edges` |
-| **Part 2 • ขาตั้ง A-Frame & รังแบต** | [`MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl`](stl/MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl) | พลิกคว่ำเรียบให้แล้ว (`Support: OFF`) | 5,114 | 2.32 cm³ | **2.59 g** | `0 Open Edges` |
-| **Part 3 • Modular Canopy + U.FL** | [`MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl`](stl/MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl) | จุดยึด 4 มุมบนหลังคา (`Support: OFF`) | 5,600 | 1.13 cm³ | **1.27 g** | `0 Open Edges` |
-| **Part 4 • การ์ดใบพัด 360° (4 วง)** | [`MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl`](stl/MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl) | วางหงายฐานก้านติดพื้น (`Support: OFF`) | 22,032 | 4.94 cm³ | **5.53 g** | `0 Open Edges` |
-| **Part 5 • ชุดต่อยอด 3-in-1 (.STL)** | [`MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl`](stl/MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl) | รวม 5A+5B+5C วางเรียบ (`Support: OFF`) | 4,606 | 3.22 cm³ | **3.61 g** | `0 Open Edges` |
-| **Part 5A • เมาท์กล้อง 14×14mm** | [`MICRO-X110_Part5A_CameraPod_14mm_02mm.stl`](stl/MICRO-X110_Part5A_CameraPod_14mm_02mm.stl) | กล้อง Nano FPV / XIAO S3 Sense | 970 | 1.01 cm³ | **1.13 g** | `0 Open Edges` |
-| **Part 5B • เมาท์ LiDAR กันชนหน้า** | [`MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl`](stl/MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl) | `TF-Luna` 8m / `VL53L5CX` 8×8 | 1,332 | 1.38 cm³ | **1.55 g** | `0 Open Edges` |
-| **Part 5C • ฐานอเนกประสงค์ M2** | [`MICRO-X110_Part5C_UniversalDeck_02mm.stl`](stl/MICRO-X110_Part5C_UniversalDeck_02mm.stl) | ตาราง M2 9 รู + ช่องเคเบิลไทร์ 4 ด้าน | 2,304 | 0.83 cm³ | **0.93 g** | `0 Open Edges` |
+| **โปรเจกต์รวม 10 ชิ้นอิสระ (.3MF)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf) | ครบ 10 ชิ้น (`200.2×212.5 mm` • กึ่งกลางฐาน 256 / ใส่ฐาน 220 ได้) | 44,032 | — | **23.67 g** | Lossless 3MF |
+| **แผ่นพิมพ์หลักทั้งลำ (.STL)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl) | 7 ชิ้นหลัก (`200.2×193.1 mm` • `Z = 0`) | 40,366 | 16.34 cm³ | **18.30 g** | `0 Open Edges` |
+| **Part 1 • โครงหลัก + ช่อง VL53L0X** | [`MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl`](stl/MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl) | วางหงายปกติ (`Support: OFF`) | 15,008 | 6.84 cm³ | **7.66 g** | `0 Open Edges` |
+| **Part 2 • ขาตั้ง A-Frame & เบ้าน็อต M2** | [`MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl`](stl/MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl) | พลิกคว่ำเรียบให้แล้ว (`Support: OFF`) | 4,302 | 2.23 cm³ | **2.50 g** | `0 Open Edges` |
+| **Part 3 • Modular Canopy + U.FL** | [`MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl`](stl/MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl) | พิมพ์คว่ำบนหลังคาเรียบ (`Flipped • Support: OFF`) | 8,562 | 1.53 cm³ | **1.72 g** | `0 Open Edges` |
+| **Part 4 • การ์ดใบพัด Gothic-Truss (4 วง)** | [`MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl`](stl/MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl) | 12-Arch วางหงายฐานติดพื้น (`Support: OFF`) | 12,496 | 5.74 cm³ | **6.42 g** | `0 Open Edges` |
+| **Part 5 • ชุดต่อยอด 3-in-1 (.STL)** | [`MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl`](stl/MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl) | รวม 5A+5B+5C วางเรียบ (`Support: OFF`) | 5,126 | 4.79 cm³ | **5.37 g** | `0 Open Edges` |
+| **Part 5A • เมาท์กล้อง 14×14mm** | [`MICRO-X110_Part5A_CameraPod_14mm_02mm.stl`](stl/MICRO-X110_Part5A_CameraPod_14mm_02mm.stl) | กล้อง Nano FPV / XIAO S3 Sense (`4× M2×4mm`) | 976 | 1.32 cm³ | **1.48 g** | `0 Open Edges` |
+| **Part 5B • เมาท์ LiDAR กันชนหน้า** | [`MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl`](stl/MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl) | `TF-Luna` 8m / `VL53L5CX` 8×8 (`4× M2×4mm`) | 1,318 | 2.55 cm³ | **2.85 g** | `0 Open Edges` |
+| **Part 5C • ฐานอเนกประสงค์ M2** | [`MICRO-X110_Part5C_UniversalDeck_02mm.stl`](stl/MICRO-X110_Part5C_UniversalDeck_02mm.stl) | ตาราง M2 3×3 (ระยะห่าง `5 mm` / กว้าง `10 mm`) + ช่องเคเบิลไทร์ | 2,832 | 0.93 cm³ | **1.04 g** | `0 Open Edges` |
 
 ---
 
@@ -51,20 +52,27 @@
 | :---: | :---: |
 | ![Forward LiDAR Pod](docs/preview_modular_lidar.png) | ![Nano FPV Camera Pod](docs/preview_modular_camera.png) |
 
-บนหลังคา `Part 3: Modular Canopy` ออกแบบจุดยึด **สกรู M2 4 มุมมาตรฐาน (`18.8 × 12.4 mm`)** ล้อมรอบหลุมเสาอากาศ `U.FL` ทำให้ถอดเปลี่ยนโมดูลเสริมได้ใน 30 วินาทีโดยไม่บังสัญญาณ Wi-Fi พร้อม **2 พอร์ตขยายสัญญาณ** บนแผ่น Perfboard:
-- **`I2C-EXP` (ฝั่งซ้าย 4 ขา: `3V3 / GND / SDA(D4) / SCL(D5)`):** ต่อพ่วงเซนเซอร์ I2C ได้พร้อมกันหลายตัว (กดปุ่ม **`Scan I2C`** บนจอมือถือเพื่อตรวจจับอัตโนมัติใน [`payload_bus.h`](firmware/micro_x110_fc/payload_bus.h))
-- **`UART / AUX-EXP` (ฝั่งขวา 4 ขา: `+3.7V / GND / D6(TX or Servo) / D7(RX)`):** ต่อ `TF-Luna` LiDAR (`#define ENABLE_TFLUNA_LIDAR` มีระบบเบรกหลบสิ่งกีดขวางอัตโนมัติ `< 65 cm`), จ่ายไฟกล้อง FPV, ต่อ `Optical Flow` / `GPS` หรือคุม **Micro Servo / ก้ม-เงยกล้อง (`#define ENABLE_AUX_SERVO`)** จากสไลเดอร์บนมือถือ
+บนหลังคา `Part 3: Modular Canopy` ออกแบบจุดยึด **สกรู `4× M2 × 4 mm` มาตรฐานเดียวกันทั้ง 5A / 5B / 5C (`±10.8 mm, +7.0 / -6.2 mm` หรือ `21.6 × 13.2 mm`)** ล้อมรอบหลุมเสาอากาศ `U.FL` ทำให้ถอดเปลี่ยนโมดูลเสริมได้ใน 30 วินาทีโดยไม่บังสัญญาณ Wi-Fi พร้อม **2 พอร์ตขยายสัญญาณ** บนแผ่น Perfboard:
+- **`I2C-EXP` (ฝั่งซ้าย 4 ขา: `3V3 / GND / SDA(D0) / SCL(D5)`):** ต่อพ่วงเซนเซอร์ I2C ได้พร้อมกันหลายตัว (กดปุ่ม **`Scan I2C`** บนจอมือถือเพื่อตรวจจับอัตโนมัติใน [`payload_bus.h`](firmware/micro_x110_fc/payload_bus.h))
+- **`UART / AUX-EXP` (ฝั่งขวา 4 ขา: `+3.7V / GND / D6(TX or Servo) / D7(RX or Nav LED)`):** ต่อ `TF-Luna` LiDAR (`TX → D7`, `RX → D6`, เปิด `#define ENABLE_TFLUNA_LIDAR` มีระบบเบรกหลบสิ่งกีดขวางอัตโนมัติ `< 65 cm`), จ่ายไฟกล้อง FPV, ต่อ `Optical Flow` / `GPS` หรือคุม **Micro Servo 50Hz / ก้ม-เงยกล้อง (`#define ENABLE_AUX_SERVO`)** จากสไลเดอร์บนมือถือ
 
-### ตารางความเข้ากันได้ของอุปกรณ์เสริม & น้ำหนักบรรทุก (Payload Guide)
+> [!WARNING]
+> **ข้อควรทราบเรื่องการใช้ขาร่วมกันบน `D6` และ `D7` (Mutually Exclusive):**
+> - ขา **`D6 (GPIO 21)`** ใช้ร่วมกันระหว่าง `UART1 TX (→ TF-Luna RX)` กับ `Aux Servo 50Hz` — **ห้ามเปิด `ENABLE_TFLUNA_LIDAR` และ `ENABLE_AUX_SERVO` พร้อมกัน** (โค้ดมี `#error` ป้องกันไว้)
+> - ขา **`D7 (GPIO 20)`** ใช้ร่วมกันระหว่าง `Nav LEDs` กับ `UART1 RX (← TF-Luna TX)` — เมื่อเปิด `#define ENABLE_TFLUNA_LIDAR` ระบบจะ **ปิดการทำงานของ Nav LEDs อัตโนมัติ**
+
+### ตารางความเข้ากันได้ของอุปกรณ์เสริม & น้ำหนักบรรทุก (Payload Guide — MTOW ≤ 80 g)
+
+*คำนวณจากน้ำหนักบินพื้นฐาน `64.7 g` (ใส่การ์ด) / `58.3 g` (ถอดการ์ด) และแรงยกรวมมอเตอร์ 8520 = `124 g`*
 
 | อุปกรณ์ต่อยอด | น้ำหนักรวม Pod | พอร์ตที่ใช้ | บินบนมอเตอร์ `8520` ได้ไหม? | หมายเหตุวิศวกรรม |
 | :--- | :---: | :---: | :---: | :--- |
-| **กล้อง Nano FPV (`C02 / C03 / Ant`) หรือ `XIAO S3 Sense`** | `~4.8 g` | `UART/AUX-EXP` (`+3.7V`) | **บินได้สบาย** (TWR `~1.83 : 1`) | ใช้ `Part 5A CameraPod` ปรับมุมเงย 15° |
-| **Solid-State 8×8 LiDAR (`VL53L5CX` 64 จุด 3D)** | `~3.0 g` | `I2C-EXP` (`D4/D5`) | **บินได้สบาย** (TWR `~1.88 : 1`) | ใช้ `Part 5B LidarPod` ทำ 3D Depth / หลบสิ่งกีดขวาง |
-| **Mini LiDAR 8 เมตร (`TF-Luna` / `TFmini-S`)** | `~6.5 g` | `UART-EXP` (`D6/D7`) | **บินได้** (TWR `~1.78 : 1` / ถอดการ์ดได้ `1.93 : 1`) | มีไดรเวอร์พร้อมเบรกอัตโนมัติใน `payload_bus.h` |
-| **เลเซอร์ล็อกความสูง (`VL53L0X` / `VL53L1X`)** | `~1.1 g` | `I2C-EXP` (`D4/D5`) | **บินได้สบาย** | ติดช่องใต้จมูก `Part 1` ใช้ร่วมกับ Pod บนหลังคาได้พร้อมกัน! |
-| **`Optical Flow` (`MTF-01`) / Baro (`BMP280`) / Micro Servo** | `1 – 5 g` | `I2C-EXP` / `D6 Servo` | **บินได้สบาย** | ใช้ `Part 5C UniversalDeck` ยึดสกรูหรือรัดเคเบิลไทร์ |
-| **LiDAR หมุน 360° (`LD19` 47g / `RPLIDAR A1` 170g)** | `50 – 190 g` | `UART-EXP` | **เกินแรงยก `8520` (124g)** | **อัปเกรดชุดขับเป็น Brushless `1103–1404` 2S–3S + 4-in-1 ESC** (ใช้บอร์ด XIAO C3 + โค้ดเดิมต่อยอดได้ทันที!) |
+| **กล้อง Nano FPV (`C02 / C03 / Ant`) หรือ `XIAO S3 Sense`** | `~5.2 g` (`1.5g` Pod + `3.7g` กล้อง) | `UART/AUX-EXP` (`+3.7V`) | **บินได้สบาย** (TWR `~1.77 : 1` / ถอดการ์ด `1.95 : 1`) | ใช้ `Part 5A CameraPod` ปรับมุมเงย `0°–25°` |
+| **Solid-State 8×8 LiDAR (`VL53L5CX` 64 จุด 3D)** | `~4.4 g` (`2.9g` Pod + `1.5g` โมดูล) | `I2C-EXP` (`D0/D5`) | **บินได้สบาย** (TWR `~1.79 : 1`) | ใช้ `Part 5B LidarPod` ทำ 3D Depth / หลบสิ่งกีดขวาง |
+| **Mini LiDAR 8 เมตร (`TF-Luna` / `TFmini-S`)** | `~7.9 g` (`2.9g` Pod + `5.0g` TF-Luna) | `UART-EXP` (`TX→D7, RX→D6`) | **บินได้** (TWR `~1.71 : 1` / ถอดการ์ด `1.87 : 1`) | มีไดรเวอร์พร้อมเบรกอัตโนมัติใน `payload_bus.h` *(ปิด Nav LED บน D7)* |
+| **เลเซอร์ล็อกความสูง (`VL53L0X` / `VL53L1X`)** | `~1.1 g` | `I2C-EXP` (`D0/D5`) | **บินได้สบาย** (TWR `~1.88 : 1`) | ติดบนจมูก `Part 1` ชี้ลงช่อง `Ø 5.2 mm` ใช้ร่วมกับ Pod บนหลังคาได้! |
+| **`Optical Flow` (`MTF-01`) / Baro (`BMP280`) / Micro Servo** | `~2 – 6 g` (`1.0g` Deck + อุปกรณ์) | `I2C-EXP` / `D6 Servo` | **บินได้สบาย** (TWR `~1.75 – 1.86 : 1`) | ใช้ `Part 5C UniversalDeck` ตาราง M2 `5/10 mm` หรือรัดเคเบิลไทร์ |
+| **LiDAR หมุน 360° (`LD19` 47g / `RPLIDAR A1` 170g)** | `50 – 190 g` | `UART-EXP` | **เกินแรงยก `8520` (124g / MTOW 80g)** | **อัปเกรดชุดขับเป็น Brushless `1103–1404` 2S–3S + 4-in-1 ESC** (ใช้บอร์ด XIAO C3 + โค้ดเดิมต่อยอดได้ทันที!) |
 
 ---
 
@@ -72,16 +80,18 @@
 
 | หน้าที่ | ขาบน XIAO ESP32-C3 | GPIO | ปลายทางที่เชื่อมต่อ |
 | :--- | :---: | :---: | :--- |
-| **M1 PWM (หน้าซ้าย CW)** | `D1` | `GPIO 3` | MOSFET Q1 Gate (`SI2302`) + R `10kΩ` ลง GND |
+| **I2C SDA (IMU + VL53L0X)** | `D0` | `GPIO 2` | `MPU6050 SDA` + `I2C-EXP` + *(เสริม)* `VL53L0X SDA` *(R 4.7kΩ บน GY-521 ดึง HIGH ตอนบูต)* |
+| **วัดไฟแบต Real-Time (VBAT)** | `D1` | `GPIO 3` | จุดกลาง R `100kΩ` (ต่อ `+3.7V`) / R `100kΩ` (ต่อ `GND`) + Cap `0.1µF` (`ADC1_CH3`) |
 | **M2 PWM (หน้าขวา CCW)** | `D2` | `GPIO 4` | MOSFET Q2 Gate (`SI2302`) + R `10kΩ` ลง GND |
 | **M3 PWM (หลังซ้าย CCW)** | `D3` | `GPIO 5` | MOSFET Q3 Gate (`SI2302`) + R `10kΩ` ลง GND |
+| **M1 PWM (หน้าซ้าย CW)** | `D4` | `GPIO 6` | MOSFET Q1 Gate (`SI2302`) + R `10kΩ` ลง GND |
+| **I2C SCL (IMU + VL53L0X)** | `D5` | `GPIO 7` | `MPU6050 SCL` + `I2C-EXP` + *(เสริม)* `VL53L0X SCL` |
+| **UART1 TX / Aux Servo 50Hz** | `D6` | `GPIO 21` | `UART/AUX-EXP` (`→ TF-Luna RX` **หรือ** สัญญาณ `Aux Servo 50Hz` — เลือกอย่างใดอย่างหนึ่ง) |
+| **Nav LEDs / UART1 RX** | `D7` | `GPIO 20` | **3× LED ผ่าน R `220Ω` แยกตัวละ 1 ตัว (`3× 220Ω`) → GND** **หรือ** `← TF-Luna TX` *(เปิด TF-Luna จะปิด Nav LED)* |
 | **M4 PWM (หลังขวา CW)** | `D10` | `GPIO 10` | MOSFET Q4 Gate (`SI2302`) + R `10kΩ` ลง GND |
-| **I2C SDA (IMU + VL53L0X)** | `D4` | `GPIO 6` | `MPU6050 SDA` + *(เสริม)* `VL53L0X SDA` |
-| **I2C SCL (IMU + VL53L0X)** | `D5` | `GPIO 7` | `MPU6050 SCL` + *(เสริม)* `VL53L0X SCL` |
-| **วัดไฟแบต Real-Time (VBAT)** | `D0` | `GPIO 2` | จุดกลาง R `100kΩ` (ต่อ `+3.7V`) / R `100kΩ` (ต่อ `GND`) + Cap `0.1µF` |
-| **Nav LEDs & เตือนแบตอ่อน** | `D7` | `GPIO 20` | 3× LED ผ่าน R `220Ω` → GND |
+| **ไม่ได้ใช้งาน (Boot-Safe)** | `D8` / `D9` | `GPIO 8` / `9` | **เว้นว่าง 100%** (เลี่ยงขา Strapping ของ ESP32-C3) |
 | **ไฟเลี้ยง XIAO & ชาร์จ 1S** | `BAT+` / `BAT-` (ใต้บอร์ด) | — | จั๊มสายเล็กจากรางไฟหลัก `+3.7V / GND` *(ห้ามดึงกระแสมอเตอร์ผ่านบอร์ด XIAO)* |
-| **สายอากาศ Wi-Fi 2.4GHz** | `ขั้ว U.FL` | — | ร้อยสาย Coax ผ่านช่องข้างซ้าย Canopy แปะลงหลุมบนหลังคา |
+| **สายอากาศ Wi-Fi 2.4GHz** | `ขั้ว U.FL` | — | ร้อยสาย Coax ผ่านช่องข้างซ้าย Canopy แปะลงหลุม `20.0 × 7.4 mm` บนหลังคา |
 
 ---
 
@@ -93,11 +103,11 @@
 | 2 | **MPU6050 (GY-521)** | มีอยู่แล้ว (วางกลางลำบนโฟม 3M หนา 2mm) | 0 *(ซื้อใหม่ ~45)* | 1.9 |
 | 3 | **มอเตอร์ Coreless 8520 (3.7V)** | สั่งใหม่ 4 ตัว (**2 CW + 2 CCW**) | 160 | 19.6 |
 | 4 | **ใบพัด 55 มม. (รูแกน 1 มม.)** | สั่งใหม่ 2 ชุดเผื่อสำรอง | 35 | 1.6 |
-| 5 | **MOSFET `SI2302` / `AO3400` + ไดโอด `1N5819`** | สั่งใหม่ตัวละ ~1–2฿ (ใช้ร่วมกับ R/Cap/Perfboard ที่มีอยู่แล้ว) | 25 | 4.8 |
+| 5 | **MOSFET `SI2302` / `AO3400` + ไดโอด `1N5819`** | สั่งใหม่ตัวละ ~1–2฿ (ใช้ร่วมกับ R `10kΩ`/`100kΩ`/`3× 220Ω` + Cap + Perfboard ที่มีแล้ว) | 25 | 4.8 |
 | 6 | **แบต LiPo 1S 3.7V 600mAh 30C (PH2.0)** | สั่งใหม่เกรดโดรน **25C–30C+** *(แบต 402030 250mAh ใช้เทสต์บนโต๊ะได้แต่บินจริงไม่ได้)* | 100 | 13.8 |
-| 7 | **ปลั๊ก `PH2.0` ตัวเมีย + สกรู `M2×10mm` (4 ตัว) + LED** | สั่งเสริมจุกจิก | 25 | 2.3 |
-| 8 | **โครงพิมพ์ 3D (Hyper PLA 0.2mm)** | พิมพ์เองจากไฟล์ใน `stl/` (~17g) | ~30 | 17.0 |
-| | **รวมทั้งลำ (พร้อมบิน)** | **อัตราส่วนแรงยกต่อน้ำหนัก `1.97 : 1` (ถอดการ์ดได้ `2.15 : 1`)** | **~375 ฿** | **~63.1 g** |
+| 7 | **ปลั๊ก `PH2.0` + สกรู `4× M2×10mm` + น็อตหกเหลี่ยม `4× DIN 934 M2` + `3× LED`** | สั่งเสริมจุกจิก *(สำหรับติด Pod เสริมเพิ่มสกรู `4× M2×4mm`)* | 25 | 2.6 |
+| 8 | **โครงพิมพ์ 3D (Hyper PLA 0.2mm)** | พิมพ์เองจากไฟล์ใน `stl/` (~18.3g • ค่าเส้นประเมิน ~30฿) | ~30 | 18.3 |
+| | **รวมทั้งลำ (พร้อมบิน • MTOW ≤ 80g)** | **อัตราส่วนแรงยกต่อน้ำหนัก `1.92 : 1` (ถอดการ์ดได้ `58.3 g` → `2.13 : 1`)** | **~375 ฿** | **~64.7 g** |
 
 ---
 
@@ -106,7 +116,7 @@
 ```bash
 npm install
 npm run dev          # เปิดหน้าเว็บ Interactive 3D CAD Studio (http://localhost:5173)
-npm run generate:stl # สังเคราะห์ไฟล์ .STL (5 ไฟล์) + .3MF ใหม่ทั้งหมดพร้อมตรวจสอบ 0 Open Edges
+npm run generate:stl # สังเคราะห์ไฟล์ .STL (9 ไฟล์) + .3MF (10 ชิ้น) + cad_manifest.json พร้อมรัน CI Gates (Topology / Overhang / Collisions)
 npm run build        # Build สำหรับ Production
 ```
 

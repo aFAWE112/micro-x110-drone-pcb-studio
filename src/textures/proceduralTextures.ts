@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 
-function createCanvas(w, h) {
+function createCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  return { canvas, ctx: canvas.getContext('2d') };
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas context unavailable');
+  return { canvas, ctx };
 }
 
 function finalizeTexture(
@@ -93,9 +95,11 @@ export function createESP32Texture() {
   ctx.lineWidth = 3;
   ctx.strokeRect(10, 10, 492, 600);
 
-  // 7-pin Left & Right Gold Castellated Half-Hole Pads
-  const leftLabels = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6'];
-  const rightLabels = ['5V', 'GND', '3V3', 'D10', 'D9', 'D8', 'D7'];
+  // 7-pin Left & Right Gold Castellated Half-Hole Pads (Physical XIAO ESP32-C3 mounted rotated 180° with USB-C at Rear/+Z)
+  // Top-view LEFT (front -> rear): D7, D8, D9, D10, 3V3, GND, 5V
+  // Top-view RIGHT (front -> rear): D6, D5, D4, D3, D2, D1, D0
+  const leftLabels = ['D7', 'D8', 'D9', 'D10', '3V3', 'GND', '5V'];
+  const rightLabels = ['D6', 'D5', 'D4', 'D3', 'D2', 'D1', 'D0'];
 
   for (let i = 0; i < 7; i++) {
     const y = 110 + i * 74;
@@ -483,37 +487,53 @@ export function createFoamTexture() {
 
 /**
  * Crisp 2D Canvas Sprite for CAD Callout Labels & CW/CCW Badges
+ * Dynamically fits primary & subtext inside the pill border so long Print Bed callouts never clip.
  */
-export function createLabelSprite(text, subtext = '', accentColor = '#38bdf8') {
-  const { canvas, ctx } = createCanvas(512, 128);
-  ctx.clearRect(0, 0, 512, 128);
+export function createLabelSprite(text: string, subtext = '', accentColor = '#38bdf8'): THREE.Sprite {
+  const w = 640;
+  const h = 128;
+  const { canvas, ctx } = createCanvas(w, h);
+  ctx.clearRect(0, 0, w, h);
 
   // Pill background
   const rx = 18;
-  ctx.fillStyle = 'rgba(11, 17, 29, 0.88)';
+  ctx.fillStyle = 'rgba(11, 17, 29, 0.90)';
   ctx.strokeStyle = accentColor;
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.roundRect(14, 16, 484, 96, rx);
+  ctx.roundRect(12, 14, w - 24, h - 28, rx);
   ctx.fill();
   ctx.stroke();
 
   // Accent dot
   ctx.fillStyle = accentColor;
   ctx.beginPath();
-  ctx.arc(48, 64, 10, 0, Math.PI * 2);
+  ctx.arc(44, h / 2, 10, 0, Math.PI * 2);
   ctx.fill();
 
-  // Primary text
+  const textX = 70;
+  const maxTextW = w - textX - 24; // 546px clear interior width
+
+  // Auto-fit primary text cleanly inside pill
+  let titleSize = 32;
+  ctx.font = `bold ${titleSize}px "JetBrains Mono", monospace`;
+  while (titleSize > 18 && ctx.measureText(text).width > maxTextW) {
+    titleSize -= 2;
+    ctx.font = `bold ${titleSize}px "JetBrains Mono", monospace`;
+  }
   ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 34px "JetBrains Mono", monospace';
   ctx.textAlign = 'left';
-  ctx.fillText(text, 74, subtext ? 58 : 75);
+  ctx.fillText(text, textX, subtext ? 58 : 74, maxTextW);
 
   if (subtext) {
+    let subSize = 21;
+    ctx.font = `bold ${subSize}px "Noto Sans Thai", sans-serif`;
+    while (subSize > 13 && ctx.measureText(subtext).width > maxTextW) {
+      subSize -= 1;
+      ctx.font = `bold ${subSize}px "Noto Sans Thai", sans-serif`;
+    }
     ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(subtext, 74, 92);
+    ctx.fillText(subtext, textX, 92, maxTextW);
   }
 
   const tex = finalizeTexture(canvas, { srgb: true });
