@@ -7,6 +7,7 @@ import { buildMotors, buildPropellers, MOTOR_LAYOUT } from './motorsAndProps';
 import {
   buildPerfboardDriver,
   buildESP32Board,
+  buildVL53L0XModule,
   buildMPU6050Module,
   buildLiPoBattery,
 } from './electronicsBuilder';
@@ -31,6 +32,7 @@ export class DroneAssembly {
   esp32Group: THREE.Group;
   wifiLedMat: THREE.MeshStandardMaterial;
   mpu6050Group: THREE.Group;
+  vl53l0xGroup: THREE.Group;
   batteryGroup: THREE.Group;
   motorsGroup: THREE.Group;
   motorUnits: THREE.Group[];
@@ -56,6 +58,7 @@ export class DroneAssembly {
   guardsEnabled: boolean;
   canopyEnabled: boolean;
   ledsEnabled: boolean;
+  tofEnabled: boolean;
   printBedMode: boolean;
   motorOutputs: number[];
   _time: number;
@@ -103,6 +106,8 @@ export class DroneAssembly {
     this.esp32Group = esp32Group;
     this.wifiLedMat = wifiLedMat;
     this.mpu6050Group = buildMPU6050Module();
+    this.vl53l0xGroup = buildVL53L0XModule();
+    this.vl53l0xGroup.visible = false; // Optional future upgrade (toggled in CAD Studio UI!)
     this.batteryGroup = buildLiPoBattery();
 
     const { motorsRoot, motorUnits } = buildMotors();
@@ -155,6 +160,7 @@ export class DroneAssembly {
       this.perfboardGroup,
       this.esp32Group,
       this.mpu6050Group,
+      this.vl53l0xGroup,
       this.batteryGroup,
       this.motorsGroup,
       this.propsGroup,
@@ -172,6 +178,7 @@ export class DroneAssembly {
       perfboard: this.perfboardGroup,
       esp32: this.esp32Group,
       mpu6050: this.mpu6050Group,
+      vl53l0x: this.vl53l0xGroup,
       battery: this.batteryGroup,
       motors: this.motorsGroup,
       propellers: this.propsGroup,
@@ -206,6 +213,7 @@ export class DroneAssembly {
     this.guardsEnabled = true;
     this.canopyEnabled = true;
     this.ledsEnabled = true;
+    this.tofEnabled = false;
     this.printBedMode = false;
 
     this.motorOutputs = [0, 0, 0, 0];
@@ -284,6 +292,11 @@ export class DroneAssembly {
 
   setLedsEnabled(enabled: boolean) {
     this.ledsEnabled = enabled;
+  }
+
+  setTofVisible(visible: boolean) {
+    this.tofEnabled = visible;
+    this.vl53l0xGroup.visible = visible;
   }
 
   setPrintBedMode(enabled: boolean) {
@@ -385,6 +398,7 @@ export class DroneAssembly {
 
     this.frameGroup.position.set(0, 0, 0);
     this.skidCradleGroup.position.set(0, -e * 18, 0);
+    this.vl53l0xGroup.position.set(0, -e * 14, -e * 10);
     this.batteryGroup.position.set(0, -e * 38, 0);
     this.perfboardGroup.position.set(0, e * 16, 0);
     this.esp32Group.position.set(0, e * 34, 0);

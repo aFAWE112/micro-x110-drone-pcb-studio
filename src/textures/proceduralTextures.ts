@@ -75,105 +75,132 @@ export function createBrushedMetalTexture() {
 }
 
 /**
- * ESP32-S2 Mini PCB Top Texture (Signature Wemos Purple PCB + Silkscreen)
+ * Seeed Studio XIAO ESP32-C3 Matte-Black PCB Top Texture + Gold Castellated Pads & Silkscreen
  */
 export function createESP32Texture() {
-  const { canvas, ctx } = createCanvas(512, 680);
+  const { canvas, ctx } = createCanvas(512, 620);
 
-  // Deep Wemos S2 Mini purple solder mask
-  const grad = ctx.createLinearGradient(0, 0, 512, 680);
-  grad.addColorStop(0, '#3a1b5c');
-  grad.addColorStop(0.5, '#482270');
-  grad.addColorStop(1, '#31154f');
+  // Authentic Seeed Studio XIAO Matte-Black Solder Mask
+  const grad = ctx.createLinearGradient(0, 0, 512, 620);
+  grad.addColorStop(0, '#14171f');
+  grad.addColorStop(0.5, '#1b202b');
+  grad.addColorStop(1, '#101319');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 680);
+  ctx.fillRect(0, 0, 512, 620);
 
-  // Subtle copper traces underneath solder mask
-  ctx.strokeStyle = 'rgba(130, 82, 185, 0.45)';
-  ctx.lineWidth = 4;
-  for (let i = 0; i < 14; i++) {
-    const y = 120 + i * 32;
-    ctx.beginPath();
-    ctx.moveTo(85, y);
-    ctx.lineTo(150, y);
-    ctx.lineTo(185, 290 + (i - 7) * 14);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(427, y);
-    ctx.lineTo(362, y);
-    ctx.lineTo(327, 290 + (i - 7) * 14);
-    ctx.stroke();
-  }
-
-  // Ground plane subtle hatch border
-  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  // Fine white outline border
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.25)';
   ctx.lineWidth = 3;
-  ctx.strokeRect(12, 12, 488, 656);
+  ctx.strokeRect(10, 10, 492, 600);
 
-  // Dual-row gold-plated pin pads left & right
-  const leftLabels = ['3', '5', '7', '9', '11', '12', '13', '14', '3V3', 'GND', 'RST', '16', '18', '21', '33', '35'];
-  const rightLabels = ['1', '2', '4', '6', '8', '10', 'VBUS', 'GND', '15', '17', '34', '36', '37', '38', '39', '40'];
+  // 7-pin Left & Right Gold Castellated Half-Hole Pads
+  const leftLabels = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6'];
+  const rightLabels = ['5V', 'GND', '3V3', 'D10', 'D9', 'D8', 'D7'];
 
-  for (let i = 0; i < 16; i++) {
-    const y = 95 + i * 34;
+  for (let i = 0; i < 7; i++) {
+    const y = 110 + i * 74;
 
-    // Outer & inner pads left
-    for (const x of [36, 72]) {
-      ctx.fillStyle = '#d4af37';
-      ctx.beginPath();
-      ctx.arc(x, y, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#15121d';
-      ctx.beginPath();
-      ctx.arc(x, y, 4.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Left castellated gold pad
+    ctx.fillStyle = '#e5be4a';
+    ctx.beginPath();
+    ctx.roundRect(0, y - 22, 66, 44, [0, 22, 22, 0]);
+    ctx.fill();
+    ctx.fillStyle = '#0c0f15';
+    ctx.beginPath();
+    ctx.arc(38, y, 12, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Outer & inner pads right
-    for (const x of [440, 476]) {
-      ctx.fillStyle = '#d4af37';
-      ctx.beginPath();
-      ctx.arc(x, y, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#15121d';
-      ctx.beginPath();
-      ctx.arc(x, y, 4.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Right castellated gold pad
+    ctx.fillStyle = '#e5be4a';
+    ctx.beginPath();
+    ctx.roundRect(446, y - 22, 66, 44, [22, 0, 0, 22]);
+    ctx.fill();
+    ctx.fillStyle = '#0c0f15';
+    ctx.beginPath();
+    ctx.arc(474, y, 12, 0, Math.PI * 2);
+    ctx.fill();
 
-    // White silkscreen labels
-    ctx.fillStyle = '#eef2ff';
-    ctx.font = 'bold 14px monospace';
+    // Crisp white silkscreen pin names
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 20px monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(leftLabels[i], 92, y + 5);
+    ctx.fillText(leftLabels[i], 76, y + 7);
     ctx.textAlign = 'right';
-    ctx.fillText(rightLabels[i], 420, y + 5);
+    ctx.fillText(rightLabels[i], 436, y + 7);
   }
 
-  // Board silkscreen title
+  // Board silkscreen title & antenna U.FL indicator
   ctx.fillStyle = '#f8fafc';
   ctx.textAlign = 'center';
-  ctx.font = 'bold 28px sans-serif';
-  ctx.fillText('S2 mini', 256, 475);
-  ctx.font = 'bold 16px monospace';
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillText('ESP32-S2FN4R2  V1.0.0', 256, 502);
-  ctx.fillText('2.4GHz Wi-Fi FC', 256, 526);
+  ctx.font = 'bold 26px sans-serif';
+  ctx.fillText('XIAO ESP32C3', 256, 60);
+  ctx.font = 'bold 15px monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('SEEED STUDIO • RISC-V', 256, 86);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('U.FL 2.4G', 142, 114);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText('B', 130, 520);
+  ctx.fillText('R', 382, 520);
 
-  // Button silkscreen labels
+  return finalizeTexture(canvas, { srgb: true });
+}
+
+/**
+ * 2.4GHz Stick-On FPC Patch Antenna Texture (Black Solder Mask + Gold Meander Trace)
+ */
+export function createUflAntennaTexture() {
+  const { canvas, ctx } = createCanvas(512, 200);
+  ctx.fillStyle = '#12151c';
+  ctx.fillRect(0, 0, 512, 200);
+
+  // Gold copper meander radiator trace
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 14;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(28, 100);
+  ctx.lineTo(100, 100);
+  ctx.lineTo(100, 42);
+  ctx.lineTo(185, 42);
+  ctx.lineTo(185, 158);
+  ctx.lineTo(275, 158);
+  ctx.lineTo(275, 42);
+  ctx.lineTo(365, 42);
+  ctx.lineTo(365, 158);
+  ctx.lineTo(476, 158);
+  ctx.lineTo(476, 54);
+  ctx.stroke();
+
+  // Subtle white RF print
+  ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+  ctx.font = 'bold 22px monospace';
+  ctx.fillText('2.4GHz Wi-Fi / BLE', 32, 34);
   ctx.font = 'bold 16px monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('XIAO U.FL', 32, 182);
+
+  return finalizeTexture(canvas, { srgb: true });
+}
+
+/**
+ * Purple GY-VL53L0XV2 ToF Laser Altitude Sensor PCB Texture
+ */
+export function createVL53L0XTexture() {
+  const { canvas, ctx } = createCanvas(256, 256);
+  ctx.fillStyle = '#4c1d95';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, 236, 236);
+
   ctx.fillStyle = '#ffffff';
-  ctx.fillText('RST', 155, 610);
-  ctx.fillText('0', 358, 610);
-
-  // Antenna keep-out zone at front (top of texture = -Z)
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-  ctx.setLineDash([8, 6]);
-  ctx.strokeRect(170, 22, 172, 68);
-  ctx.setLineDash([]);
-  ctx.font = 'bold 13px monospace';
-  ctx.fillText('ANT 2.4G', 256, 44);
+  ctx.font = 'bold 22px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('VL53L0X', 128, 44);
+  ctx.font = 'bold 14px monospace';
+  ctx.fillStyle = '#ddd6fe';
+  ctx.fillText('ToF LASER ALT', 128, 224);
 
   return finalizeTexture(canvas, { srgb: true });
 }

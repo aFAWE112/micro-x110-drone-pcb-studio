@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import {
   createESP32Texture,
+  createUflAntennaTexture,
+  createVL53L0XTexture,
   createMPU6050Texture,
   createPerfboardTexture,
   createLiPoLabelTexture,
@@ -195,20 +197,46 @@ export function buildPerfboardDriver() {
   }
   group.add(phSocket);
 
-  // Dual-Row Female Pin Header Strips supporting the ESP32-S2 Mini cleanly above (y = 17.6 to 22.6)
+  // Dual 7-Pin Female Header Strips for Seeed Studio XIAO ESP32-C3 (15.24mm row spacing, 17.8mm long)
   const headerBlackMat = new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: 0.65 });
-  for (const hx of [-10.2, 10.2]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.5, 4.8, 25.0), headerBlackMat);
-    strip.position.set(hx, 20.0, 0);
+  for (const hx of [-7.62, 7.62]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.4, 17.8), headerBlackMat);
+    strip.position.set(hx, 19.8, 3.6);
     group.add(strip);
 
-    // Individual tiny metal header pins poking through
-    for (let i = 0; i < 10; i++) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.6, 0.45), silverLeadMat);
-      p.position.set(hx, 20.2, -11.2 + i * 2.5);
+    for (let i = 0; i < 7; i++) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), silverLeadMat);
+      p.position.set(hx, 20.0, -4.0 + i * 2.54);
       group.add(p);
     }
   }
+
+  // Real-Time Battery Voltage Divider Network (2x 100kΩ Precision Resistors: Brown-Black-Yellow-Gold -> XIAO D0/GPIO2)
+  const vbatBandColors = [0x78350f, 0x111827, 0xfacc15, 0xd4af37];
+  const vbatBandXs = [-1.4, -0.5, 0.4, 1.45];
+  for (const rz of [-7.6, -5.6]) {
+    const rDiv = new THREE.Mesh(resBodyGeo, resistorBodyMat);
+    rDiv.rotation.z = Math.PI / 2;
+    rDiv.position.set(-2.5, 18.55, rz);
+    group.add(rDiv);
+    for (let b = 0; b < 4; b++) {
+      const rb = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.88, 0.88, 0.36, 12),
+        new THREE.MeshStandardMaterial({ color: vbatBandColors[b], roughness: 0.4 })
+      );
+      rb.rotation.z = Math.PI / 2;
+      rb.position.set(-2.5 + vbatBandXs[b], 18.55, rz);
+      group.add(rb);
+    }
+  }
+  // 0.1µF Ceramic ADC Noise Filter Capacitor beside voltage divider
+  const adcCap = new THREE.Mesh(
+    new THREE.SphereGeometry(1.1, 10, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4 })
+  );
+  adcCap.scale.set(1.0, 1.15, 0.45);
+  adcCap.position.set(2.4, 18.8, -6.6);
+  group.add(adcCap);
 
   // 4x M2x10mm Stainless Hex-Socket Button-Head Bolts + Threaded Shafts clamping Perfboard + MainFrame + SkidCradle
   const screwHeadGeo = new THREE.CylinderGeometry(1.55, 1.72, 0.95, 18);
@@ -241,100 +269,70 @@ export function buildPerfboardDriver() {
 }
 
 /**
- * 2. ESP32-S2 Mini Flight Controller (25.4mm x 34.3mm x 1.2mm)
- * Sits on Perfboard headers: y = 22.6 to 23.8mm
+ * 2. Seeed Studio XIAO ESP32-C3 Flight Controller (17.5mm W x 21.0mm L x 1.2mm H)
+ *    + Gold U.FL Connector + 1.13mm Coax Pigtail + 2.4GHz FPC Adhesive Patch Antenna on Canopy Roof!
+ * Sits on 7-pin headers at y = 22.0 .. 23.2mm, z = +3.6mm (USB-C accessible at rear archway!)
  */
 export function buildESP32Board() {
   const group = new THREE.Group();
-  group.name = 'ESP32S2MiniFC';
+  group.name = 'XiaoESP32C3_FC';
 
-  const espTex = createESP32Texture();
-  const pcbEdgeMat = new THREE.MeshStandardMaterial({ color: 0x3b1b5e, roughness: 0.55 });
-  const pcbTopMat = new THREE.MeshStandardMaterial({ map: espTex, roughness: 0.34, metalness: 0.16 });
+  const xiaoTex = createESP32Texture();
+  const pcbEdgeMat = new THREE.MeshStandardMaterial({ color: 0x12151c, roughness: 0.55 });
+  const pcbTopMat = new THREE.MeshStandardMaterial({ map: xiaoTex, roughness: 0.36, metalness: 0.14 });
   const pcbMats = [pcbEdgeMat, pcbEdgeMat, pcbTopMat, pcbTopMat, pcbEdgeMat, pcbEdgeMat];
 
-  // Main Purple PCB (25.4mm W x 1.2mm H x 34.3mm L)
-  const pcb = new THREE.Mesh(new THREE.BoxGeometry(25.4, 1.2, 34.3), pcbMats);
-  pcb.position.set(0, 23.2, 0);
+  // Authentic Matte-Black XIAO ESP32-C3 PCB (17.5mm W x 1.2mm H x 21.0mm L)
+  const pcb = new THREE.Mesh(new THREE.BoxGeometry(17.5, 1.2, 21.0), pcbMats);
+  pcb.position.set(0, 22.6, 3.6);
   group.add(pcb);
 
   const chipMat = new THREE.MeshStandardMaterial({ color: 0x14161b, roughness: 0.3, metalness: 0.12 });
   const metalMat = new THREE.MeshStandardMaterial({ color: 0xd8e0ea, metalness: 0.92, roughness: 0.2 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xe5be4a, metalness: 0.9, roughness: 0.25 });
 
-  // ESP32-S2FN4R2 QFN-56 IC rotated 45° (authentic Wemos S2 Mini layout!)
-  const ic = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.95, 7.0), chipMat);
-  ic.position.set(0, 24.25, -2.5);
-  ic.rotation.y = Math.PI / 4;
-  group.add(ic);
+  // Brushed Nickel-Silver ESP32-C3 RF EMI Shield Can (10.6mm x 1.7mm x 10.6mm)
+  const shieldCan = new THREE.Mesh(new THREE.BoxGeometry(10.6, 1.7, 10.6), metalMat);
+  shieldCan.position.set(0, 24.05, 1.8);
+  group.add(shieldCan);
 
-  // Silver 40MHz Crystal Oscillator next to IC
-  const xtal = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.75, 2.5), metalMat);
-  xtal.position.set(-5.6, 24.15, -5.8);
-  group.add(xtal);
-
-  // Red 2.4GHz Ceramic Chip Antenna at front edge (-Z)
-  const antMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.38, metalness: 0.08 });
-  const antenna = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.5, 2.6), antMat);
-  antenna.position.set(0, 24.55, -14.2);
-  group.add(antenna);
-  // Silver antenna feed end-caps
-  for (const ax of [-3.4, 3.4]) {
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.54, 2.66), metalMat);
-    cap.position.set(ax, 24.55, -14.2);
-    group.add(cap);
-  }
-
-  // USB-C Port Receptacle at rear edge (+Z = +16.2mm, accessible without removing battery!)
+  // Rear USB-C Receptacle (extends to z = +15.8mm, easily accessible through Canopy rear arch for Flashing & 1S Charging!)
   const usbcGroup = new THREE.Group();
-  usbcGroup.position.set(0, 25.35, 14.8);
-  const usbcShell = new THREE.Mesh(new THREE.BoxGeometry(9.0, 3.2, 7.2), metalMat);
+  usbcGroup.position.set(0, 24.75, 12.6);
+  const usbcShell = new THREE.Mesh(new THREE.BoxGeometry(9.0, 3.1, 7.0), metalMat);
   usbcGroup.add(usbcShell);
   const usbcHole = new THREE.Mesh(
-    new THREE.BoxGeometry(7.6, 2.1, 1.6),
+    new THREE.BoxGeometry(7.6, 2.0, 1.5),
     new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 0.9 })
   );
-  usbcHole.position.z = 2.9;
+  usbcHole.position.z = 2.85;
   usbcGroup.add(usbcHole);
-  // Internal USB-C contact tongue
-  const usbcTongue = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.55, 1.4), chipMat);
-  usbcTongue.position.z = 2.95;
+  const usbcTongue = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.52, 1.3), chipMat);
+  usbcTongue.position.z = 2.9;
   usbcGroup.add(usbcTongue);
   group.add(usbcGroup);
 
-  // Two micro tactile pushbuttons (RST left, 0/BOOT right) flanking USB-C
+  // Tiny Side-Flanking Micro Buttons (B = Boot left, R = Reset right)
   const btnCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
-  for (const bx of [-6.8, 6.8]) {
-    const btnBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.1, 2.4), metalMat);
-    btnBase.position.set(bx, 24.35, 12.2);
+  for (const bx of [-5.2, 5.2]) {
+    const btnBase = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 1.9), metalMat);
+    btnBase.position.set(bx, 23.65, 9.8);
     group.add(btnBase);
-    const btnPlunger = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.7, 12), btnCapMat);
-    btnPlunger.position.set(bx, 25.15, 12.2);
+    const btnPlunger = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.55, 10), btnCapMat);
+    btnPlunger.position.set(bx, 24.3, 9.8);
     group.add(btnPlunger);
   }
 
-  // 3.3V Voltage Regulator (ME6211 SOT-23-5) + tiny SMD caps
-  const ldo = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.9, 1.6), chipMat);
-  ldo.position.set(5.8, 24.25, 6.2);
-  group.add(ldo);
-
-  const smdCapMat = new THREE.MeshStandardMaterial({ color: 0xb48a54, roughness: 0.45 });
-  for (const [cx, cz] of [[-5.6, 5.2], [-5.6, 7.0], [5.8, -5.8], [5.8, -7.8]]) {
-    const smd = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.65, 0.9), smdCapMat);
-    smd.position.set(cx, 24.1, cz);
-    group.add(smd);
-  }
-
-  // Glowing Status LEDs (Power Red + Pulsing Wi-Fi Blue!)
-  const pwrLedMat = new THREE.MeshStandardMaterial({
-    color: 0xff2a2a,
-    emissive: 0xff1e1e,
-    emissiveIntensity: 2.2,
+  // Charge Indicator Red LED + Pulsing Wi-Fi Cyan/Blue Status LED
+  const chgLedMat = new THREE.MeshStandardMaterial({
+    color: 0xff3b30,
+    emissive: 0xff2222,
+    emissiveIntensity: 2.0,
     roughness: 0.2,
   });
-  const pwrLed = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 0.95), pwrLedMat);
-  pwrLed.position.set(-5.8, 24.12, 8.8);
-  group.add(pwrLed);
+  const chgLed = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 0.85), chgLedMat);
+  chgLed.position.set(-4.8, 23.5, 7.8);
+  group.add(chgLed);
 
   const wifiLedMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
@@ -342,22 +340,93 @@ export function buildESP32Board() {
     emissiveIntensity: 2.8,
     roughness: 0.2,
   });
-  const wifiLed = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 0.95), wifiLedMat);
-  wifiLed.position.set(5.8, 24.12, 8.8);
+  const wifiLed = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.55, 0.85), wifiLedMat);
+  wifiLed.position.set(4.8, 23.5, 7.8);
   group.add(wifiLed);
 
-  // Subtle gold solder domes along header pins on top of ESP32
+  // Gold Castellated Header Solder Domes (7 pins per side at x = ±7.62mm)
   const domeGeo = new THREE.SphereGeometry(0.42, 8, 6);
-  for (const hx of [-10.2, 10.2]) {
-    for (let i = 0; i < 10; i++) {
+  for (const hx of [-7.62, 7.62]) {
+    for (let i = 0; i < 7; i++) {
       const s = new THREE.Mesh(domeGeo, goldMat);
-      s.position.set(hx, 23.85, -11.2 + i * 2.5);
+      s.position.set(hx, 23.25, -4.0 + i * 2.54);
       group.add(s);
     }
   }
 
+  // Miniature Gold Brass U.FL / IPEX Coax Connector at front-left of XIAO (-4.6, 23.8, -5.2)
+  const uflSocket = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, 1.15, 16), goldMat);
+  uflSocket.position.set(-4.6, 23.75, -5.2);
+  group.add(uflSocket);
+
+  // 1.13mm Black Micro-Coax Pigtail routing smoothly through Canopy left coax slot up to roof antenna!
+  const coaxCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-4.6, 24.3, -5.2),
+    new THREE.Vector3(-8.8, 25.0, -5.0),
+    new THREE.Vector3(-11.4, 28.4, -3.8),
+    new THREE.Vector3(-11.2, 32.3, -2.4),
+    new THREE.Vector3(-9.4, 33.05, -2.4),
+  ]);
+  const coaxMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, metalness: 0.1 });
+  const coaxMesh = new THREE.Mesh(new THREE.TubeGeometry(coaxCurve, 26, 0.52, 8, false), coaxMat);
+  group.add(coaxMesh);
+
+  // Authentic Stick-On 2.4GHz Flexible PCB Patch Antenna (20.0mm x 7.4mm x 0.36mm) seated inside Canopy Roof Pocket!
+  const antTex = createUflAntennaTexture();
+  const antTopMat = new THREE.MeshStandardMaterial({ map: antTex, roughness: 0.38, metalness: 0.2 });
+  const antSideMat = new THREE.MeshStandardMaterial({ color: 0x12151c, roughness: 0.6 });
+  const antPatch = new THREE.Mesh(
+    new THREE.BoxGeometry(20.0, 0.38, 7.4),
+    [antSideMat, antSideMat, antTopMat, antSideMat, antSideMat, antSideMat]
+  );
+  // Matches Canopy recessed antenna pocket at (x_cad=0, y_cad=+2.4, z_cad=32.68..33.1) -> Three (0, 32.92, -2.4)
+  antPatch.position.set(0, 32.92, -2.4);
+  group.add(antPatch);
+
   tagPart(group, 'esp32');
   return { esp32Group: group, wifiLedMat };
+}
+
+/**
+ * Optional Upgrade Module: Downward-Facing GY-VL53L0XV2 ToF Laser Altitude Sensor
+ * Mounts cleanly under the Front Nose Prow (0, 10.3, -23.2) looking straight down through Ø 5.2mm CAD viewport!
+ */
+export function buildVL53L0XModule() {
+  const group = new THREE.Group();
+  group.name = 'VL53L0X_ToF_Sensor';
+
+  const tofTex = createVL53L0XTexture();
+  const purpleEdge = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.5 });
+  const purpleFace = new THREE.MeshStandardMaterial({ map: tofTex, roughness: 0.35, metalness: 0.15 });
+  const pcb = new THREE.Mesh(
+    new THREE.BoxGeometry(12.2, 1.2, 10.2),
+    [purpleEdge, purpleEdge, purpleFace, purpleFace, purpleEdge, purpleEdge]
+  );
+  pcb.position.set(0, 10.3, -23.2);
+  group.add(pcb);
+
+  // Tiny optical VL53L0X laser emitter/receiver sensor package looking straight DOWN (-Y)
+  const opticChip = new THREE.Mesh(
+    new THREE.BoxGeometry(4.4, 1.0, 2.4),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.35 })
+  );
+  opticChip.position.set(0, 9.4, -23.2);
+  group.add(opticChip);
+
+  // Subtle translucent ToF Laser Measurement Cone pointing down to floor y = 0.0
+  const beamGeo = new THREE.ConeGeometry(2.8, 9.2, 20, 1, true);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.position.set(0, 4.6, -23.2);
+  group.add(beam);
+
+  return tagPart(group, 'vl53l0x');
 }
 
 /**
@@ -376,7 +445,7 @@ export function buildMPU6050Module() {
     metalness: 0.0,
   });
   const foamPad = new THREE.Mesh(new THREE.BoxGeometry(16.8, 2.0, 12.6), foamMat);
-  foamPad.position.set(0, 25.5, -1.5);
+  foamPad.position.set(0, 26.0, 1.0);
   group.add(foamPad);
 
   // GY-521 Cobalt Blue PCB (20.0mm x 15.6mm x 1.2mm)
@@ -387,7 +456,7 @@ export function buildMPU6050Module() {
     new THREE.BoxGeometry(20.0, 1.2, 15.6),
     [blueEdgeMat, blueEdgeMat, blueTopMat, blueTopMat, blueEdgeMat, blueEdgeMat]
   );
-  pcb.position.set(0, 27.1, -1.5);
+  pcb.position.set(0, 27.6, 1.0);
   group.add(pcb);
 
   const chipMat = new THREE.MeshStandardMaterial({ color: 0x15181e, roughness: 0.28, metalness: 0.12 });
@@ -395,12 +464,12 @@ export function buildMPU6050Module() {
 
   // Central MPU-6050 QFN-24 MEMS Chip (4mm x 4mm x 0.9mm)
   const mems = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.9, 4.0), chipMat);
-  mems.position.set(0, 28.15, -1.5);
+  mems.position.set(0, 28.65, 1.0);
   group.add(mems);
 
   // Small 3.3V LDO on left of chip
   const ldo = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 1.5), chipMat);
-  ldo.position.set(-5.2, 28.1, -2.5);
+  ldo.position.set(-5.2, 28.6, 0.0);
   group.add(ldo);
 
   // Glowing Green IMU Power LED
@@ -411,14 +480,14 @@ export function buildMPU6050Module() {
     roughness: 0.2,
   });
   const greenLed = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.6, 0.9), greenLedMat);
-  greenLed.position.set(-6.0, 28.0, 1.0);
+  greenLed.position.set(-6.0, 28.5, 3.5);
   group.add(greenLed);
 
   // 4x Soldered Pin Pads / Right-Angle Header on rear edge for VCC, GND, SCL, SDA
   const pinXs = [-6.8, -4.6, -2.4, -0.2];
   for (const px of pinXs) {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.8, 8), metalMat);
-    pin.position.set(px, 28.1, 4.4);
+    pin.position.set(px, 28.6, 6.9);
     group.add(pin);
   }
 

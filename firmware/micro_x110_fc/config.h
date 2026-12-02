@@ -3,22 +3,47 @@
 
 // ============================================================================
 // MICRO-X110 DIY Drone — Hardware Pinout & Safety Configuration
-// Board: Wemos LOLIN S2 Mini (ESP32-S2FN4R2)
-// Matches exact 3D CAD model & schematic in d:\Drone-Project
+// Default Target: Seeed Studio XIAO ESP32-C3 (RISC-V 160MHz + U.FL Antenna)
+// Matches exact 3D Manifold CAD & schematic in d:\Drone-Project
 // ============================================================================
 
-// 4x Coreless 8520 Brushed Motor PWM Pins (to SI2302 MOSFET Gates + 10k Pull-down)
-constexpr uint8_t PIN_MOTOR_M1 = 3;   // Front-Left  (CW)
-constexpr uint8_t PIN_MOTOR_M2 = 5;   // Front-Right (CCW)
-constexpr uint8_t PIN_MOTOR_M3 = 7;   // Rear-Left   (CCW)
-constexpr uint8_t PIN_MOTOR_M4 = 9;   // Rear-Right  (CW)
+#if defined(BOARD_ESP32_S2_MINI)
+  // Legacy fallback pinout for Wemos LOLIN S2 Mini
+  constexpr uint8_t PIN_MOTOR_M1 = 3;
+  constexpr uint8_t PIN_MOTOR_M2 = 5;
+  constexpr uint8_t PIN_MOTOR_M3 = 7;
+  constexpr uint8_t PIN_MOTOR_M4 = 9;
+  constexpr uint8_t PIN_I2C_SDA  = 8;
+  constexpr uint8_t PIN_I2C_SCL  = 11;
+  constexpr uint8_t PIN_NAV_LED  = 12;
+  constexpr uint8_t PIN_VBAT_ADC = 1;
+#else
+  // Seeed Studio XIAO ESP32-C3 Boot-Safe Pinout
+  // Deliberately avoids Strapping Pins (GPIO 8, GPIO 9) & UART0 TX boot-glitch (GPIO 21) for MOSFETs!
+  constexpr uint8_t PIN_MOTOR_M1 = 3;   // D1 — Front-Left  (CW)
+  constexpr uint8_t PIN_MOTOR_M2 = 4;   // D2 — Front-Right (CCW)
+  constexpr uint8_t PIN_MOTOR_M3 = 5;   // D3 — Rear-Left   (CCW)
+  constexpr uint8_t PIN_MOTOR_M4 = 10;  // D10 — Rear-Right (CW)
 
-// MPU6050 (GY-521) I2C Bus Pins
-constexpr uint8_t PIN_I2C_SDA  = 8;   // Yellow Wire
-constexpr uint8_t PIN_I2C_SCL  = 11;  // Green Wire
+  // Hardware I2C Bus (shared by MPU6050 @ 0x68 and optional VL53L0X ToF @ 0x29)
+  constexpr uint8_t PIN_I2C_SDA  = 6;   // D4 (Yellow Wire)
+  constexpr uint8_t PIN_I2C_SCL  = 7;   // D5 (Green Wire)
 
-// Navigation & Status LED Pin (3x LED via 220 Ohm resistors)
-constexpr uint8_t PIN_NAV_LED  = 12;
+  // Navigation & Low-Battery Strobe LEDs (3x LED via 220 Ohm resistors)
+  constexpr uint8_t PIN_NAV_LED  = 20;  // D7
+
+  // Real-Time 1S LiPo Battery Voltage Sense (100kΩ / 100kΩ Voltage Divider + 0.1µF cap)
+  constexpr uint8_t PIN_VBAT_ADC = 2;   // D0 (ADC1_CH2)
+#endif
+
+// Battery Voltage Monitor Calibration (100kΩ + 100kΩ => exact 2.00x divider ratio)
+// Adjust VBAT_CAL_FACTOR slightly (e.g. 0.98..1.02) to match your multimeter reading!
+constexpr float VBAT_DIVIDER_RATIO = 2.00f;
+constexpr float VBAT_CAL_FACTOR    = 1.00f;
+constexpr float VBAT_FULL_VOLTS    = 4.20f;
+constexpr float VBAT_WARN_VOLTS    = 3.45f; // Phone warning banner + triple-blink Nav LED
+constexpr float VBAT_EMPTY_VOLTS   = 3.30f; // 0% scale floor
+constexpr float VBAT_MIN_DETECT    = 1.50f; // Below 1.5V means divider not wired / USB bench test
 
 // PWM Settings: 20 kHz ultrasonic (zero audible motor whine) at 10-bit (0..1023)
 constexpr uint32_t PWM_FREQ_HZ = 20000;
@@ -39,10 +64,21 @@ constexpr float    IDLE_SPIN_THROTTLE  = 0.06f;  // Gentle spin when armed at 0%
 constexpr const char* AP_SSID = "MICRO-X110-DRONE";
 constexpr const char* AP_PASS = "12345678";
 
-// Optional Future Upgrade Hook: VL53L0X ToF Laser Altitude Sensor on same I2C bus
+// ============================================================================
+// Optional Future Upgrade: Downward-Facing VL53L0X ToF Laser Altitude Hold
+// 1. Mount GY-VL53L0XV2 under front nose prow (Ø 5.2mm optical viewport)
+// 2. Wire parallel to I2C bus: VCC->3V3, GND->GND, SDA->D4(6), SCL->D5(7)
+// 3. Install "VL53L0X" library by Pololu & uncomment the line below!
+// ============================================================================
 // #define ENABLE_VL53L0X_ALTHOLD
 
-// Arduino-ESP32 v2.x & v3.x compatible LEDC PWM helpers
+constexpr float ALT_HOLD_TARGET_MM = 500.0f; // 50 cm smooth indoor hover target
+constexpr float ALT_PID_KP         = 0.00055f;
+constexpr float ALT_PID_KI         = 0.00008f;
+constexpr float ALT_PID_KD         = 0.00028f;
+constexpr float ALT_THROTTLE_CLAMP = 0.16f;  // Max ±16% throttle trim authority for safety
+
+// Arduino-ESP32 v2.x & v3.x compatible LEDC PWM helpers (ESP32-C3 has 6 LEDC channels 0..5)
 inline void setupMotorPWM(uint8_t pin, uint8_t channel) {
 #if defined(ESP_ARDUINO_VERSION) && ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
   (void)channel;

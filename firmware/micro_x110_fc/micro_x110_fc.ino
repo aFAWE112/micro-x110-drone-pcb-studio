@@ -1,10 +1,11 @@
 // ============================================================================
-// MICRO-X110 DIY Micro Drone — ESP32-S2 Mini Flight Controller Firmware
+// MICRO-X110 DIY Micro Drone — Seeed Studio XIAO ESP32-C3 Flight Controller
 // Features:
 //  - 250 Hz deterministic Angle-Mode PID Stabilization Loop
-//  - Bare-metal MPU6050 I2C (400 kHz) + 42 Hz Hardware DLPF + Complementary Filter
-//  - 20 kHz 10-bit Ultrasonic LEDC PWM for 4x 8520 Coreless Brushed Motors
-//  - Autonomous Modes: Auto-Hover Test + PID +10° Step Response Experiment
+//  - Bare-metal MPU6050 I2C (400 kHz, D4/D5) + 42 Hz DLPF + Complementary Filter
+//  - 20 kHz 10-bit Ultrasonic LEDC PWM (D1, D2, D3, D10 — 100% Boot-Safe!)
+//  - Real-Time 1S LiPo Battery Telemetry & Low-Voltage Warning (D0 / GPIO 2 ADC)
+//  - Ready-to-Enable VL53L0X ToF Laser Altitude Hold (shared I2C bus 0x29)
 //  - Built-in Wi-Fi Access Point + Mobile Web Controller & Live PID Oscilloscope
 //  - Safety Fail-Safes: 48° Crash Auto-Kill + 1.2s Wi-Fi Watchdog + NVS Flash Save
 // ============================================================================
@@ -17,6 +18,7 @@
 #include "config.h"
 #include "imu.h"
 #include "pid.h"
+#include "tof_vl53l0x.h"
 #include "web_ui.h"
 
 enum FlightMode : uint8_t {
@@ -25,11 +27,12 @@ enum FlightMode : uint8_t {
   MODE_PID_STEP_TEST    = 2
 };
 
-WebServer   server(80);
-Preferences prefs;
-IMU6050     imu;
-PIDGains    gains;
-PIDController pidRoll, pidPitch, pidYaw;
+WebServer       server(80);
+Preferences     prefs;
+IMU6050         imu;
+ToFAltitudeHold tof;
+PIDGains        gains;
+PIDController   pidRoll, pidPitch, pidYaw;
 
 // Flight State
 bool       isArmed          = false;
@@ -41,6 +44,13 @@ float      cmdYawNorm       = 0.0f; // -1.0 .. +1.0
 uint32_t   lastCmdMs        = 0;
 uint32_t   modeStartMs      = 0;
 
+// Real-Time Battery Voltage Telemetry (via D0 / GPIO 2 100kΩ/100kΩ Divider)
+float      vbatVolts        = 0.0f;
+uint8_t    vbatPercent      = 0;
+bool       vbatConnected    = false;
+bool       isLowBattery     = false;
+uint32_t   lastVbatMs       = 0;
+
 // Bench Single-Motor Test (only runs when DISARMED!)
 uint8_t    testMotorId      = 0; // 1..4, 0 = off
 uint32_t   testMotorUntilMs = 0;
@@ -48,6 +58,39 @@ uint32_t   testMotorUntilMs = 0;
 uint16_t   motorPWM[4]      = {0, 0, 0, 0};
 uint32_t   lastLoopUs       = 0;
 uint16_t   measuredLoopHz   = 250;
+
+// ----------------------------------------------------------------------------
+// Real-Time 1S LiPo Battery Voltage Reader (Non-blocking 20 Hz)
+// ----------------------------------------------------------------------------
+void updateBatteryMonitor() {
+  uint32_t nowMs = millis();
+  if (nowMs - lastVbatMs < 50) return;
+  lastVbatMs = nowMs;
+
+  uint32_t pinMv = analogReadMilliVolts(PIN_VBAT_ADC);
+  float rawVolts = (pinMv * 0.001f) * VBAT_DIVIDER_RATIO * VBAT_CAL_FACTOR;
+
+  if (rawVolts < VBAT_MIN_DETECT) {
+    // Divider not yet wired or bench-testing via USB only
+    vbatConnected = false;
+    vbatVolts = 0.0f;
+    vbatPercent = 0;
+    isLowBattery = false;
+    return;
+  }
+
+  if (!vbatConnected) {
+    vbatVolts = rawVolts;
+    vbatConnected = true;
+  } else {
+    // Smooth out PWM switching ripple
+    vbatVolts = vbatVolts * 0.88f + rawVolts * 0.12f;
+  }
+
+  float pct = (vbatVolts - VBAT_EMPTY_VOLTS) / (VBAT_FULL_VOLTS - VBAT_EMPTY_VOLTS) * 100.0f;
+  vbatPercent = (uint8_t)constrain((int)lroundf(pct), 0, 100);
+  isLowBattery = (vbatVolts < VBAT_WARN_VOLTS);
+}
 
 // ----------------------------------------------------------------------------
 // Helpers: Persist & Load PID Gains from ESP32 NVS Flash
@@ -79,6 +122,7 @@ void stopAllMotors() {
   pidRoll.reset();
   pidPitch.reset();
   pidYaw.reset();
+  tof.resetPID();
 }
 
 // ----------------------------------------------------------------------------
@@ -90,13 +134,16 @@ void setupWebServer() {
   });
 
   server.on("/api/state", HTTP_GET, []() {
-    char buf[220];
+    char buf[280];
     snprintf(buf, sizeof(buf),
-             "{\"arm\":%s,\"r\":%.2f,\"p\":%.2f,\"m\":%u,\"hz\":%u,\"pwm\":[%u,%u,%u,%u]}",
+             "{\"arm\":%s,\"r\":%.2f,\"p\":%.2f,\"m\":%u,\"hz\":%u,\"pwm\":[%u,%u,%u,%u],\"vb\":%.2f,\"bp\":%u,\"lb\":%s,\"alt\":%.0f}",
              isArmed ? "true" : "false",
              imu.rollDeg, imu.pitchDeg,
              (uint8_t)flightMode, measuredLoopHz,
-             motorPWM[0], motorPWM[1], motorPWM[2], motorPWM[3]);
+             motorPWM[0], motorPWM[1], motorPWM[2], motorPWM[3],
+             vbatVolts, vbatPercent,
+             isLowBattery ? "true" : "false",
+             tof.altitudeMm);
     server.send(200, "application/json", buf);
   });
 
@@ -125,6 +172,7 @@ void setupWebServer() {
       if (m <= 2) {
         flightMode = (FlightMode)m;
         modeStartMs = millis();
+        tof.resetPID();
       }
     }
     server.send(200, "text/plain", "OK");
@@ -169,6 +217,10 @@ void setup() {
   pinMode(PIN_NAV_LED, OUTPUT);
   digitalWrite(PIN_NAV_LED, LOW);
 
+  // Configure 12-bit ADC attenuation for D0 (GPIO 2) up to ~2.5V–3.1V full-scale
+  analogReadResolution(12);
+  analogSetPinAttenuation(PIN_VBAT_ADC, ADC_11db);
+
   // Immediately pull all 4 MOSFET PWM outputs LOW on boot
   setupMotorPWM(PIN_MOTOR_M1, 0);
   setupMotorPWM(PIN_MOTOR_M2, 1);
@@ -178,14 +230,19 @@ void setup() {
 
   loadGains();
 
-  // Initialize & calibrate MPU6050 IMU (keep drone flat on desk!)
+  // Initialize & calibrate MPU6050 IMU on D4(GPIO6)=SDA, D5(GPIO7)=SCL
   if (!imu.begin()) {
-    Serial.println("[ERROR] MPU6050 not detected! Check SDA=GPIO8, SCL=GPIO11, 3V3, GND.");
+    Serial.println("[ERROR] MPU6050 not detected! Check D4(SDA), D5(SCL), 3V3, GND.");
   } else {
     Serial.println("[OK] MPU6050 initialized & calibrated.");
   }
 
-  // Start Wi-Fi Access Point for mobile flight controller & live PID tuner
+  // Optional VL53L0X ToF Laser Altitude Sensor (shares same I2C bus @ 0x29)
+  if (tof.begin()) {
+    Serial.println("[OK] VL53L0X ToF Altitude Hold Sensor active!");
+  }
+
+  // Start Wi-Fi Access Point (ensure XIAO U.FL 2.4GHz antenna is plugged in!)
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASS);
   Serial.print("[Wi-Fi AP] SSID: "); Serial.print(AP_SSID);
@@ -201,9 +258,16 @@ void setup() {
 void updateFlightControl(float dt) {
   uint32_t nowMs = millis();
 
-  // 1. Update Navigation Strobe LED (fast blink when Armed, slow heartbeat when Disarmed)
-  uint32_t blinkPeriod = isArmed ? 250 : 1200;
-  digitalWrite(PIN_NAV_LED, (nowMs % blinkPeriod) < 90 ? HIGH : LOW);
+  // 1. Update Navigation & Low-Battery Strobe LED
+  if (isLowBattery) {
+    // Urgent rapid double/triple blink warning when 1S LiPo < 3.45V!
+    uint32_t phase = nowMs % 600;
+    bool on = (phase < 70) || (phase >= 140 && phase < 210) || (phase >= 280 && phase < 350);
+    digitalWrite(PIN_NAV_LED, on ? HIGH : LOW);
+  } else {
+    uint32_t blinkPeriod = isArmed ? 250 : 1200;
+    digitalWrite(PIN_NAV_LED, (nowMs % blinkPeriod) < 90 ? HIGH : LOW);
+  }
 
   // 2. Single-Motor Bench Test (Disarmed Only)
   if (!isArmed) {
@@ -238,15 +302,17 @@ void updateFlightControl(float dt) {
   float targetYaw   = cmdYawNorm   * 90.0f; // deg/s
 
   if (flightMode == MODE_AUTO_HOVER) {
-    // Autonomous Tethered Hover Test: 1s soft ramp -> 3.5s level hold -> 1.5s soft land
     float elapsed = (nowMs - modeStartMs) * 0.001f;
     targetRoll  = 0.0f;
     targetPitch = 0.0f;
     targetYaw   = 0.0f;
+
     if (elapsed < 1.0f) {
       effThrottle = gains.hoverThrottle * elapsed;
     } else if (elapsed < 4.5f) {
-      effThrottle = gains.hoverThrottle;
+      // If optional VL53L0X laser sensor is enabled & healthy, actively hold ALT_HOLD_TARGET_MM!
+      float altTrim = tof.available ? tof.computeThrottleTrim(ALT_HOLD_TARGET_MM, dt) : 0.0f;
+      effThrottle = constrain(gains.hoverThrottle + altTrim, 0.15f, 0.85f);
     } else if (elapsed < 6.0f) {
       effThrottle = gains.hoverThrottle * (1.0f - (elapsed - 4.5f) / 1.5f);
     } else {
@@ -257,7 +323,6 @@ void updateFlightControl(float dt) {
       return;
     }
   } else if (flightMode == MODE_PID_STEP_TEST) {
-    // Autonomous PID Step Response Experiment: holds hover throttle & injects +10 deg Roll step!
     float elapsed = (nowMs - modeStartMs) * 0.001f;
     effThrottle = gains.hoverThrottle;
     targetPitch = 0.0f;
@@ -265,9 +330,9 @@ void updateFlightControl(float dt) {
     if (elapsed < 1.0f) {
       targetRoll = 0.0f;
     } else if (elapsed < 1.7f) {
-      targetRoll = 10.0f; // +10 deg clean step impulse!
+      targetRoll = 10.0f;
     } else if (elapsed < 3.0f) {
-      targetRoll = 0.0f;  // Watch overshoot & settling back to 0 deg!
+      targetRoll = 0.0f;
     } else {
       flightMode = MODE_MANUAL_STABILIZE;
     }
@@ -282,11 +347,11 @@ void updateFlightControl(float dt) {
   float yawCorr   = pidYaw.computeRate(targetYaw, imu.gyroYaw,
                                        gains.yaw_kp, gains.yaw_ki, dt, allowI);
 
-  // 6. Physically Verified Quad-X Motor Mixer (Right-wing down = +Roll, Nose up = +Pitch, CW = +Yaw)
-  //   M1 (FL, CW)  = Base + Roll + Pitch - Yaw
-  //   M2 (FR, CCW) = Base - Roll + Pitch + Yaw
-  //   M3 (RL, CCW) = Base + Roll - Pitch + Yaw
-  //   M4 (RR, CW)  = Base - Roll - Pitch - Yaw
+  // 6. Physically Verified Quad-X Motor Mixer
+  //   M1 (D1/GPIO3, FL, CW)  = Base + Roll + Pitch - Yaw
+  //   M2 (D2/GPIO4, FR, CCW) = Base - Roll + Pitch + Yaw
+  //   M3 (D3/GPIO5, RL, CCW) = Base + Roll - Pitch + Yaw
+  //   M4 (D10/GPIO10, RR, CW)= Base - Roll - Pitch - Yaw
   float basePwm = max(effThrottle, IDLE_SPIN_THROTTLE) * PWM_MAX_DUTY;
   float m[4] = {
     basePwm + rollCorr + pitchCorr - yawCorr,
@@ -307,16 +372,18 @@ void updateFlightControl(float dt) {
 
 void loop() {
   server.handleClient();
+  updateBatteryMonitor();
 
   uint32_t nowUs = micros();
   uint32_t dtUs  = nowUs - lastLoopUs;
   if (dtUs >= LOOP_PERIOD_US) {
     lastLoopUs = nowUs;
     float dt = dtUs * 1e-6f;
-    if (dt > 0.02f) dt = LOOP_DT_SEC; // Clamp after long Wi-Fi pauses
+    if (dt > 0.02f) dt = LOOP_DT_SEC;
     measuredLoopHz = (uint16_t)(1.0f / dt);
 
     imu.update(dt);
+    tof.update(imu.rollDeg, imu.pitchDeg);
     updateFlightControl(dt);
   }
 }

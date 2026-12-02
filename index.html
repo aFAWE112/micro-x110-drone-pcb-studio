@@ -29,27 +29,27 @@
       <div class="brand-cluster">
         <div class="brand-badge">MANIFOLD CAD</div>
         <div class="brand-titles">
-          <h1>MICRO-X110 <span class="accent">DIY DRONE</span></h1>
-          <p>0.2mm Hyper PLA (Watertight • Support OFF) • ESP32-S2 Wi-Fi FC</p>
+          <h1>MICRO-X110 <span class="accent">XIAO C3</span></h1>
+          <p>0.2mm Hyper PLA • Support OFF • XIAO C3 + U.FL</p>
         </div>
       </div>
 
       <div class="telemetry-strip">
         <div class="stat-pill">
-          <span class="stat-label">งบรวม BOM</span>
-          <strong id="hud-cost" class="stat-val green">฿570</strong>
+          <span class="stat-label">งบสั่งซื้อเพิ่ม</span>
+          <strong id="hud-cost" class="stat-val green">฿375</strong>
         </div>
         <div class="stat-pill">
           <span class="stat-label">น้ำหนักรวมบิน</span>
-          <strong id="hud-weight" class="stat-val">64.2 g</strong>
+          <strong id="hud-weight" class="stat-val">63.1 g</strong>
         </div>
         <div class="stat-pill">
           <span class="stat-label">แรงยก / น้ำหนัก</span>
-          <strong id="hud-twr" class="stat-val cyan">1.93 : 1</strong>
+          <strong id="hud-twr" class="stat-val cyan">1.97 : 1</strong>
         </div>
         <div class="stat-pill">
           <span class="stat-label">Manifold Mesh</span>
-          <strong id="hud-tris" class="stat-val orange">47.8k Tris • OK</strong>
+          <strong id="hud-tris" class="stat-val orange">48.0k Tris • OK</strong>
         </div>
       </div>
 
@@ -98,10 +98,11 @@
             <button id="tog-canopy" class="chip active">ฝาครอบ Canopy</button>
             <button id="tog-guards" class="chip active">การ์ดใบพัด 360°</button>
             <button id="tog-leds" class="chip active">ไฟ LED นำร่อง</button>
+            <button id="tog-tof" class="chip">เลเซอร์ VL53L0X</button>
             <button id="tog-edges" class="chip">เส้นขอบ CAD</button>
             <button id="tog-dims" class="chip">เส้นบอกขนาด</button>
             <button id="tog-arrows" class="chip">ทิศ CW / CCW</button>
-            <button id="tog-wiring" class="chip full-span">เน้นแนวเดินสายไฟในร่องแขน</button>
+            <button id="tog-wiring" class="chip">แนวเดินสายไฟ</button>
           </div>
           <div class="swatch-row">
             <span class="mini-label">Hyper PLA:</span>
@@ -317,7 +318,7 @@
             </div>
             <table class="pinout-table" style="margin-top:12px;">
               <thead>
-                <tr><th>สัญญาณ / หน้าที่</th><th>ขา ESP32-S2 Mini</th><th>ปลายทางที่เชื่อมต่อ</th></tr>
+                <tr><th>สัญญาณ / หน้าที่</th><th>ขา XIAO ESP32-C3</th><th>ปลายทางที่เชื่อมต่อ</th></tr>
               </thead>
               <tbody id="pinout-tbody"></tbody>
             </table>
@@ -429,23 +430,23 @@
           <button class="stl-card primary stl-secondary-accent" data-stl="plate">
             <div>
               <strong>ดาวน์โหลดแผ่นพิมพ์รวม .STL (Full Print Plate — ครบทั้งลำ)</strong>
-              <span>Binary STL • 47,824 Triangles • 16.8g Hyper PLA • รองรับฐานพิมพ์ 220mm และ 256mm</span>
+              <span>Binary STL • 47,984 Triangles • 17.0g Hyper PLA • รองรับฐาน 220mm / 256mm / 420mm</span>
             </div>
             <span class="stl-badge cyan-bg">.STL รวม</span>
           </button>
 
           <div class="stl-grid">
             <button class="stl-card" data-stl="frame">
-              <strong>1. Main Honeycomb X-Frame</strong>
-              <span>วางหงายปกติ • 7.6g • 15,488 Tris</span>
+              <strong>1. Main Frame + ช่อง VL53L0X</strong>
+              <span>วางหงายปกติ • 7.7g • 16,076 Tris</span>
             </button>
             <button class="stl-card" data-stl="skidCradle">
               <strong>2. A-Frame Skid & LiPo Cage</strong>
               <span>วางคว่ำเรียบ • 2.6g • 5,114 Tris</span>
             </button>
             <button class="stl-card" data-stl="canopy">
-              <strong>3. Monocoque Aero Canopy</strong>
-              <span>วางหงายปกติ • 1.1g • 5,228 Tris</span>
+              <strong>3. Canopy + หลุมเสา U.FL</strong>
+              <span>วางหงายปกติ • 1.2g • 4,800 Tris</span>
             </button>
             <button class="stl-card" data-stl="guards">
               <strong>4. Crown Prop Guards (4 วง)</strong>

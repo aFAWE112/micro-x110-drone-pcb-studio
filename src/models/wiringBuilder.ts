@@ -82,46 +82,46 @@ export function buildWiringHarness() {
     });
   });
 
-  // 2. Cleanly Dressed I2C + 3.3V Micro-Harness from GY-521 header pins straight to ESP32-S2 Mini header pins
+  // 2. Cleanly Dressed I2C + 3.3V Micro-Harness from GY-521 header pins straight to XIAO ESP32-C3 pins (D4=SDA, D5=SCL, 3V3, GND)
   const i2cSpecs: { name: string; color: number; pts: [number, number, number][] }[] = [
     {
       name: 'VCC 3V3',
       color: 0xef4444,
       pts: [
-        [-6.8, 28.1, 4.4],
-        [-7.6, 28.3, 6.2],
-        [-10.2, 26.8, 6.2],
-        [-10.2, 23.85, 3.8],
+        [-6.8, 28.6, 6.9],
+        [-3.2, 28.8, 8.8],
+        [7.62, 26.2, 5.2],
+        [7.62, 23.25, 1.1],
       ],
     },
     {
       name: 'GND',
       color: 0x1e293b,
       pts: [
-        [-4.6, 28.1, 4.4],
-        [-5.6, 28.5, 7.0],
-        [-10.2, 26.8, 7.2],
-        [-10.2, 23.85, 6.3],
+        [-4.6, 28.6, 6.9],
+        [-1.0, 29.0, 9.2],
+        [7.62, 26.4, 2.8],
+        [7.62, 23.25, -1.46],
       ],
     },
     {
-      name: 'SCL',
+      name: 'SCL (D5/GPIO7)',
       color: 0x22c55e,
       pts: [
-        [-2.4, 28.1, 4.4],
-        [-4.2, 28.6, 5.8],
-        [-10.2, 27.0, 2.2],
-        [-10.2, 23.85, -1.2],
+        [-2.4, 28.6, 6.9],
+        [-5.2, 28.4, 9.0],
+        [-7.62, 26.2, 9.2],
+        [-7.62, 23.25, 8.7],
       ],
     },
     {
-      name: 'SDA',
+      name: 'SDA (D4/GPIO6)',
       color: 0xeab308,
       pts: [
-        [-0.2, 28.1, 4.4],
-        [4.5, 28.4, 5.6],
-        [10.2, 26.6, 2.2],
-        [10.2, 23.85, -1.2],
+        [-0.2, 28.6, 6.9],
+        [-3.8, 28.0, 8.2],
+        [-7.62, 25.8, 6.8],
+        [-7.62, 23.25, 6.16],
       ],
     },
   ];
@@ -132,13 +132,13 @@ export function buildWiringHarness() {
     highlightableMats.push({ mat: wire.material, group: 'i2c' });
   }
 
-  // 3. 30AWG Navigation LED Micro-Lead from ESP32 GPIO 12 up rear-left canopy pillar
+  // 3. 30AWG Navigation LED Micro-Lead from XIAO D7 (GPIO 20) up rear-right canopy pillar
   const navWire = makeWire(
     [
-      [-10.2, 23.85, 1.3],
-      [-11.8, 25.4, 6.5],
-      [-8.2, 30.8, 6.8],
-      [-0.4, 31.4, 8.2],
+      [7.62, 23.25, 11.24],
+      [10.2, 25.4, 10.6],
+      [9.4, 30.8, 7.6],
+      [0.4, 31.4, 8.2],
     ],
     0.24,
     0x38bdf8,
@@ -147,6 +147,21 @@ export function buildWiringHarness() {
   );
   wiringGroup.add(navWire);
   highlightableMats.push({ mat: navWire.material, group: 'led' });
+
+  // 3b. VBAT Sense Lead (Purple) from 100kΩ/100kΩ voltage divider to XIAO D0 (GPIO 2)
+  const vbatSenseWire = makeWire(
+    [
+      [-2.5, 18.6, -6.6],
+      [-5.6, 19.6, -5.8],
+      [-7.62, 22.8, -4.0],
+    ],
+    0.26,
+    0xa855f7,
+    0xa855f7,
+    18
+  );
+  wiringGroup.add(vbatSenseWire);
+  highlightableMats.push({ mat: vbatSenseWire.material, group: 'vbat' });
 
   // 4. Main 22AWG Silicone Battery Power Leads (Red +3.7V, Black GND) curving from LiPo rear to PH2.0 plug
   const batLeads = [

@@ -60,11 +60,11 @@ export function buildPrintBedScene(suite: GeneratedCadSuite, filamentMaterial: T
 
   // Callout Labels matching the exact CAD plate coordinates (x_three = x_cad, z_three = -y_cad)
   const labels = [
-    { title: '1. Main X-Frame (7.6g)', sub: 'หงายปกติ • Support: OFF', color: '#38bdf8', pos: [-55, 21, -48], scale: [40, 10] },
+    { title: '1. Main X-Frame + VL53L0X (7.7g)', sub: 'หงายปกติ • Support: OFF', color: '#38bdf8', pos: [-55, 21, -48], scale: [44, 10] },
     { title: '2. Skid Cradle (2.6g)', sub: 'วางคว่ำเรียบ • Support: OFF', color: '#22c55e', pos: [-75, 19, 30], scale: [38, 9.5] },
-    { title: '3. Aero Canopy (1.1g)', sub: 'โมโนค็อก • Support: OFF', color: '#f97316', pos: [-75, 23, 80], scale: [38, 9.5] },
+    { title: '3. XIAO Canopy + U.FL (1.2g)', sub: 'หลุมเสาหลังคา • Support: OFF', color: '#f97316', pos: [-75, 23, 80], scale: [42, 9.5] },
     { title: '4. Crown Guards 4× (5.5g)', sub: 'วางหงายฐานเรียบ • Support: OFF', color: '#a78bfa', pos: [36, 22, 2], scale: [44, 10.5] },
-    { title: '198×191mm Compact Job', sub: 'รองรับทั้งฐาน 220mm & 256mm • 0 Open Edges', color: '#f97316', pos: [0, 8, 121], scale: [56, 12] },
+    { title: '198×191mm Compact Job', sub: 'พิมพ์จบในรอบเดียวบนฐาน 220/256/420mm • 0 Open Edges', color: '#f97316', pos: [0, 8, 121], scale: [58, 12] },
   ];
 
   for (const lb of labels) {

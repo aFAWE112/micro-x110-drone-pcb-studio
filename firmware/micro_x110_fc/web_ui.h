@@ -2,8 +2,8 @@
 #include <Arduino.h>
 
 // ============================================================================
-// Embedded Mobile Wi-Fi Flight Controller, Real-Time PID Oscilloscope & Tuner
-// Connect phone to Wi-Fi "MICRO-X110-DRONE" (pass: 12345678) -> http://192.168.4.1
+// Embedded Mobile Wi-Fi Flight Controller, Real-Time VBAT & PID Oscilloscope
+// Target: Seeed Studio XIAO ESP32-C3 (AP: "MICRO-X110-DRONE" -> 192.168.4.1)
 // ============================================================================
 
 const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
@@ -12,13 +12,13 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>MICRO-X110 Wi-Fi PID Controller</title>
+<title>MICRO-X110 • XIAO ESP32-C3 Flight Deck</title>
 <style>
-  :root{--bg:#090d16;--card:#111827;--bd:#1f2937;--txt:#f1f5f9;--mut:#94a3b8;--cy:#38bdf8;--or:#f97316;--gn:#22c55e;--rd:#ef4444;}
+  :root{--bg:#090d16;--card:#111827;--bd:#1f2937;--txt:#f1f5f9;--mut:#94a3b8;--cy:#38bdf8;--or:#f97316;--gn:#22c55e;--rd:#ef4444;--am:#f59e0b;}
   *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif;user-select:none;}
   body{background:var(--bg);color:var(--txt);padding:10px;max-width:560px;margin:0 auto;}
-  h1{font-size:16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
-  .pill{font-size:11px;padding:3px 8px;border-radius:99px;background:#1e293b;color:var(--cy);font-family:monospace;}
+  h1{font-size:15px;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .pill{font-size:11px;padding:3px 8px;border-radius:99px;background:#1e293b;color:var(--cy);font-family:monospace;font-weight:700;}
   .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:10px;}
   .row{display:flex;gap:8px;align-items:center;justify-content:space-between;}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
@@ -29,9 +29,15 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
   .btn-kill{background:var(--rd);}
   .btn-or{background:var(--or);}
   .btn-cy{background:#0284c7;}
-  canvas{width:100%;height:110px;background:#070b13;border-radius:8px;border:1px solid var(--bd);display:block;margin-top:6px;}
-  .stat{font-family:monospace;font-size:12px;text-align:center;background:#0b1220;padding:5px;border-radius:7px;}
-  .stat b{display:block;font-size:14px;color:var(--cy);}
+  canvas{width:100%;height:105px;background:#070b13;border-radius:8px;border:1px solid var(--bd);display:block;margin-top:6px;}
+  .stat{font-family:monospace;font-size:11px;text-align:center;background:#0b1220;padding:5px 4px;border-radius:7px;}
+  .stat b{display:block;font-size:13.5px;color:var(--cy);}
+  .bat-wrap{display:flex;align-items:center;gap:8px;margin-top:7px;background:#0b1220;padding:6px 9px;border-radius:8px;border:1px solid var(--bd);}
+  .bat-track{flex:1;height:8px;background:#1e293b;border-radius:99px;overflow:hidden;}
+  .bat-fill{height:100%;width:0%;background:var(--gn);transition:width .25s,background .25s;}
+  .bat-txt{font-family:monospace;font-size:12px;font-weight:700;min-width:96px;text-align:right;}
+  .warn-banner{display:none;background:rgba(239,68,68,.2);border:1px solid var(--rd);color:#fecaca;border-radius:8px;padding:7px 10px;font-size:12px;font-weight:700;text-align:center;margin-bottom:8px;animation:pulse 1s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.55;}}
   label{font-size:11px;color:var(--mut);display:flex;justify-content:space-between;margin-top:6px;}
   input[type=range]{width:100%;accent-color:var(--cy);margin-top:3px;}
   .pad{width:100%;height:130px;background:#070b13;border:1px solid var(--cy);border-radius:10px;position:relative;touch-action:none;margin-top:6px;}
@@ -43,24 +49,33 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
 </head>
 <body>
   <h1>
-    <span>MICRO-X110 FC</span>
+    <span>MICRO-X110 • XIAO C3</span>
     <span id="status" class="pill">DISARMED</span>
   </h1>
 
-  <!-- Real-Time Telemetry + Live Roll/Pitch Graph -->
+  <div id="low-bat-warn" class="warn-banner">⚠ แบตเตอรี่อ่อน (&lt; 3.45V)! กรุณานำเครื่องลงจอดและชาร์จผ่าน USB-C</div>
+
+  <!-- Real-Time Telemetry + Live Battery Monitor + Oscilloscope -->
   <div class="card">
     <div class="grid4">
       <div class="stat">Roll<b id="t-roll">0.0°</b></div>
       <div class="stat">Pitch<b id="t-pitch">0.0°</b></div>
-      <div class="stat">Mode<b id="t-mode">MAN</b></div>
+      <div class="stat">ToF Alt<b id="t-alt">--</b></div>
       <div class="stat">Loop<b id="t-hz">250Hz</b></div>
     </div>
-    <canvas id="scope" width="480" height="110"></canvas>
+
+    <div class="bat-wrap">
+      <span style="font-size:11px;color:var(--mut);font-weight:700;">1S LiPo</span>
+      <div class="bat-track"><div id="bat-fill" class="bat-fill"></div></div>
+      <span id="t-bat" class="bat-txt">USB / --V</span>
+    </div>
+
+    <canvas id="scope" width="480" height="105"></canvas>
     <div class="grid4" style="margin-top:6px;">
-      <div class="stat">M1<div class="mbar"><div id="m1" class="mfill"></div></div></div>
-      <div class="stat">M2<div class="mbar"><div id="m2" class="mfill" style="background:var(--cy)"></div></div></div>
-      <div class="stat">M3<div class="mbar"><div id="m3" class="mfill" style="background:var(--cy)"></div></div></div>
-      <div class="stat">M4<div class="mbar"><div id="m4" class="mfill"></div></div></div>
+      <div class="stat">M1 (D1)<div class="mbar"><div id="m1" class="mfill"></div></div></div>
+      <div class="stat">M2 (D2)<div class="mbar"><div id="m2" class="mfill" style="background:var(--cy)"></div></div></div>
+      <div class="stat">M3 (D3)<div class="mbar"><div id="m3" class="mfill" style="background:var(--cy)"></div></div></div>
+      <div class="stat">M4 (D10)<div class="mbar"><div id="m4" class="mfill"></div></div></div>
     </div>
   </div>
 
@@ -143,13 +158,12 @@ function savePID(){
   fetch(`/api/pid?kp=${kp}&ki=${ki}&kd=${kd}&hov=${(hov/100).toFixed(2)}&save=1`).then(()=>alert('บันทึกค่า PID ลง Flash แล้ว!'));
 }
 
-// Virtual Touch Joystick for Roll / Pitch
 const pad=document.getElementById('pad'), stick=document.getElementById('stick');
 function moveStick(cx,cy){
   const r=pad.getBoundingClientRect();
   let nx=((cx-r.left)/r.width)*2-1, ny=((cy-r.top)/r.height)*2-1;
   nx=Math.max(-1,Math.min(1,nx)); ny=Math.max(-1,Math.min(1,ny));
-  roll=nx; pitch=ny; // Drag UP (ny < 0) => nose down (-Pitch) to fly forward!
+  roll=nx; pitch=ny;
   stick.style.left=(50+nx*42)+'%'; stick.style.top=(50+ny*42)+'%';
 }
 function resetStick(){ roll=0; pitch=0; stick.style.left='50%'; stick.style.top='50%'; sendCmd(); }
@@ -159,28 +173,43 @@ pad.addEventListener('pointerup',resetStick);
 pad.addEventListener('pointercancel',resetStick);
 
 function drawScope(){
-  ctx.clearRect(0,0,480,110);
-  ctx.strokeStyle='#1f2937'; ctx.beginPath(); ctx.moveTo(0,55); ctx.lineTo(480,55); ctx.stroke();
+  ctx.clearRect(0,0,480,105);
+  ctx.strokeStyle='#1f2937'; ctx.beginPath(); ctx.moveTo(0,52); ctx.lineTo(480,52); ctx.stroke();
   const plot=(arr,col)=>{
     ctx.strokeStyle=col; ctx.lineWidth=2; ctx.beginPath();
-    arr.forEach((v,i)=>{ const x=i*4, y=55 - Math.max(-45,Math.min(45,v))*1.1; i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+    arr.forEach((v,i)=>{ const x=i*4, y=52 - Math.max(-45,Math.min(45,v))*1.05; i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
     ctx.stroke();
   };
   plot(histR,'#38bdf8'); plot(histP,'#f97316');
 }
 
-// 10Hz heartbeat + live telemetry oscilloscope
 setInterval(()=>{
   if(armed) sendCmd();
   fetch('/api/state').then(r=>r.json()).then(d=>{
     armed=d.arm;
-    document.getElementById('status').textContent=d.arm?'ARMED':'DISARMED';
+    const modes=['MAN','HOV','STEP'];
+    document.getElementById('status').textContent=(d.arm?'ARMED • ':'DISARMED • ')+(modes[d.m]||'MAN');
     document.getElementById('status').style.color=d.arm?'#22c55e':'#94a3b8';
     document.getElementById('btn-arm').textContent=d.arm?'DISARM':'ARM MOTORS';
     document.getElementById('t-roll').textContent=d.r.toFixed(1)+'°';
     document.getElementById('t-pitch').textContent=d.p.toFixed(1)+'°';
-    document.getElementById('t-mode').textContent=['MAN','HOV','STEP'][d.m]||'MAN';
+    document.getElementById('t-alt').textContent=(d.alt>=0)?(d.alt+'mm'):'--';
     document.getElementById('t-hz').textContent=d.hz+'Hz';
+
+    const batEl=document.getElementById('t-bat'), fillEl=document.getElementById('bat-fill');
+    if(d.vb>1.5){
+      batEl.textContent=d.vb.toFixed(2)+'V • '+d.bp+'%';
+      fillEl.style.width=d.bp+'%';
+      fillEl.style.background=d.lb?'#ef4444':(d.vb<3.7?'#f59e0b':'#22c55e');
+      batEl.style.color=d.lb?'#ef4444':'#f1f5f9';
+    } else {
+      batEl.textContent='USB Bench';
+      fillEl.style.width='100%';
+      fillEl.style.background='#38bdf8';
+      batEl.style.color='#38bdf8';
+    }
+    document.getElementById('low-bat-warn').style.display=d.lb?'block':'none';
+
     for(let i=0;i<4;i++) document.getElementById('m'+(i+1)).style.width=Math.round(d.pwm[i]/10.23)+'%';
     histR.push(d.r); histP.push(d.p);
     if(histR.length>120){histR.shift();histP.shift();}

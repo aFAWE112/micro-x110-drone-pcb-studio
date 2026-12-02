@@ -209,6 +209,7 @@ async function initStudio() {
     Object.values(PARTS_CATALOG).forEach((p) => {
       if (p.id === 'guards' && !drone.guardsEnabled) return;
       if (p.id === 'canopy' && !drone.canopyEnabled) return;
+      if (p.id === 'vl53l0x' && !drone.tofEnabled) return;
       totalCost += p.priceThb;
       totalWeight += p.weightG;
     });
@@ -232,7 +233,8 @@ async function initStudio() {
     Object.values(PARTS_CATALOG).forEach((part) => {
       const isOff =
         (part.id === 'guards' && !drone.guardsEnabled) ||
-        (part.id === 'canopy' && !drone.canopyEnabled);
+        (part.id === 'canopy' && !drone.canopyEnabled) ||
+        (part.id === 'vl53l0x' && !drone.tofEnabled);
       const btn = document.createElement('button');
       btn.className = `part-row${selectedPartId === part.id ? ' active' : ''}${isOff ? ' disabled' : ''}`;
       btn.dataset.partId = part.id;
@@ -390,6 +392,15 @@ async function initStudio() {
     const next = !drone.ledsEnabled;
     drone.setLedsEnabled(next);
     (e.currentTarget as HTMLElement).classList.toggle('active', next);
+  });
+
+  $('tog-tof').addEventListener('click', (e) => {
+    const next = !drone.tofEnabled;
+    drone.setTofVisible(next);
+    (e.currentTarget as HTMLElement).classList.toggle('active', next);
+    updateBOMTotals();
+    renderPartsList();
+    if (next) showToast('แสดงโมดูลเลเซอร์ VL53L0X ชี้ลงพื้นใต้จมูก (Altitude Hold เสริมอนาคต)');
   });
 
   $('tog-edges').addEventListener('click', (e) => {

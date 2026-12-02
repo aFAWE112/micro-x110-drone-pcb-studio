@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-12-01T12:58:03.358Z",
+  "generatedAt": "2026-12-02T12:03:48.510Z",
   "nozzleMm": 0.2,
   "material": "Hyper PLA",
   "parts": {
     "frame": {
       "id": "frame",
       "name": "Part 1 • Main Honeycomb X-Frame",
-      "triangles": 15488,
-      "vertices": 14712,
-      "volumeMm3": 6740.4,
-      "volumeCm3": 6.74,
-      "surfaceAreaMm2": 10743.8,
-      "estimatedMassG": 7.55,
+      "triangles": 16076,
+      "vertices": 15284,
+      "volumeMm3": 6832.9,
+      "volumeCm3": 6.833,
+      "surfaceAreaMm2": 10913.3,
+      "estimatedMassG": 7.65,
       "status": "NoError",
-      "genus": 55,
+      "genus": 59,
       "bboxMm": {
         "sizeX": 89.6,
         "sizeY": 89.6,
@@ -44,20 +44,20 @@
     "canopy": {
       "id": "canopy",
       "name": "Part 3 • Monocoque Aero Canopy",
-      "triangles": 5228,
-      "vertices": 4359,
-      "volumeMm3": 982.9,
-      "volumeCm3": 0.983,
-      "surfaceAreaMm2": 2099.3,
-      "estimatedMassG": 1.1,
+      "triangles": 4800,
+      "vertices": 4277,
+      "volumeMm3": 1094.2,
+      "volumeCm3": 1.094,
+      "surfaceAreaMm2": 2320.1,
+      "estimatedMassG": 1.23,
       "status": "NoError",
-      "genus": 8,
+      "genus": 7,
       "bboxMm": {
         "sizeX": 32.7,
         "sizeY": 35.75,
-        "sizeZ": 15.85,
+        "sizeZ": 15.75,
         "minZ": 0,
-        "maxZ": 15.85
+        "maxZ": 15.75
       }
     },
     "guards": {
@@ -82,20 +82,20 @@
     "plate": {
       "id": "plate",
       "name": "Full Support-Free Print Plate (256×256mm)",
-      "triangles": 47824,
-      "vertices": 42457,
-      "volumeMm3": 14978.8,
-      "volumeCm3": 14.979,
-      "surfaceAreaMm2": 30364.8,
-      "estimatedMassG": 16.78,
+      "triangles": 47984,
+      "vertices": 42947,
+      "volumeMm3": 15182.6,
+      "volumeCm3": 15.183,
+      "surfaceAreaMm2": 30755.1,
+      "estimatedMassG": 17,
       "status": "NoError",
-      "genus": 155,
+      "genus": 158,
       "bboxMm": {
         "sizeX": 198.43,
         "sizeY": 190.76,
-        "sizeZ": 15.85,
+        "sizeZ": 15.75,
         "minZ": 0,
-        "maxZ": 15.85
+        "maxZ": 15.75
       }
     }
   }

@@ -154,15 +154,18 @@ function buildMainFrameSolid(wasm: ManifoldToplevel): Manifold {
     [-w, -l + ch],
   ]);
 
-  // Front directional arrow nose (+Y is Front) & Rear PH2.0 strain-relief tab (-Y is Rear)
-  const noseTri = poly2D(wasm, [
-    [-5.0, l - 1.0],
-    [5.0, l - 1.0],
-    [0, l + 5.6],
+  // Front aerodynamic VL53L0X ToF Altitude Sensor Prow (+Y is Front) & Rear PH2.0 strain-relief tab (-Y is Rear)
+  const noseProw = poly2D(wasm, [
+    [-7.4, l - 1.2],
+    [7.4, l - 1.2],
+    [6.6, l + 4.4],
+    [3.8, l + 7.2],
+    [-3.8, l + 7.2],
+    [-6.6, l + 4.4],
   ]);
   const rearTail = CrossSection.square([10.4, 3.6], true).translate([0, -l - 0.8]);
 
-  const rawSilhouettes: CrossSection[] = [hubOctagon, noseTri, rearTail];
+  const rawSilhouettes: CrossSection[] = [hubOctagon, noseProw, rearTail];
 
   // Four 45° Tapered Arms + Circular Motor Pod Footprints
   const armAnglesDeg = [45, 135, -45, -135]; // +Y is Front: 45°=FR(M2), 135°=FL(M1), -135°=RL(M3), -45°=RR(M4)
@@ -215,6 +218,13 @@ function buildMainFrameSolid(wasm: ManifoldToplevel): Manifold {
   for (const sx of [-16.0, 16.0]) {
     cutouts2D.push(roundedSlot2D(wasm, sx, 0, 1.8, 8.4));
   }
+
+  // Downward-Facing VL53L0X ToF Laser Altitude Sensor Viewport (Ø 5.2mm) + 2x M2 Mount Holes in Front Prow (y = +23.2mm)
+  cutouts2D.push(CrossSection.circle(2.6, 36).translate([0, 23.2]));
+  cutouts2D.push(CrossSection.circle(0.88, 24).translate([-4.6, 23.2]));
+  cutouts2D.push(CrossSection.circle(0.88, 24).translate([4.6, 23.2]));
+  // Micro I2C cable pass-through slot behind VL53L0X bay (y = +18.6mm)
+  cutouts2D.push(roundedSlot2D(wasm, 0, 18.6, 3.4, 1.5));
 
   // Per-arm elliptical weight-relief windows + wire pass-through slots + motor center bore
   for (const deg of armAnglesDeg) {
@@ -294,14 +304,14 @@ function buildMainFrameSolid(wasm: ManifoldToplevel): Manifold {
     addParts.push(boss);
   }
 
-  // Crisp 0.2mm-Nozzle Raised Directional Nose Chevron ▲ (0.48mm = 4 layers tall on top face)
+  // Crisp 0.2mm-Nozzle Raised Directional Nose Chevron ▲ ahead of VL53L0X optical viewport (0.48mm = 4 layers)
   const chevPoly = poly2D(wasm, [
-    [-2.8, l - 1.6],
-    [0.0, l + 2.4],
-    [2.8, l - 1.6],
-    [1.65, l - 1.6],
-    [0.0, l + 0.75],
-    [-1.65, l - 1.6],
+    [-2.4, l + 4.4],
+    [0.0, l + 6.7],
+    [2.4, l + 4.4],
+    [1.35, l + 4.4],
+    [0.0, l + 5.65],
+    [-1.35, l + 4.4],
   ]);
   addParts.push(chevPoly.extrude(0.48).translate([0, 0, 13.4]));
 
@@ -560,12 +570,12 @@ function buildAeroCanopySolid(wasm: ManifoldToplevel): Manifold {
   // Rear-Left & Rear-Right B-Pillars: (±13.5, -14.5, 18.6) -> (±8.0, -7.2, 32.2):
   // Horizontal travel = hypot(5.5, 7.3) = 9.14mm over ΔZ = 13.6mm -> 33.9° from vertical!
   for (const sx of [-1, 1]) {
-    const pFrontMid = [sx * 10.6, 11.4, 25.4] as const;
-    const pFrontTop = [sx * 7.8, 7.2, 32.2] as const;
-    const pRearMid = [sx * 10.6, -11.0, 25.4] as const;
-    const pRearTop = [sx * 7.8, -6.8, 32.2] as const;
+    const pFrontMid = [sx * 11.8, 11.4, 25.4] as const;
+    const pFrontTop = [sx * 10.2, 7.2, 32.1] as const;
+    const pRearMid = [sx * 11.8, -11.0, 25.4] as const;
+    const pRearTop = [sx * 10.2, -6.8, 32.1] as const;
 
-    // Segmented lofted aerodynamic ribs using convex hulls of spheres
+    // Segmented lofted aerodynamic ribs using convex hulls of spheres (strictly <= 35 deg overhang!)
     const aPillarLower = Manifold.hull([
       Manifold.sphere(1.25, 24).translate([sx * 13.5, 14.5, 18.5]),
       Manifold.sphere(1.12, 24).translate([...pFrontMid]),
@@ -583,10 +593,10 @@ function buildAeroCanopySolid(wasm: ManifoldToplevel): Manifold {
       Manifold.sphere(1.05, 24).translate([...pRearTop]),
     ]);
 
-    // Central V-truss side stiffener rising at 32° from mid-rail (sx*13.8, 0, 18.5) to roof center (sx*7.8, 0.2, 32.2)
+    // Central V-truss side stiffener rising at 15° from mid-rail (sx*13.8, 0, 18.5) to roof center (sx*10.2, 0.2, 32.1)
     const cPillar = Manifold.hull([
       Manifold.sphere(1.1, 20).translate([sx * 13.8, 0.2, 18.5]),
-      Manifold.sphere(1.0, 20).translate([sx * 7.8, 0.2, 32.2]),
+      Manifold.sphere(1.0, 20).translate([sx * 10.2, 0.2, 32.1]),
     ]);
 
     // Roof side rail connecting front top to rear top
@@ -598,46 +608,57 @@ function buildAeroCanopySolid(wasm: ManifoldToplevel): Manifold {
     addParts.push(aPillarLower, aPillarUpper, bPillarLower, bPillarUpper, cPillar, roofRail);
   }
 
-  // 3. Faceted Dorsal Roof Deck (z = 31.7 .. 33.0 mm) with 3 Hexagonal IMU Cooling Louvers
-  const roofOuter = CrossSection.square([14.4, 13.0], true)
-    .offset(1.2, 'Round', 2, 24)
-    .translate([0, 0.2]);
-  const roofVents = CrossSection.union([
-    poly2D(wasm, regularHexagon(0, 4.2, 2.35)),
-    poly2D(wasm, regularHexagon(-3.6, -1.6, 2.35)),
-    poly2D(wasm, regularHexagon(3.6, -1.6, 2.35)),
+  // 3. Support-Free 45° Flared Dorsal Roof Deck (z = 31.6 .. 33.1 mm) for XIAO ESP32-C3 U.FL Antenna + IMU Cooling
+  // Base width 20.6mm meets pillars at ±10.2mm seamlessly, flaring outward at 45° to 22.8mm top -> ZERO supports!
+  const roofLower = CrossSection.square([18.4, 12.6], true).offset(1.1, 'Round', 2, 24).translate([0, 0.4]);
+  const roofTopShape = CrossSection.square([20.2, 13.4], true).offset(1.3, 'Round', 2, 28).translate([0, 0.4]);
+  const roofSolidFull = Manifold.hull([
+    roofLower.extrude(0.2).translate([0, 0, 31.6]),
+    roofTopShape.extrude(0.6).translate([0, 0, 32.5]),
   ]);
-  const roofDeck = roofOuter.subtract(roofVents).extrude(1.25).translate([0, 0, roofZ]);
+  const roofVentCut = CrossSection.union([
+    poly2D(wasm, regularHexagon(-4.4, -3.5, 2.15)),
+    poly2D(wasm, regularHexagon(4.4, -3.5, 2.15)),
+    roundedSlot2D(wasm, -11.2, 2.4, 2.4, 2.0),
+  ]).extrude(3.0).translate([0, 0, 31.0]);
+  const roofDeck = roofSolidFull.subtract(roofVentCut);
   addParts.push(roofDeck);
 
-  // 4. Support-Free Front Navigation LED Pods (x = ±5.2, y = +9.2, z = 30.2) + Rear Tail Strobe Bezel (x = 0, y = -8.4, z = 31.2)
-  // Supported from the front A-pillars & roof deck with 42° angled gussets (zero floating horizontal spans!)
+  // 4. Support-Free Front Navigation LED Pods (x = ±5.2, y = +8.8, z = 31.0) + Rear Tail Strobe Bezel (x = 0, y = -7.2, z = 31.4)
   for (const lx of [-5.2, 5.2]) {
     const ledPod = Manifold.hull([
-      Manifold.cylinder(2.6, 2.0, 1.85, 28).rotate([-90, 0, 0]).translate([lx, 7.0, 31.2]),
-      Manifold.sphere(1.4, 20).translate([lx * 1.35, 8.2, 29.0]),
+      Manifold.cylinder(2.6, 2.0, 1.85, 28).rotate([-90, 0, 0]).translate([lx, 7.0, 31.1]),
+      Manifold.sphere(1.4, 20).translate([lx * 1.35, 8.2, 28.9]),
     ]);
     addParts.push(ledPod);
   }
   const rearStrobePod = Manifold.hull([
-    Manifold.cylinder(2.4, 1.95, 1.8, 28).rotate([90, 0, 0]).translate([0, -6.4, 31.5]),
-    Manifold.cube([6.0, 1.4, 1.2], true).translate([0, -6.6, 32.3]),
+    Manifold.cylinder(2.4, 1.95, 1.8, 28).rotate([90, 0, 0]).translate([0, -6.4, 31.4]),
+    Manifold.cube([6.0, 1.4, 1.2], true).translate([0, -6.6, 32.2]),
   ]);
   addParts.push(rearStrobePod);
 
   // Trim strictly flat at z = baseZ (17.6mm) so bottom sits 100% flush on print bed!
   const rawCanopy = Manifold.union(addParts).trimByPlane([0, 0, 1], baseZ);
 
-  // 5. Subtract 4x M2 Screw Clearance Holes (Ø 2.15mm) + Counterbores + 3x LED Press-Fit Sockets (Ø 2.5mm)
+  // 5. Subtract 4x M2 Screw Clearance Holes (Ø 2.15mm) + Counterbores + 3x LED Sockets + Recessed U.FL 2.4GHz Antenna Pocket!
   const cuts: Manifold[] = [];
   for (const [mx, my] of mountPts) {
     cuts.push(Manifold.cylinder(3.0, 1.08, 1.08, 28).translate([mx, my, baseZ - 0.5]));
     cuts.push(Manifold.cylinder(1.2, 1.95, 1.95, 28).translate([mx, my, baseZ + 0.9]));
   }
   for (const lx of [-5.2, 5.2]) {
-    cuts.push(Manifold.cylinder(3.2, 1.15, 1.15, 24).rotate([-90, 0, 0]).translate([lx, 7.4, 31.2]));
+    cuts.push(Manifold.cylinder(3.2, 1.15, 1.15, 24).rotate([-90, 0, 0]).translate([lx, 7.4, 31.1]));
   }
-  cuts.push(Manifold.cylinder(3.0, 1.15, 1.15, 24).rotate([90, 0, 0]).translate([0, -6.8, 31.5]));
+  cuts.push(Manifold.cylinder(3.0, 1.15, 1.15, 24).rotate([90, 0, 0]).translate([0, -6.8, 31.4]));
+
+  // Recessed 20.8 × 8.0 × 0.42mm Locator Pocket on top roof for XIAO ESP32-C3 stick-on U.FL Wi-Fi Patch Antenna!
+  const antPocket = CrossSection.square([19.6, 6.8], true)
+    .offset(0.6, 'Round', 2, 20)
+    .translate([0, 2.4])
+    .extrude(0.6)
+    .translate([0, 0, 32.68]);
+  cuts.push(antPocket);
 
   return rawCanopy.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
 }
