@@ -265,6 +265,27 @@ export function buildPerfboardDriver() {
     group.add(bus);
   }
 
+  // Dual 4-Pin Hardware Expansion Ports on Perfboard Sides:
+  // Left (x = -13.6): I2C-EXP (3V3 / GND / SDA-D4 / SCL-D5) for VL53L5CX 8x8 LiDAR, BMP280, OLED, Compass
+  // Right (x = +13.6): UART/AUX-EXP (+3.7V / GND / TX-D6 / RX-D7) for TF-Luna LiDAR, FPV Cam, Optical Flow, Servo
+  for (const [ex, accentCol] of [[-13.4, 0x38bdf8], [13.4, 0x10b981]] as const) {
+    const expShell = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.8, 9.2), plasticWhiteMat);
+    expShell.position.set(ex, 19.0, 0.0);
+    group.add(expShell);
+    const expStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 2.85, 9.25),
+      new THREE.MeshStandardMaterial({ color: accentCol, roughness: 0.4 })
+    );
+    expStrip.position.set(ex + Math.sign(ex) * 1.65, 19.0, 0.0);
+    group.add(expStrip);
+    for (let k = 0; k < 4; k++) {
+      const ep = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.0, 8), silverLeadMat);
+      ep.rotation.z = Math.PI / 2;
+      ep.position.set(ex + Math.sign(ex) * 1.2, 19.0, -3.0 + k * 2.0);
+      group.add(ep);
+    }
+  }
+
   return tagPart(group, 'perfboard');
 }
 
@@ -362,10 +383,10 @@ export function buildESP32Board() {
   // 1.13mm Black Micro-Coax Pigtail routing smoothly through Canopy left coax slot up to roof antenna!
   const coaxCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-4.6, 24.3, -5.2),
-    new THREE.Vector3(-8.8, 25.0, -5.0),
-    new THREE.Vector3(-11.4, 28.4, -3.8),
-    new THREE.Vector3(-11.2, 32.3, -2.4),
-    new THREE.Vector3(-9.4, 33.05, -2.4),
+    new THREE.Vector3(-8.8, 25.0, -4.4),
+    new THREE.Vector3(-11.4, 28.4, -2.0),
+    new THREE.Vector3(-11.3, 32.3, -0.6),
+    new THREE.Vector3(-9.4, 33.05, -0.6),
   ]);
   const coaxMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, metalness: 0.1 });
   const coaxMesh = new THREE.Mesh(new THREE.TubeGeometry(coaxCurve, 26, 0.52, 8, false), coaxMat);
@@ -379,8 +400,8 @@ export function buildESP32Board() {
     new THREE.BoxGeometry(20.0, 0.38, 7.4),
     [antSideMat, antSideMat, antTopMat, antSideMat, antSideMat, antSideMat]
   );
-  // Matches Canopy recessed antenna pocket at (x_cad=0, y_cad=+2.4, z_cad=32.68..33.1) -> Three (0, 32.92, -2.4)
-  antPatch.position.set(0, 32.92, -2.4);
+  // Matches Canopy recessed antenna pocket at (x_cad=0, y_cad=+0.6, z_cad=32.68..33.1) -> Three (0, 32.92, -0.6)
+  antPatch.position.set(0, 32.92, -0.6);
   group.add(antPatch);
 
   tagPart(group, 'esp32');

@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-02T12:03:48.510Z",
+  "generatedAt": "2026-12-02T13:27:03.446Z",
   "nozzleMm": 0.2,
   "material": "Hyper PLA",
   "parts": {
     "frame": {
       "id": "frame",
-      "name": "Part 1 • Main Honeycomb X-Frame",
+      "name": "Part 1 • Main Frame + VL53L0X Bay",
       "triangles": 16076,
       "vertices": 15284,
       "volumeMm3": 6832.9,
@@ -43,15 +43,15 @@
     },
     "canopy": {
       "id": "canopy",
-      "name": "Part 3 • Monocoque Aero Canopy",
-      "triangles": 4800,
-      "vertices": 4277,
-      "volumeMm3": 1094.2,
-      "volumeCm3": 1.094,
-      "surfaceAreaMm2": 2320.1,
-      "estimatedMassG": 1.23,
+      "name": "Part 3 • Modular XIAO Canopy + U.FL",
+      "triangles": 5600,
+      "vertices": 5201,
+      "volumeMm3": 1131.1,
+      "volumeCm3": 1.131,
+      "surfaceAreaMm2": 2405.2,
+      "estimatedMassG": 1.27,
       "status": "NoError",
-      "genus": 7,
+      "genus": 11,
       "bboxMm": {
         "sizeX": 32.7,
         "sizeY": 35.75,
@@ -81,21 +81,97 @@
     },
     "plate": {
       "id": "plate",
-      "name": "Full Support-Free Print Plate (256×256mm)",
-      "triangles": 47984,
-      "vertices": 42947,
-      "volumeMm3": 15182.6,
-      "volumeCm3": 15.183,
-      "surfaceAreaMm2": 30755.1,
-      "estimatedMassG": 17,
+      "name": "Full Support-Free Drone Plate (198×191mm)",
+      "triangles": 48784,
+      "vertices": 43871,
+      "volumeMm3": 15219.5,
+      "volumeCm3": 15.219,
+      "surfaceAreaMm2": 30840.2,
+      "estimatedMassG": 17.05,
       "status": "NoError",
-      "genus": 158,
+      "genus": 162,
       "bboxMm": {
         "sizeX": 198.43,
         "sizeY": 190.76,
         "sizeZ": 15.75,
         "minZ": 0,
         "maxZ": 15.75
+      }
+    },
+    "camPod": {
+      "id": "camPod",
+      "name": "Part 5A • 14×14mm Nano FPV / AI Camera Pod",
+      "triangles": 970,
+      "vertices": 990,
+      "volumeMm3": 1008.8,
+      "volumeCm3": 1.009,
+      "surfaceAreaMm2": 1748.7,
+      "estimatedMassG": 1.13,
+      "status": "NoError",
+      "genus": 7,
+      "bboxMm": {
+        "sizeX": 24,
+        "sizeY": 18,
+        "sizeZ": 15.7,
+        "minZ": 0,
+        "maxZ": 15.7
+      }
+    },
+    "lidarPod": {
+      "id": "lidarPod",
+      "name": "Part 5B • Forward LiDAR Pod (TF-Luna / VL53L5CX)",
+      "triangles": 1332,
+      "vertices": 1384,
+      "volumeMm3": 1384.4,
+      "volumeCm3": 1.384,
+      "surfaceAreaMm2": 2394.6,
+      "estimatedMassG": 1.55,
+      "status": "NoError",
+      "genus": 10,
+      "bboxMm": {
+        "sizeX": 38,
+        "sizeY": 16.8,
+        "sizeZ": 12.1,
+        "minZ": 0,
+        "maxZ": 12.1
+      }
+    },
+    "universalDeck": {
+      "id": "universalDeck",
+      "name": "Part 5C • Universal Modular Payload Sled",
+      "triangles": 2304,
+      "vertices": 2272,
+      "volumeMm3": 829,
+      "volumeCm3": 0.829,
+      "surfaceAreaMm2": 1549.9,
+      "estimatedMassG": 0.93,
+      "status": "NoError",
+      "genus": 17,
+      "bboxMm": {
+        "sizeX": 26.4,
+        "sizeY": 22.4,
+        "sizeZ": 3.9,
+        "minZ": 0,
+        "maxZ": 3.9
+      }
+    },
+    "payloadKit": {
+      "id": "payloadKit",
+      "name": "Part 5 • 3-in-1 Modular Payload Kit (Cam+LiDAR+Deck)",
+      "triangles": 4606,
+      "vertices": 4646,
+      "volumeMm3": 3222.2,
+      "volumeCm3": 3.222,
+      "surfaceAreaMm2": 5693.1,
+      "estimatedMassG": 3.61,
+      "status": "NoError",
+      "genus": 32,
+      "bboxMm": {
+        "sizeX": 107.2,
+        "sizeY": 22.4,
+        "sizeZ": 15.7,
+        "minZ": 0,
+        "maxZ": 15.7
       }
     }
   }

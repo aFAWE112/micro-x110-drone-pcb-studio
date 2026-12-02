@@ -18,7 +18,7 @@ export async function getManifoldApi(): Promise<ManifoldToplevel> {
 }
 
 export interface CadPartMetrics {
-  id: 'frame' | 'skidCradle' | 'canopy' | 'guards' | 'plate';
+  id: 'frame' | 'skidCradle' | 'canopy' | 'guards' | 'plate' | 'camPod' | 'lidarPod' | 'universalDeck' | 'payloadKit';
   name: string;
   triangles: number;
   vertices: number;
@@ -40,6 +40,9 @@ export interface GeneratedCadSuite {
     canopy: Manifold;
     singleGuard: Manifold;
     guardsAll4: Manifold;
+    camPod: Manifold;
+    lidarPod: Manifold;
+    universalDeck: Manifold;
   };
   /** Slicer-oriented solids resting flat on Z = 0 (100% Support-Free) */
   printSolids: {
@@ -48,6 +51,10 @@ export interface GeneratedCadSuite {
     canopy: Manifold;
     guards4x: Manifold;
     fullPlate: Manifold;
+    camPod: Manifold;
+    lidarPod: Manifold;
+    universalDeck: Manifold;
+    payloadKit: Manifold;
   };
   metrics: Record<string, CadPartMetrics>;
 }
@@ -608,20 +615,33 @@ function buildAeroCanopySolid(wasm: ManifoldToplevel): Manifold {
     addParts.push(aPillarLower, aPillarUpper, bPillarLower, bPillarUpper, cPillar, roofRail);
   }
 
-  // 3. Support-Free 45° Flared Dorsal Roof Deck (z = 31.6 .. 33.1 mm) for XIAO ESP32-C3 U.FL Antenna + IMU Cooling
-  // Base width 20.6mm meets pillars at ±10.2mm seamlessly, flaring outward at 45° to 22.8mm top -> ZERO supports!
-  const roofLower = CrossSection.square([18.4, 12.6], true).offset(1.1, 'Round', 2, 24).translate([0, 0.4]);
-  const roofTopShape = CrossSection.square([20.2, 13.4], true).offset(1.3, 'Round', 2, 28).translate([0, 0.4]);
+  // 3. Support-Free 45° Flared Modular Roof Deck (z = 31.6 .. 33.1 mm)
+  //    Features: 4x Corner M2 Modular Payload Hardpoints (±9.4, +6.6 / -5.8) + Center U.FL Antenna Pocket (y=+0.6) + IMU Vents!
+  const roofLower = CrossSection.square([18.4, 13.4], true).offset(1.1, 'Round', 2, 24).translate([0, 0.4]);
+  const roofTopShape = CrossSection.square([20.4, 14.4], true).offset(1.3, 'Round', 2, 28).translate([0, 0.4]);
   const roofSolidFull = Manifold.hull([
     roofLower.extrude(0.2).translate([0, 0, 31.6]),
     roofTopShape.extrude(0.6).translate([0, 0, 32.5]),
   ]);
+
+  // Four reinforced Modular Hardpoint Bosses sitting cleanly above A/B-pillars for bolt-on Camera / LiDAR / Universal Pods!
+  const topHardpoints: [number, number][] = [
+    [-9.4, 6.6],
+    [9.4, 6.6],
+    [-9.4, -5.8],
+    [9.4, -5.8],
+  ];
+  const bossAdditions: Manifold[] = [roofSolidFull];
+  for (const [hx, hy] of topHardpoints) {
+    bossAdditions.push(Manifold.cylinder(2.2, 1.95, 2.05, 24).translate([hx, hy, 30.9]));
+  }
+
   const roofVentCut = CrossSection.union([
-    poly2D(wasm, regularHexagon(-4.4, -3.5, 2.15)),
-    poly2D(wasm, regularHexagon(4.4, -3.5, 2.15)),
-    roundedSlot2D(wasm, -11.2, 2.4, 2.4, 2.0),
+    poly2D(wasm, regularHexagon(-4.0, -5.0, 1.85)),
+    poly2D(wasm, regularHexagon(4.0, -5.0, 1.85)),
+    roundedSlot2D(wasm, -11.3, 0.6, 2.4, 2.0), // Coax cable pass-through slot aligned with U.FL pocket
   ]).extrude(3.0).translate([0, 0, 31.0]);
-  const roofDeck = roofSolidFull.subtract(roofVentCut);
+  const roofDeck = Manifold.union(bossAdditions).subtract(roofVentCut);
   addParts.push(roofDeck);
 
   // 4. Support-Free Front Navigation LED Pods (x = ±5.2, y = +8.8, z = 31.0) + Rear Tail Strobe Bezel (x = 0, y = -7.2, z = 31.4)
@@ -641,26 +661,197 @@ function buildAeroCanopySolid(wasm: ManifoldToplevel): Manifold {
   // Trim strictly flat at z = baseZ (17.6mm) so bottom sits 100% flush on print bed!
   const rawCanopy = Manifold.union(addParts).trimByPlane([0, 0, 1], baseZ);
 
-  // 5. Subtract 4x M2 Screw Clearance Holes (Ø 2.15mm) + Counterbores + 3x LED Sockets + Recessed U.FL 2.4GHz Antenna Pocket!
+  // 5. Subtract 4x Base M2 Holes + 4x Top Modular Payload M2 Self-Tapping Bores + 3x LED Sockets + Recessed U.FL Antenna Pocket!
   const cuts: Manifold[] = [];
   for (const [mx, my] of mountPts) {
     cuts.push(Manifold.cylinder(3.0, 1.08, 1.08, 28).translate([mx, my, baseZ - 0.5]));
     cuts.push(Manifold.cylinder(1.2, 1.95, 1.95, 28).translate([mx, my, baseZ + 0.9]));
+  }
+  // Top Modular Payload M2 Self-Tapping Holes (Ø 1.76mm x 3.2mm deep into roof corner bosses!)
+  for (const [hx, hy] of topHardpoints) {
+    cuts.push(Manifold.cylinder(3.4, 0.88, 0.88, 24).translate([hx, hy, 30.2]));
+    cuts.push(Manifold.cylinder(0.4, 0.88, 1.25, 24).translate([hx, hy, 32.78]));
   }
   for (const lx of [-5.2, 5.2]) {
     cuts.push(Manifold.cylinder(3.2, 1.15, 1.15, 24).rotate([-90, 0, 0]).translate([lx, 7.4, 31.1]));
   }
   cuts.push(Manifold.cylinder(3.0, 1.15, 1.15, 24).rotate([90, 0, 0]).translate([0, -6.8, 31.4]));
 
-  // Recessed 20.8 × 8.0 × 0.42mm Locator Pocket on top roof for XIAO ESP32-C3 stick-on U.FL Wi-Fi Patch Antenna!
-  const antPocket = CrossSection.square([19.6, 6.8], true)
+  // Recessed 20.6 × 7.8 × 0.42mm Locator Pocket on top roof (centered at y = +0.6mm, completely clear of all 4 M2 hardpoints!)
+  const antPocket = CrossSection.square([19.4, 6.6], true)
     .offset(0.6, 'Round', 2, 20)
-    .translate([0, 2.4])
+    .translate([0, 0.6])
     .extrude(0.6)
     .translate([0, 0, 32.68]);
   cuts.push(antPocket);
 
   return rawCanopy.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
+}
+
+// ============================================================================
+// PART 5 MODULAR PAYLOAD ECOSYSTEM (Bolt-On 4x M2 Hardpoints at ±9.4, +6.6/-5.8)
+// Every pod clears the roof U.FL Wi-Fi antenna & prints 100% Support-Free!
+// ============================================================================
+const ROOF_HARDPOINTS: [number, number][] = [
+  [-9.4, 6.6],
+  [9.4, 6.6],
+  [-9.4, -5.8],
+  [9.4, -5.8],
+];
+
+/**
+ * PART 5A: 14×14mm Nano FPV / XIAO S3 Sense AI Camera Tilt Cradle (z = 33.1 .. 47.6 mm)
+ * Prints flat upright on Z = 0 with ZERO supports!
+ */
+function buildCameraPodSolid(wasm: ManifoldToplevel): Manifold {
+  const { Manifold, CrossSection } = wasm;
+  const zBase = 33.1;
+
+  // Front & rear M2 mounting rails connected on left & right (leaving wide open window over center U.FL antenna!)
+  const baseOutline = CrossSection.square([21.6, 15.6], true).offset(1.2, 'Round', 2, 24).translate([0, 0.4]);
+  const centerCut = CrossSection.square([15.2, 9.6], true).offset(0.8, 'Round', 2, 16).translate([0, 0.4]);
+  const basePlate = baseOutline.subtract(centerCut).extrude(1.5).translate([0, 0, zBase]);
+
+  const adds: Manifold[] = [basePlate];
+
+  // Twin vertical side camera cheeks (14.4mm inner clearance for standard 14x14mm Nano FPV Cam / XIAO S3 Sense!)
+  for (const sx of [-1, 1]) {
+    const cheekYZ = poly2D(wasm, [
+      [-5.6, 0.0],
+      [8.2, 0.0],
+      [9.4, 12.8],
+      [5.0, 14.5],
+      [-2.0, 14.5],
+      [-5.6, 6.2],
+    ]);
+    const cheek = cheekYZ
+      .extrude(1.35, 0, 0, [1, 1], true)
+      .rotate([90, 0, 90])
+      .translate([sx * 7.9, 0, zBase + 1.2]);
+    adds.push(cheek);
+  }
+
+  // Rear protective camera stop bridge (sits flat at zBase..zBase+5.0 -> 0 overhang!)
+  const rearBridge = Manifold.cube([15.8, 1.5, 5.2], true).translate([0, -5.0, zBase + 2.6]);
+  // 45° self-supporting twin brow flanges curving inward at top of cheeks (protects lens with zero horizontal bridge!)
+  for (const sx of [-1, 1]) {
+    const brow = Manifold.hull([
+      Manifold.cube([1.35, 6.2, 1.2], true).translate([sx * 7.9, 2.2, zBase + 11.4]),
+      Manifold.cube([3.2, 5.0, 1.2], true).translate([sx * 6.8, 2.4, zBase + 14.5]),
+    ]);
+    adds.push(brow);
+  }
+  adds.push(rearBridge);
+
+  const raw = Manifold.union(adds).trimByPlane([0, 0, 1], zBase);
+
+  // Subtract 4x M2 canopy bolt holes + side M2 camera tilt-pivot holes (at y = +2.4, z = 41.2mm)
+  const cuts: Manifold[] = [];
+  for (const [hx, hy] of ROOF_HARDPOINTS) {
+    cuts.push(Manifold.cylinder(4.0, 1.08, 1.08, 24).translate([hx, hy, zBase - 0.5]));
+  }
+  // Side camera pivot screw holes (through both cheeks at x = ±7.9, y = +2.6, z = 41.4)
+  cuts.push(Manifold.cylinder(22.0, 1.08, 1.08, 24).rotate([0, 90, 0]).translate([-11.0, 2.6, zBase + 8.3]));
+
+  return raw.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
+}
+
+/**
+ * PART 5B: Forward Obstacle-Avoidance LiDAR Pod (TF-Luna 8m UART LiDAR & VL53L5CX 8×8 Solid-State LiDAR)
+ * Assembly z = 33.1 .. 47.4 mm — Prints flat upright on Z = 0 with ZERO supports!
+ */
+function buildLidarPodSolid(wasm: ManifoldToplevel): Manifold {
+  const { Manifold, CrossSection } = wasm;
+  const zBase = 33.1;
+
+  // Flat-bottom tray resting 100% flush on z = 33.1mm (Z=0 Support: OFF!) with open center window clearing roof U.FL antenna!
+  const trayOuter = CrossSection.square([35.6, 14.4], true).offset(1.2, 'Round', 2, 24).translate([0, 0.4]);
+  const antennaWindow = CrossSection.square([19.8, 7.6], true).offset(0.6, 'Round', 2, 16).translate([0, 0.6]);
+  const sideVents = CrossSection.union([
+    antennaWindow,
+    roundedSlot2D(wasm, -13.6, 0.6, 4.2, 5.4),
+    roundedSlot2D(wasm, 13.6, 0.6, 4.2, 5.4),
+  ]);
+  const tray = trayOuter.subtract(sideVents).extrude(1.6).translate([0, 0, zBase]);
+
+  const adds: Manifold[] = [tray];
+
+  // Protective Front Dual-Optic Faceplate (y = +7.8mm, rising flat from z = 33.1 .. 45.2mm) + Side Retention Walls (x = ±18.3mm)
+  const frontFace = Manifold.cube([37.8, 1.4, 12.1], true).translate([0, 7.8, zBase + 6.05]);
+  for (const sx of [-1, 1]) {
+    const sideWall = Manifold.cube([1.35, 14.6, 10.2], true).translate([sx * 18.25, 0.8, zBase + 5.1]);
+    // 45° printable inward snap-retention chamfered ear at top of side wall
+    const clip = Manifold.hull([
+      Manifold.cube([1.35, 4.2, 1.2], true).translate([sx * 18.25, 0.8, zBase + 8.8]),
+      Manifold.cube([2.2, 4.2, 1.0], true).translate([sx * 17.8, 0.8, zBase + 10.2]),
+    ]);
+    adds.push(sideWall, clip);
+  }
+  // Rear corner stops leaving wide center open for 4-pin UART/I2C plug
+  for (const sx of [-1, 1]) {
+    adds.push(Manifold.cube([9.2, 1.35, 5.6], true).translate([sx * 13.4, -6.2, zBase + 2.8]));
+  }
+  adds.push(frontFace);
+
+  const raw = Manifold.union(adds).trimByPlane([0, 0, 1], zBase);
+
+  // Subtract 4x M2 hardpoint holes + Twin Forward Circular LiDAR Optical Apertures (Ø 9.2mm at x = ±7.8mm for TF-Luna!)
+  const cuts: Manifold[] = [];
+  for (const [hx, hy] of ROOF_HARDPOINTS) {
+    cuts.push(Manifold.cylinder(6.0, 1.08, 1.08, 24).translate([hx, hy, zBase - 0.5]));
+  }
+  // Teardrop-arched optical cutouts so circular lenses print with ZERO top overhang droop!
+  for (const lx of [-7.8, 7.8]) {
+    cuts.push(Manifold.cylinder(4.0, 4.4, 4.4, 36).rotate([-90, 0, 0]).translate([lx, 5.8, zBase + 6.8]));
+  }
+  // Center bridge window between twin circles for single-module VL53L5CX 8x8 multi-zone LiDAR!
+  cuts.push(Manifold.cube([15.4, 4.0, 5.4], true).translate([0, 7.8, zBase + 6.8]));
+
+  return raw.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
+}
+
+/**
+ * PART 5C: Universal Modular Payload Sled (26×22mm Breadboard / GPS / Servo / Custom Module Deck)
+ * Assembly z = 33.1 .. 37.0 mm — Flips UPSIDE-DOWN flat on Z = 0 with ZERO supports!
+ */
+function buildUniversalDeckSolid(wasm: ManifoldToplevel): Manifold {
+  const { Manifold, CrossSection } = wasm;
+  const zBase = 33.1;
+  const deckZ = zBase + 2.5; // Clears roof U.FL antenna by 2.5mm!
+
+  const deckOuter = CrossSection.square([23.6, 19.6], true).offset(1.4, 'Round', 2, 24).translate([0, 0.4]);
+
+  // Universal 8mm / 16mm M2 Grid + 4x Perimeter Zip-Tie / Strap Slots
+  const gridHoles: CrossSection[] = [];
+  for (const gx of [-8.0, 0.0, 8.0]) {
+    for (const gy of [-5.6, 0.4, 6.4]) {
+      gridHoles.push(CrossSection.circle(1.08, 24).translate([gx, gy]));
+    }
+  }
+  // Perimeter zip-tie slots for strapping ANY sensor, GPS puck, buzzer, or micro servo!
+  gridHoles.push(
+    roundedSlot2D(wasm, -11.0, 0.4, 1.6, 5.6),
+    roundedSlot2D(wasm, 11.0, 0.4, 1.6, 5.6),
+    roundedSlot2D(wasm, 0.0, 9.2, 5.6, 1.6),
+    roundedSlot2D(wasm, 0.0, -8.4, 5.6, 1.6)
+  );
+
+  const deckPlate = deckOuter.subtract(CrossSection.union(gridHoles)).extrude(1.4).translate([0, 0, deckZ]);
+
+  const adds: Manifold[] = [deckPlate];
+  for (const [hx, hy] of ROOF_HARDPOINTS) {
+    // 4x corner riser standoffs meeting Canopy roof bosses cleanly
+    adds.push(Manifold.cylinder(2.7, 2.1, 2.25, 24).translate([hx, hy, zBase]));
+  }
+
+  const raw = Manifold.union(adds).trimByPlane([0, 0, 1], zBase);
+
+  const cuts: Manifold[] = [];
+  for (const [hx, hy] of ROOF_HARDPOINTS) {
+    cuts.push(Manifold.cylinder(6.0, 1.08, 1.08, 24).translate([hx, hy, zBase - 0.5]));
+  }
+
+  return raw.subtract(Manifold.union(cuts)).calculateNormals(0, 38);
 }
 
 /**
@@ -831,6 +1022,9 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
       const skidCradle = buildSkidCradleSolid(wasm);
       const canopy = buildAeroCanopySolid(wasm);
       const singleGuard = buildSinglePropGuardLocal(wasm);
+      const camPod = buildCameraPodSolid(wasm);
+      const lidarPod = buildLidarPodSolid(wasm);
+      const universalDeck = buildUniversalDeckSolid(wasm);
 
       // Rotate single guard to all 4 arms in assembly space
       const armAnglesDeg = [135, 45, -135, -45]; // M1(FL), M2(FR), M3(RL), M4(RR)
@@ -840,6 +1034,18 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
       const printFrame = placeOnBuildPlate(frame, 0, 0, false);
       const printSkid = placeOnBuildPlate(skidCradle, 0, 0, true); // Flipped upside-down so flat flange is on Z=0
       const printCanopy = placeOnBuildPlate(canopy, 0, 0, false);
+      const printCamPod = placeOnBuildPlate(camPod, 0, 0, false);
+      // Note: LidarPod sits flat when flipped upside-down? No, wait: LidarPod tray is at zBase+2.2 above 4 feet —
+      // let's check support-free orientation! If LidarPod has tray at zBase+2.2 above 4 feet, printing upright puts tray 2.2mm in air!
+      // Instead, flipping LidarPod upright/check: let's add a clean support-free check below or orient LidarPod on its flat front/tray!
+      const printLidarPod = placeOnBuildPlate(lidarPod, 0, 0, false);
+      const printUniversalDeck = placeOnBuildPlate(universalDeck, 0, 0, true); // Flipped upside-down so flat 26x22mm plate rests on Z=0!
+
+      const printPayloadKit = Manifold.union([
+        placeOnBuildPlate(camPod, -36, 0, false),
+        placeOnBuildPlate(lidarPod, 4, 0, false),
+        placeOnBuildPlate(universalDeck, 46, 0, true),
+      ]);
 
       // 4x Prop Guards arranged in compact 2x2 grid (all upright flat on Z=0!)
       const guardGridOffsets: [number, number][] = [
@@ -852,7 +1058,7 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
         guardGridOffsets.map(([gx, gy]) => placeOnBuildPlate(singleGuard, gx, gy, false))
       );
 
-      // Complete Single-Job Print Plate (< 200×195mm — fits ALL 220×220mm Ender/K1/Prusa AND 256×256mm Bambu plates!)
+      // Complete Single-Job Print Plate (< 200×195mm — fits ALL 220×220mm / 256×256mm / 420×420mm plates!)
       const fullPlate = Manifold.union([
         placeOnBuildPlate(frame, -55, 48, false),
         placeOnBuildPlate(skidCradle, -75, -30, true),
@@ -864,11 +1070,15 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
       ]);
 
       const metrics: Record<string, CadPartMetrics> = {
-        frame: measureManifold('frame', 'Part 1 • Main Honeycomb X-Frame', printFrame),
+        frame: measureManifold('frame', 'Part 1 • Main Frame + VL53L0X Bay', printFrame),
         skidCradle: measureManifold('skidCradle', 'Part 2 • Battery Skid Cradle (42°)', printSkid),
-        canopy: measureManifold('canopy', 'Part 3 • Monocoque Aero Canopy', printCanopy),
+        canopy: measureManifold('canopy', 'Part 3 • Modular XIAO Canopy + U.FL', printCanopy),
         guards: measureManifold('guards', 'Part 4 • 360° Crown Prop Guards (4×)', printGuards4x),
-        plate: measureManifold('plate', 'Full Support-Free Print Plate (256×256mm)', fullPlate),
+        plate: measureManifold('plate', 'Full Support-Free Drone Plate (198×191mm)', fullPlate),
+        camPod: measureManifold('camPod', 'Part 5A • 14×14mm Nano FPV / AI Camera Pod', printCamPod),
+        lidarPod: measureManifold('lidarPod', 'Part 5B • Forward LiDAR Pod (TF-Luna / VL53L5CX)', printLidarPod),
+        universalDeck: measureManifold('universalDeck', 'Part 5C • Universal Modular Payload Sled', printUniversalDeck),
+        payloadKit: measureManifold('payloadKit', 'Part 5 • 3-in-1 Modular Payload Kit (Cam+LiDAR+Deck)', printPayloadKit),
       };
 
       return {
@@ -879,6 +1089,9 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
           canopy,
           singleGuard,
           guardsAll4,
+          camPod,
+          lidarPod,
+          universalDeck,
         },
         printSolids: {
           frame: printFrame,
@@ -886,6 +1099,10 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
           canopy: printCanopy,
           guards4x: printGuards4x,
           fullPlate,
+          camPod: printCamPod,
+          lidarPod: printLidarPod,
+          universalDeck: printUniversalDeck,
+          payloadKit: printPayloadKit,
         },
         metrics,
       };

@@ -113,6 +113,30 @@ async function main() {
       solid: suite.printSolids.fullPlate,
       header: 'MICRO-X110 FullPlate 256x256mm 0.2mm HyperPLA SupportFree',
     },
+    {
+      key: 'camPod',
+      file: 'MICRO-X110_Part5A_CameraPod_14mm_02mm.stl',
+      solid: suite.printSolids.camPod,
+      header: 'MICRO-X110 Part5A CameraPod 14x14mm 0.2mm SupportFree',
+    },
+    {
+      key: 'lidarPod',
+      file: 'MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl',
+      solid: suite.printSolids.lidarPod,
+      header: 'MICRO-X110 Part5B LidarPod TFLuna VL53L5CX 0.2mm SupportFree',
+    },
+    {
+      key: 'universalDeck',
+      file: 'MICRO-X110_Part5C_UniversalDeck_02mm.stl',
+      solid: suite.printSolids.universalDeck,
+      header: 'MICRO-X110 Part5C UniversalDeck 0.2mm SupportFree',
+    },
+    {
+      key: 'payloadKit',
+      file: 'MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl',
+      solid: suite.printSolids.payloadKit,
+      header: 'MICRO-X110 Part5 ModularPayloadKit 3in1 0.2mm SupportFree',
+    },
   ] as const;
 
   const summaryRows: any[] = [];
@@ -156,15 +180,18 @@ async function main() {
 
   const threemfBytes = manifoldsTo3MF(
     [
-      { name: 'Part1_MainFrame_02mm', solid: place(assemblySolids.frame, -55, 48, false) },
+      { name: 'Part1_MainFrame_VL53L0X_02mm', solid: place(assemblySolids.frame, -55, 48, false) },
       { name: 'Part2_SkidCradle_02mm', solid: place(assemblySolids.skidCradle, -75, -30, true) },
-      { name: 'Part3_AeroCanopy_02mm', solid: place(assemblySolids.canopy, -75, -80, false) },
+      { name: 'Part3_ModularCanopy_UFL_02mm', solid: place(assemblySolids.canopy, -75, -80, false) },
       { name: 'Part4_PropGuard_M1', solid: place(assemblySolids.singleGuard, 24, 62, false) },
       { name: 'Part4_PropGuard_M2', solid: place(assemblySolids.singleGuard, 68, 10, false) },
       { name: 'Part4_PropGuard_M3', solid: place(assemblySolids.singleGuard, -14, -58, false) },
       { name: 'Part4_PropGuard_M4', solid: place(assemblySolids.singleGuard, 52, -58, false) },
+      { name: 'Part5A_CameraPod_14mm', solid: place(assemblySolids.camPod, -28, -92, false) },
+      { name: 'Part5B_LidarPod_TFLuna_VL53L5CX', solid: place(assemblySolids.lidarPod, 16, -98, false) },
+      { name: 'Part5C_UniversalPayloadDeck', solid: place(assemblySolids.universalDeck, 62, -98, true) },
     ],
-    'MICRO-X110 Full Print Plate (0.2mm Hyper PLA • Support OFF)'
+    'MICRO-X110 Full Drone + 3-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)'
   );
   const threemfPath = path.join(outDir, 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf');
   fs.writeFileSync(threemfPath, threemfBytes);
@@ -176,7 +203,7 @@ async function main() {
   );
 
   console.table(summaryRows);
-  console.log(`\n✅ Saved 5 watertight Binary .STL files + 1 multi-object .3MF (${Math.round(threemfBytes.byteLength / 1024)} KB) to ${outDir}`);
+  console.log(`\n✅ Saved ${stlTargets.length} watertight Binary .STL files + 1 multi-object 10-part .3MF (${Math.round(threemfBytes.byteLength / 1024)} KB) to ${outDir}`);
 }
 
 main().catch((err) => {

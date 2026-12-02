@@ -210,6 +210,9 @@ async function initStudio() {
       if (p.id === 'guards' && !drone.guardsEnabled) return;
       if (p.id === 'canopy' && !drone.canopyEnabled) return;
       if (p.id === 'vl53l0x' && !drone.tofEnabled) return;
+      if (p.id === 'camPod' && drone.payloadMode !== 'camera') return;
+      if (p.id === 'lidarPod' && drone.payloadMode !== 'lidar') return;
+      if (p.id === 'universalDeck' && drone.payloadMode !== 'deck') return;
       totalCost += p.priceThb;
       totalWeight += p.weightG;
     });
@@ -224,8 +227,8 @@ async function initStudio() {
     elBomCostLabel.textContent = `฿${totalCost} / ฿600`;
     elBomCostBar.style.width = `${Math.min(100, (totalCost / 600) * 100)}%`;
 
-    elBomWeightLabel.textContent = `${totalWeight.toFixed(1)}g / 70g`;
-    elBomWeightBar.style.width = `${Math.min(100, (totalWeight / 70) * 100)}%`;
+    elBomWeightLabel.textContent = `${totalWeight.toFixed(1)}g / 80g MTOW`;
+    elBomWeightBar.style.width = `${Math.min(100, (totalWeight / 80) * 100)}%`;
   }
 
   function renderPartsList() {
@@ -234,7 +237,10 @@ async function initStudio() {
       const isOff =
         (part.id === 'guards' && !drone.guardsEnabled) ||
         (part.id === 'canopy' && !drone.canopyEnabled) ||
-        (part.id === 'vl53l0x' && !drone.tofEnabled);
+        (part.id === 'vl53l0x' && !drone.tofEnabled) ||
+        (part.id === 'camPod' && drone.payloadMode !== 'camera') ||
+        (part.id === 'lidarPod' && drone.payloadMode !== 'lidar') ||
+        (part.id === 'universalDeck' && drone.payloadMode !== 'deck');
       const btn = document.createElement('button');
       btn.className = `part-row${selectedPartId === part.id ? ' active' : ''}${isOff ? ' disabled' : ''}`;
       btn.dataset.partId = part.id;
@@ -401,6 +407,33 @@ async function initStudio() {
     updateBOMTotals();
     renderPartsList();
     if (next) showToast('แสดงโมดูลเลเซอร์ VL53L0X ชี้ลงพื้นใต้จมูก (Altitude Hold เสริมอนาคต)');
+  });
+
+  // Modular Top Payload Swapper (None / Camera / Forward LiDAR / Universal Deck)
+  const payloadBtns = document.querySelectorAll<HTMLElement>('.payload-btn');
+  const valPayloadBadge = $('val-payload-badge');
+  const payloadMeta: Record<string, { badge: string; toast: string }> = {
+    none: { badge: 'มาตรฐาน', toast: 'โหมดลำเปล่ามาตรฐาน (น้ำหนักเบาสุด แรงยกเหลือเฟือ)' },
+    camera: { badge: 'Cam +4.8g', toast: 'ติดตั้ง Part 5A: กล้อง Nano FPV / AI Camera 14×14mm ปรับมุมเงย 15°' },
+    lidar: { badge: 'LiDAR +6.5g', toast: 'ติดตั้ง Part 5B: LiDAR กันชนหน้า (TF-Luna 8m / VL53L5CX 8×8) + ลำแสงสแกน' },
+    deck: { badge: 'Deck +1.0g', toast: 'ติดตั้ง Part 5C: ฐานอเนกประสงค์ M2 Grid 9 รู + ช่องรัดเคเบิลไทร์ 4 ด้าน' },
+  };
+  payloadBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.payload as 'none' | 'camera' | 'lidar' | 'deck';
+      if (drone.printBedMode) setPrintBedUI(false);
+      if (mode !== 'none' && !drone.canopyEnabled) {
+        drone.setCanopyVisible(true);
+        $('tog-canopy').classList.add('active');
+      }
+      payloadBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      drone.setPayloadMode(mode);
+      valPayloadBadge.textContent = payloadMeta[mode].badge;
+      updateBOMTotals();
+      renderPartsList();
+      showToast(payloadMeta[mode].toast);
+    });
   });
 
   $('tog-edges').addEventListener('click', (e) => {

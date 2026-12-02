@@ -3,6 +3,7 @@ import { FILAMENT_COLORS } from '../data/partsData';
 import type { GeneratedCadSuite } from '../cad/manifoldParts';
 import { create3DPrintBumpTexture } from '../textures/proceduralTextures';
 import { buildAllPrintedFrameParts } from './frameBuilder';
+import { buildModularPayloads, type PayloadMode } from './payloadsBuilder';
 import { buildMotors, buildPropellers, MOTOR_LAYOUT } from './motorsAndProps';
 import {
   buildPerfboardDriver,
@@ -25,6 +26,10 @@ export class DroneAssembly {
   frameGroup: THREE.Group;
   skidCradleGroup: THREE.Group;
   canopyGroup: THREE.Group;
+  camPayloadGroup: THREE.Group;
+  lidarPayloadGroup: THREE.Group;
+  deckPayloadGroup: THREE.Group;
+  payloadMode: PayloadMode;
   frontLedMat: THREE.MeshStandardMaterial;
   rearLedMat: THREE.MeshStandardMaterial;
   guardsGroup: THREE.Group;
@@ -98,7 +103,15 @@ export class DroneAssembly {
     this.guardsGroup = printed.guardsGroup;
     this.frontLedMat = printed.frontLedMat;
     this.rearLedMat = printed.rearLedMat;
-    this.cadEdgeOverlays = printed.allEdgeOverlays;
+    this.cadEdgeOverlays = [...printed.allEdgeOverlays];
+
+    // Build all 3 Swappable Modular Top Payload Assemblies (Camera / Forward LiDAR / Universal Sled)
+    const payloads = buildModularPayloads(suite, this.filamentMat, this.cadEdgeMat);
+    this.camPayloadGroup = payloads.camPayloadGroup;
+    this.lidarPayloadGroup = payloads.lidarPayloadGroup;
+    this.deckPayloadGroup = payloads.deckPayloadGroup;
+    this.cadEdgeOverlays.push(...payloads.edgeOverlays);
+    this.payloadMode = 'none';
 
     // Electronics & Propulsion Sub-Assemblies
     this.perfboardGroup = buildPerfboardDriver();
@@ -156,6 +169,9 @@ export class DroneAssembly {
       this.frameGroup,
       this.skidCradleGroup,
       this.canopyGroup,
+      this.camPayloadGroup,
+      this.lidarPayloadGroup,
+      this.deckPayloadGroup,
       this.guardsGroup,
       this.perfboardGroup,
       this.esp32Group,
@@ -174,6 +190,9 @@ export class DroneAssembly {
       frame: this.frameGroup,
       skidCradle: this.skidCradleGroup,
       canopy: this.canopyGroup,
+      camPod: this.camPayloadGroup,
+      lidarPod: this.lidarPayloadGroup,
+      universalDeck: this.deckPayloadGroup,
       guards: this.guardsGroup,
       perfboard: this.perfboardGroup,
       esp32: this.esp32Group,
@@ -299,6 +318,13 @@ export class DroneAssembly {
     this.vl53l0xGroup.visible = visible;
   }
 
+  setPayloadMode(mode: PayloadMode) {
+    this.payloadMode = mode;
+    this.camPayloadGroup.visible = mode === 'camera';
+    this.lidarPayloadGroup.visible = mode === 'lidar';
+    this.deckPayloadGroup.visible = mode === 'deck';
+  }
+
   setPrintBedMode(enabled: boolean) {
     this.printBedMode = enabled;
     this.flightGroup.visible = !enabled;
@@ -404,6 +430,9 @@ export class DroneAssembly {
     this.esp32Group.position.set(0, e * 34, 0);
     this.mpu6050Group.position.set(0, e * 52, 0);
     this.canopyGroup.position.set(0, e * 68, 0);
+    this.camPayloadGroup.position.set(0, e * 88, 0);
+    this.lidarPayloadGroup.position.set(0, e * 88, 0);
+    this.deckPayloadGroup.position.set(0, e * 88, 0);
     this.guardsGroup.position.set(0, e * 22, 0);
     this.wiringGroup.position.set(0, e * 4, 0);
     this.wiringGroup.visible = e < 0.45;

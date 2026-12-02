@@ -117,6 +117,21 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
     <input id="p-hov" type="range" min="25" max="75" step="1" value="48" oninput="pushPID()">
   </div>
 
+  <!-- Modular Expansion Bus (Forward LiDAR, Aux Servo / Camera Tilt & Live I2C Scanner) -->
+  <div class="card">
+    <div class="row">
+      <strong style="font-size:13px;">Modular Payload Bus (LiDAR / Servo / I2C)</strong>
+      <button class="btn-cy" style="padding:5px 10px;" onclick="scanI2C()">Scan I2C</button>
+    </div>
+    <div class="grid2" style="margin-top:6px;">
+      <div class="stat">Front LiDAR<b id="t-obs">-- cm</b></div>
+      <div class="stat">Aux Servo (D6)<b id="v-aux">90°</b></div>
+    </div>
+    <label><span>Aux Servo / Camera Tilt / Dropper (0°–180°)</span></label>
+    <input id="s-aux" type="range" min="0" max="180" value="90" oninput="onAux(this.value)">
+    <div id="i2c-list" class="small" style="font-family:monospace;color:var(--cy);">I2C-EXP: กด Scan เพื่อตรวจจับเซนเซอร์ที่เสียบอยู่</div>
+  </div>
+
   <!-- Safe Single-Motor Bench Test (Disarmed Only) -->
   <div class="card">
     <div class="small" style="margin-bottom:6px;">ทดสอบมอเตอร์ทีละตัว (เฉพาะตอน Disarmed — กรุณาถอดใบพัดก่อน!)</div>
@@ -142,6 +157,11 @@ function onThr(v){ thr=v/100; document.getElementById('v-thr').textContent=v+'%'
 function setMode(m){ fetch(`/api/mode?m=${m}`).catch(()=>{}); }
 function calIMU(){ fetch('/api/cal').then(()=>alert('Calibrating IMU... วางโดรนนิ่งๆ 2 วินาที')); }
 function testM(id){ fetch(`/api/motortest?m=${id}`).catch(()=>{}); }
+function onAux(v){ document.getElementById('v-aux').textContent=v+'°'; fetch(`/api/aux?deg=${v}`).catch(()=>{}); }
+function scanI2C(){
+  document.getElementById('i2c-list').textContent='I2C-EXP: กำลังสแกน...';
+  fetch('/api/i2c').then(r=>r.text()).then(t=>{ document.getElementById('i2c-list').textContent='I2C-EXP: '+t; }).catch(()=>{});
+}
 
 function pushPID(){
   const kp=document.getElementById('p-kp').value, ki=document.getElementById('p-ki').value,
@@ -194,6 +214,7 @@ setInterval(()=>{
     document.getElementById('t-roll').textContent=d.r.toFixed(1)+'°';
     document.getElementById('t-pitch').textContent=d.p.toFixed(1)+'°';
     document.getElementById('t-alt').textContent=(d.alt>=0)?(d.alt+'mm'):'--';
+    document.getElementById('t-obs').textContent=(d.obs>=0)?(d.obs+' cm'):'-- cm';
     document.getElementById('t-hz').textContent=d.hz+'Hz';
 
     const batEl=document.getElementById('t-bat'), fillEl=document.getElementById('bat-fill');

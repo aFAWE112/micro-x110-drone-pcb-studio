@@ -30,12 +30,39 @@
 
 | ชิ้นส่วน | ไฟล์ `.STL` / `.3MF` ใน Repo | การวางบนฐานพิมพ์ | Triangles | ปริมาตร | น้ำหนัก Hyper PLA | Topology |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **โปรเจกต์รวมแยกชิ้น (.3MF)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf) | จัดเรียง 7 ชิ้นอิสระ (`198×191 mm`) | 47,984 | 15.18 cm³ | **17.00 g** | Lossless 3MF |
-| **แผ่นพิมพ์รวมทั้งลำ (.STL)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl) | พิมพ์ครั้งเดียวครบทั้งลำ (`Z = 0`) | 47,984 | 15.18 cm³ | **17.00 g** | `0 Open Edges` |
+| **โปรเจกต์รวม 10 ชิ้นอิสระ (.3MF)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf) | ครบทั้งลำ + ชุด Pod กล้อง/LiDAR/ฐาน | 53,390 | 18.44 cm³ | **20.66 g** | Lossless 3MF |
+| **แผ่นพิมพ์หลักทั้งลำ (.STL)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl) | 7 ชิ้นหลัก (`198×191 mm` • `Z = 0`) | 48,784 | 15.22 cm³ | **17.05 g** | `0 Open Edges` |
 | **Part 1 • โครงหลัก + ช่อง VL53L0X** | [`MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl`](stl/MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl) | วางหงายปกติ (`Support: OFF`) | 16,076 | 6.83 cm³ | **7.65 g** | `0 Open Edges` |
 | **Part 2 • ขาตั้ง A-Frame & รังแบต** | [`MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl`](stl/MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl) | พลิกคว่ำเรียบให้แล้ว (`Support: OFF`) | 5,114 | 2.32 cm³ | **2.59 g** | `0 Open Edges` |
-| **Part 3 • Canopy + หลุมเสา U.FL** | [`MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl`](stl/MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl) | วางหงายปกติ (`Support: OFF`) | 4,800 | 1.09 cm³ | **1.23 g** | `0 Open Edges` |
+| **Part 3 • Modular Canopy + U.FL** | [`MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl`](stl/MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl) | จุดยึด 4 มุมบนหลังคา (`Support: OFF`) | 5,600 | 1.13 cm³ | **1.27 g** | `0 Open Edges` |
 | **Part 4 • การ์ดใบพัด 360° (4 วง)** | [`MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl`](stl/MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl) | วางหงายฐานก้านติดพื้น (`Support: OFF`) | 22,032 | 4.94 cm³ | **5.53 g** | `0 Open Edges` |
+| **Part 5 • ชุดต่อยอด 3-in-1 (.STL)** | [`MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl`](stl/MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl) | รวม 5A+5B+5C วางเรียบ (`Support: OFF`) | 4,606 | 3.22 cm³ | **3.61 g** | `0 Open Edges` |
+| **Part 5A • เมาท์กล้อง 14×14mm** | [`MICRO-X110_Part5A_CameraPod_14mm_02mm.stl`](stl/MICRO-X110_Part5A_CameraPod_14mm_02mm.stl) | กล้อง Nano FPV / XIAO S3 Sense | 970 | 1.01 cm³ | **1.13 g** | `0 Open Edges` |
+| **Part 5B • เมาท์ LiDAR กันชนหน้า** | [`MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl`](stl/MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl) | `TF-Luna` 8m / `VL53L5CX` 8×8 | 1,332 | 1.38 cm³ | **1.55 g** | `0 Open Edges` |
+| **Part 5C • ฐานอเนกประสงค์ M2** | [`MICRO-X110_Part5C_UniversalDeck_02mm.stl`](stl/MICRO-X110_Part5C_UniversalDeck_02mm.stl) | ตาราง M2 9 รู + ช่องเคเบิลไทร์ 4 ด้าน | 2,304 | 0.83 cm³ | **0.93 g** | `0 Open Edges` |
+
+---
+
+## ระบบต่อยอด Modular Expansion (ติดกล้อง / LiDAR / เซนเซอร์เสริม / เซอร์โว)
+
+| Part 5B • Forward LiDAR Pod (`TF-Luna` / `VL53L5CX 8×8`) | Part 5A • Nano FPV / AI Camera Pod (`14×14 mm` 15° Tilt) |
+| :---: | :---: |
+| ![Forward LiDAR Pod](docs/preview_modular_lidar.png) | ![Nano FPV Camera Pod](docs/preview_modular_camera.png) |
+
+บนหลังคา `Part 3: Modular Canopy` ออกแบบจุดยึด **สกรู M2 4 มุมมาตรฐาน (`18.8 × 12.4 mm`)** ล้อมรอบหลุมเสาอากาศ `U.FL` ทำให้ถอดเปลี่ยนโมดูลเสริมได้ใน 30 วินาทีโดยไม่บังสัญญาณ Wi-Fi พร้อม **2 พอร์ตขยายสัญญาณ** บนแผ่น Perfboard:
+- **`I2C-EXP` (ฝั่งซ้าย 4 ขา: `3V3 / GND / SDA(D4) / SCL(D5)`):** ต่อพ่วงเซนเซอร์ I2C ได้พร้อมกันหลายตัว (กดปุ่ม **`Scan I2C`** บนจอมือถือเพื่อตรวจจับอัตโนมัติใน [`payload_bus.h`](firmware/micro_x110_fc/payload_bus.h))
+- **`UART / AUX-EXP` (ฝั่งขวา 4 ขา: `+3.7V / GND / D6(TX or Servo) / D7(RX)`):** ต่อ `TF-Luna` LiDAR (`#define ENABLE_TFLUNA_LIDAR` มีระบบเบรกหลบสิ่งกีดขวางอัตโนมัติ `< 65 cm`), จ่ายไฟกล้อง FPV, ต่อ `Optical Flow` / `GPS` หรือคุม **Micro Servo / ก้ม-เงยกล้อง (`#define ENABLE_AUX_SERVO`)** จากสไลเดอร์บนมือถือ
+
+### ตารางความเข้ากันได้ของอุปกรณ์เสริม & น้ำหนักบรรทุก (Payload Guide)
+
+| อุปกรณ์ต่อยอด | น้ำหนักรวม Pod | พอร์ตที่ใช้ | บินบนมอเตอร์ `8520` ได้ไหม? | หมายเหตุวิศวกรรม |
+| :--- | :---: | :---: | :---: | :--- |
+| **กล้อง Nano FPV (`C02 / C03 / Ant`) หรือ `XIAO S3 Sense`** | `~4.8 g` | `UART/AUX-EXP` (`+3.7V`) | **บินได้สบาย** (TWR `~1.83 : 1`) | ใช้ `Part 5A CameraPod` ปรับมุมเงย 15° |
+| **Solid-State 8×8 LiDAR (`VL53L5CX` 64 จุด 3D)** | `~3.0 g` | `I2C-EXP` (`D4/D5`) | **บินได้สบาย** (TWR `~1.88 : 1`) | ใช้ `Part 5B LidarPod` ทำ 3D Depth / หลบสิ่งกีดขวาง |
+| **Mini LiDAR 8 เมตร (`TF-Luna` / `TFmini-S`)** | `~6.5 g` | `UART-EXP` (`D6/D7`) | **บินได้** (TWR `~1.78 : 1` / ถอดการ์ดได้ `1.93 : 1`) | มีไดรเวอร์พร้อมเบรกอัตโนมัติใน `payload_bus.h` |
+| **เลเซอร์ล็อกความสูง (`VL53L0X` / `VL53L1X`)** | `~1.1 g` | `I2C-EXP` (`D4/D5`) | **บินได้สบาย** | ติดช่องใต้จมูก `Part 1` ใช้ร่วมกับ Pod บนหลังคาได้พร้อมกัน! |
+| **`Optical Flow` (`MTF-01`) / Baro (`BMP280`) / Micro Servo** | `1 – 5 g` | `I2C-EXP` / `D6 Servo` | **บินได้สบาย** | ใช้ `Part 5C UniversalDeck` ยึดสกรูหรือรัดเคเบิลไทร์ |
+| **LiDAR หมุน 360° (`LD19` 47g / `RPLIDAR A1` 170g)** | `50 – 190 g` | `UART-EXP` | **เกินแรงยก `8520` (124g)** | **อัปเกรดชุดขับเป็น Brushless `1103–1404` 2S–3S + 4-in-1 ESC** (ใช้บอร์ด XIAO C3 + โค้ดเดิมต่อยอดได้ทันที!) |
 
 ---
 

@@ -110,6 +110,20 @@
           </div>
         </section>
 
+        <!-- Modular Top Payload Swapper (Camera / Forward LiDAR / Universal Deck) -->
+        <section class="control-block">
+          <div class="block-head">
+            <span>ต่อยอดโมดูลบนหลังคา (Modular Bay)</span>
+            <span id="val-payload-badge" class="mono-val">มาตรฐาน</span>
+          </div>
+          <div class="toggle-grid">
+            <button class="chip payload-btn active" data-payload="none">ไม่ติดเสริม</button>
+            <button class="chip payload-btn" data-payload="camera">กล้อง FPV/AI</button>
+            <button class="chip payload-btn" data-payload="lidar">LiDAR หน้า</button>
+            <button class="chip payload-btn" data-payload="deck">ฐานอเนกประสงค์</button>
+          </div>
+        </section>
+
         <!-- Live CAD Cross-Section Inspection Tool -->
         <section class="control-block">
           <div class="block-head">
@@ -421,18 +435,18 @@
         <div class="modal-content">
           <button class="stl-card primary" data-stl="3mf">
             <div>
-              <strong>ดาวน์โหลดโปรเจกต์รวม .3MF (แยก 7 ชิ้นอิสระบนแผ่นพิมพ์ 198×191mm)</strong>
-              <span>Lossless Manifold 3MF • ขยับ/ซ่อนชิ้นงานแยกใน Bambu Studio, OrcaSlicer, PrusaSlicer ได้ทันที</span>
+              <strong>ดาวน์โหลดโปรเจกต์รวม .3MF (ครบทั้งลำ + ชุดต่อยอด 3-in-1 รวม 10 ชิ้นอิสระ!)</strong>
+              <span>Lossless Manifold 3MF • ขยับ/เลือกเปิดปิดแต่ละชิ้น (เฟรม + การ์ด + Pod กล้อง/LiDAR/ฐาน) ใน Slicer ได้ทันที</span>
             </div>
             <span class="stl-badge">แนะนำ • .3MF</span>
           </button>
 
           <button class="stl-card primary stl-secondary-accent" data-stl="plate">
             <div>
-              <strong>ดาวน์โหลดแผ่นพิมพ์รวม .STL (Full Print Plate — ครบทั้งลำ)</strong>
-              <span>Binary STL • 47,984 Triangles • 17.0g Hyper PLA • รองรับฐาน 220mm / 256mm / 420mm</span>
+              <strong>ดาวน์โหลดแผ่นพิมพ์หลัก .STL (Full Drone Plate — 7 ชิ้นหลัก)</strong>
+              <span>Binary STL • 48,784 Triangles • 17.05g Hyper PLA • รองรับฐาน 220mm / 256mm / 420mm</span>
             </div>
-            <span class="stl-badge cyan-bg">.STL รวม</span>
+            <span class="stl-badge cyan-bg">.STL หลัก</span>
           </button>
 
           <div class="stl-grid">
@@ -445,12 +459,35 @@
               <span>วางคว่ำเรียบ • 2.6g • 5,114 Tris</span>
             </button>
             <button class="stl-card" data-stl="canopy">
-              <strong>3. Canopy + หลุมเสา U.FL</strong>
-              <span>วางหงายปกติ • 1.2g • 4,800 Tris</span>
+              <strong>3. Modular Canopy + U.FL</strong>
+              <span>จุดยึด 4 มุมบนหลังคา • 1.3g</span>
             </button>
             <button class="stl-card" data-stl="guards">
               <strong>4. Crown Prop Guards (4 วง)</strong>
               <span>วางหงายฐานเรียบ • 5.5g • 22,032 Tris</span>
+            </button>
+          </div>
+
+          <button class="stl-card primary stl-secondary-accent" data-stl="payloadKit" style="margin-top:2px;">
+            <div>
+              <strong>Part 5 • ชุดต่อยอด Modular Payload Kit 3-in-1 (.STL)</strong>
+              <span>รวม Pod กล้อง 14mm + Pod LiDAR (TF-Luna/VL53L5CX) + ฐานอเนกประสงค์ M2 Grid • 3.6g Support OFF</span>
+            </div>
+            <span class="stl-badge cyan-bg">3-in-1</span>
+          </button>
+
+          <div class="stl-grid" style="grid-template-columns: repeat(3, 1fr);">
+            <button class="stl-card" data-stl="camPod">
+              <strong>5A. Camera Pod</strong>
+              <span>14×14mm • 1.1g</span>
+            </button>
+            <button class="stl-card" data-stl="lidarPod">
+              <strong>5B. LiDAR Pod</strong>
+              <span>TF-Luna/8×8 • 1.6g</span>
+            </button>
+            <button class="stl-card" data-stl="universalDeck">
+              <strong>5C. Universal Deck</strong>
+              <span>M2 Grid • 0.9g</span>
             </button>
           </div>
         </div>

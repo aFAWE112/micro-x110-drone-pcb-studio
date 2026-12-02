@@ -19,6 +19,7 @@
 #include "imu.h"
 #include "pid.h"
 #include "tof_vl53l0x.h"
+#include "payload_bus.h"
 #include "web_ui.h"
 
 enum FlightMode : uint8_t {
@@ -27,12 +28,13 @@ enum FlightMode : uint8_t {
   MODE_PID_STEP_TEST    = 2
 };
 
-WebServer       server(80);
-Preferences     prefs;
-IMU6050         imu;
-ToFAltitudeHold tof;
-PIDGains        gains;
-PIDController   pidRoll, pidPitch, pidYaw;
+WebServer         server(80);
+Preferences       prefs;
+IMU6050           imu;
+ToFAltitudeHold   tof;
+ModularPayloadBus payloadBus;
+PIDGains          gains;
+PIDController     pidRoll, pidPitch, pidYaw;
 
 // Flight State
 bool       isArmed          = false;
@@ -134,17 +136,31 @@ void setupWebServer() {
   });
 
   server.on("/api/state", HTTP_GET, []() {
-    char buf[280];
+    char buf[320];
     snprintf(buf, sizeof(buf),
-             "{\"arm\":%s,\"r\":%.2f,\"p\":%.2f,\"m\":%u,\"hz\":%u,\"pwm\":[%u,%u,%u,%u],\"vb\":%.2f,\"bp\":%u,\"lb\":%s,\"alt\":%.0f}",
+             "{\"arm\":%s,\"r\":%.2f,\"p\":%.2f,\"m\":%u,\"hz\":%u,\"pwm\":[%u,%u,%u,%u],\"vb\":%.2f,\"bp\":%u,\"lb\":%s,\"alt\":%.0f,\"obs\":%d,\"aux\":%u}",
              isArmed ? "true" : "false",
              imu.rollDeg, imu.pitchDeg,
              (uint8_t)flightMode, measuredLoopHz,
              motorPWM[0], motorPWM[1], motorPWM[2], motorPWM[3],
              vbatVolts, vbatPercent,
              isLowBattery ? "true" : "false",
-             tof.altitudeMm);
+             tof.altitudeMm,
+             (int)payloadBus.frontLidarCm,
+             (unsigned)payloadBus.auxServoDeg);
     server.send(200, "application/json", buf);
+  });
+
+  server.on("/api/i2c", HTTP_GET, []() {
+    String list = payloadBus.scanI2CBus();
+    server.send(200, "text/plain", list);
+  });
+
+  server.on("/api/aux", HTTP_GET, []() {
+    if (server.hasArg("deg")) {
+      payloadBus.setAuxServo((uint8_t)server.arg("deg").toInt());
+    }
+    server.send(200, "text/plain", "OK");
   });
 
   server.on("/api/cmd", HTTP_GET, []() {
@@ -242,6 +258,9 @@ void setup() {
     Serial.println("[OK] VL53L0X ToF Altitude Hold Sensor active!");
   }
 
+  // Initialize Modular Expansion Bus (I2C Auto-Scanner + optional TF-Luna LiDAR / Aux Servo)
+  payloadBus.begin();
+
   // Start Wi-Fi Access Point (ensure XIAO U.FL 2.4GHz antenna is plugged in!)
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASS);
@@ -258,7 +277,8 @@ void setup() {
 void updateFlightControl(float dt) {
   uint32_t nowMs = millis();
 
-  // 1. Update Navigation & Low-Battery Strobe LED
+  // 1. Update Navigation & Low-Battery Strobe LED (skipped if D7 is used by UART LiDAR RX)
+#ifndef ENABLE_TFLUNA_LIDAR
   if (isLowBattery) {
     // Urgent rapid double/triple blink warning when 1S LiPo < 3.45V!
     uint32_t phase = nowMs % 600;
@@ -268,6 +288,7 @@ void updateFlightControl(float dt) {
     uint32_t blinkPeriod = isArmed ? 250 : 1200;
     digitalWrite(PIN_NAV_LED, (nowMs % blinkPeriod) < 90 ? HIGH : LOW);
   }
+#endif
 
   // 2. Single-Motor Bench Test (Disarmed Only)
   if (!isArmed) {
@@ -295,10 +316,10 @@ void updateFlightControl(float dt) {
     return;
   }
 
-  // 4. Compute Effective Setpoints by Flight Mode
+  // 4. Compute Effective Setpoints by Flight Mode (+ Automatic Forward LiDAR Obstacle Brake!)
   float effThrottle = cmdThrottle;
   float targetRoll  = cmdRollNorm  * MAX_TILT_ANGLE_DEG;
-  float targetPitch = cmdPitchNorm * MAX_TILT_ANGLE_DEG;
+  float targetPitch = cmdPitchNorm * MAX_TILT_ANGLE_DEG + payloadBus.computeObstaclePitchRepulsionDeg();
   float targetYaw   = cmdYawNorm   * 90.0f; // deg/s
 
   if (flightMode == MODE_AUTO_HOVER) {
@@ -373,6 +394,7 @@ void updateFlightControl(float dt) {
 void loop() {
   server.handleClient();
   updateBatteryMonitor();
+  payloadBus.update();
 
   uint32_t nowUs = micros();
   uint32_t dtUs  = nowUs - lastLoopUs;

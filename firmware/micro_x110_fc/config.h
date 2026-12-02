@@ -30,7 +30,13 @@
   constexpr uint8_t PIN_I2C_SCL  = 7;   // D5 (Green Wire)
 
   // Navigation & Low-Battery Strobe LEDs (3x LED via 220 Ohm resistors)
+  // Note: If ENABLE_TFLUNA_LIDAR is enabled, D7 becomes UART1 RX and Nav LED can be omitted or moved!
   constexpr uint8_t PIN_NAV_LED  = 20;  // D7
+
+  // Modular UART / Aux Servo Expansion Port (UART/AUX-EXP: +3.7V / GND / D6 / D7)
+  constexpr uint8_t PIN_EXP_TX    = 21; // D6 (UART1 TX or 50Hz Aux Servo / Camera Tilt!)
+  constexpr uint8_t PIN_EXP_RX    = 20; // D7 (UART1 RX for TF-Luna LiDAR / Optical Flow / GPS)
+  constexpr uint8_t PIN_AUX_SERVO = 21; // D6 (50Hz Servo PWM when UART LiDAR is disabled)
 
   // Real-Time 1S LiPo Battery Voltage Sense (100kΩ / 100kΩ Voltage Divider + 0.1µF cap)
   constexpr uint8_t PIN_VBAT_ADC = 2;   // D0 (ADC1_CH2)
@@ -65,13 +71,16 @@ constexpr const char* AP_SSID = "MICRO-X110-DRONE";
 constexpr const char* AP_PASS = "12345678";
 
 // ============================================================================
-// Optional Future Upgrade: Downward-Facing VL53L0X ToF Laser Altitude Hold
-// 1. Mount GY-VL53L0XV2 under front nose prow (Ø 5.2mm optical viewport)
-// 2. Wire parallel to I2C bus: VCC->3V3, GND->GND, SDA->D4(6), SCL->D5(7)
-// 3. Install "VL53L0X" library by Pololu & uncomment the line below!
+// Modular Expansion Feature Toggles (Uncomment the module you bolt onto the drone!)
+//  1. ENABLE_VL53L0X_ALTHOLD : Downward I2C Laser Altitude Hold (shared D4/D5 @ 0x29)
+//  2. ENABLE_TFLUNA_LIDAR    : Forward 8m UART LiDAR Obstacle Avoidance (D6 TX / D7 RX)
+//  3. ENABLE_AUX_SERVO       : 50Hz Micro Servo / Camera Tilt / Payload Dropper (D6)
 // ============================================================================
 // #define ENABLE_VL53L0X_ALTHOLD
+// #define ENABLE_TFLUNA_LIDAR
+// #define ENABLE_AUX_SERVO
 
+constexpr float OBSTACLE_BRAKE_CM  = 65.0f;  // Auto backward pitch repulsion when obstacle < 65 cm!
 constexpr float ALT_HOLD_TARGET_MM = 500.0f; // 50 cm smooth indoor hover target
 constexpr float ALT_PID_KP         = 0.00055f;
 constexpr float ALT_PID_KI         = 0.00008f;

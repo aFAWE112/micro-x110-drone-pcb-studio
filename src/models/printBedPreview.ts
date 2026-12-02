@@ -90,15 +90,18 @@ export function exportManifoldCadFile(suite: GeneratedCadSuite, mode = 'plate'):
     const s = suite.assemblySolids;
     const bytes = manifoldsTo3MF(
       [
-        { name: 'Part1_MainFrame_02mm', solid: place(s.frame, -55, 48, false) },
+        { name: 'Part1_MainFrame_VL53L0X_02mm', solid: place(s.frame, -55, 48, false) },
         { name: 'Part2_SkidCradle_02mm', solid: place(s.skidCradle, -75, -30, true) },
-        { name: 'Part3_AeroCanopy_02mm', solid: place(s.canopy, -75, -80, false) },
+        { name: 'Part3_ModularCanopy_UFL_02mm', solid: place(s.canopy, -75, -80, false) },
         { name: 'Part4_PropGuard_M1', solid: place(s.singleGuard, 24, 62, false) },
         { name: 'Part4_PropGuard_M2', solid: place(s.singleGuard, 68, 10, false) },
         { name: 'Part4_PropGuard_M3', solid: place(s.singleGuard, -14, -58, false) },
         { name: 'Part4_PropGuard_M4', solid: place(s.singleGuard, 52, -58, false) },
+        { name: 'Part5A_CameraPod_14mm', solid: place(s.camPod, -28, -92, false) },
+        { name: 'Part5B_LidarPod_TFLuna_VL53L5CX', solid: place(s.lidarPod, 16, -98, false) },
+        { name: 'Part5C_UniversalPayloadDeck', solid: place(s.universalDeck, 62, -98, true) },
       ],
-      'MICRO-X110 Full Print Plate (0.2mm Hyper PLA • Support OFF)'
+      'MICRO-X110 Full Drone + 3-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)'
     );
     const filename = 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf';
     triggerBrowserDownload(bytes, filename, 'model/3mf');
@@ -130,6 +133,26 @@ export function exportManifoldCadFile(suite: GeneratedCadSuite, mode = 'plate'):
       solid: suite.printSolids.fullPlate,
       file: 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl',
       header: 'MICRO-X110 FullPlate 256x256mm 0.2mm HyperPLA SupportFree',
+    },
+    camPod: {
+      solid: suite.printSolids.camPod,
+      file: 'MICRO-X110_Part5A_CameraPod_14mm_02mm.stl',
+      header: 'MICRO-X110 Part5A CameraPod 14x14mm 0.2mm SupportFree',
+    },
+    lidarPod: {
+      solid: suite.printSolids.lidarPod,
+      file: 'MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl',
+      header: 'MICRO-X110 Part5B LidarPod TFLuna VL53L5CX 0.2mm SupportFree',
+    },
+    universalDeck: {
+      solid: suite.printSolids.universalDeck,
+      file: 'MICRO-X110_Part5C_UniversalDeck_02mm.stl',
+      header: 'MICRO-X110 Part5C UniversalDeck 0.2mm SupportFree',
+    },
+    payloadKit: {
+      solid: suite.printSolids.payloadKit,
+      file: 'MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl',
+      header: 'MICRO-X110 Part5 ModularPayloadKit 3in1 0.2mm SupportFree',
     },
   };
 
