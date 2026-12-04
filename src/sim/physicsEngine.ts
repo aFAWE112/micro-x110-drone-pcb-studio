@@ -89,6 +89,9 @@ const ALT_THROTTLE_CLAMP = 0.16;
 // Sensor body-frame mounting offsets in mm (matches CAD_LAYOUT & SimArena 1:1)
 const VL53L0X_OFFSET_BODY_MM: readonly [number, number, number] = [0, 15.9, -23.2];
 const TFLUNA_OFFSET_BODY_MM: readonly [number, number, number] = [0, 47.5, -12.8];
+const OMNI_LIDAR_OFFSET_BODY_MM: readonly [number, number, number] = [0, 63.4, 0];
+export const OMNI_LIDAR_RAY_COUNT = 36; // 10° angular bins around full 360° horizon
+export const OMNI_LIDAR_MAX_RANGE_CM = 1200; // LDROBOT LD19 / D300 12.0 m rated range
 
 // ============================================================================
 // 1S LiPo, LiHV, Bench & Custom Battery Presets
@@ -209,6 +212,8 @@ export const DEFAULT_SIM_CONFIG: SimConfig = {
   altTargetMm: 500,
   enableTfLuna: false,
   obstacleBrakeCm: 65,
+  enableOmniLidar: false,
+  omniBrakeCm: 85,
   windWorldMmS: [0, 0, 0],
   windGustLevel: 0,
   motorHealth: [1, 1, 1, 1],
@@ -251,6 +256,7 @@ function clamp(v: number, min: number, max: number): number {
 
 function resolveEffectivePayloadMode(cfg: SimConfig): SimPayloadMode {
   if (cfg.payloadMode !== 'none') return cfg.payloadMode;
+  if (cfg.enableOmniLidar) return 'omniLidar';
   if (cfg.enableTfLuna) return 'lidar';
   return 'none';
 }
@@ -269,6 +275,9 @@ function computePayloadModuleMassGrams(
     case 'deck':
       // Part 5C Universal Expansion Deck (1.04g @ Hyper PLA)
       return 1.04 * filamentMassScale;
+    case 'omniLidar':
+      // Part 5D printed pedestal (2.93g @ Hyper PLA) + LDROBOT LD19 / D300 360° DToF Turret (47.0g) = 49.93g
+      return 2.93 * filamentMassScale + 47.0;
     case 'none':
     default:
       return 0;
@@ -349,7 +358,10 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
       ? 3.98
       : 3.88;
   const iQuiescent =
-    0.11 + (cfg.enableVl53l0x ? 0.018 : 0) + (cfg.enableTfLuna ? 0.065 : 0);
+    0.11 +
+    (cfg.enableVl53l0x ? 0.018 : 0) +
+    (cfg.enableTfLuna ? 0.065 : 0) +
+    (cfg.enableOmniLidar ? 0.18 : 0);
 
   // Two-step self-consistent Kirchhoff + thrust hover solve
   let vHoverEst = Math.max(2.6, vOpenMid - 2.5 * battery.internalResOhm);
@@ -407,9 +419,11 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
       ? 320
       : effPayload === 'lidar'
         ? 690
-        : effPayload === 'deck'
-          ? 15
-          : 0;
+        : effPayload === 'omniLidar'
+          ? 890
+          : effPayload === 'deck'
+            ? 15
+            : 0;
   const estCostThb = Math.round(
     185 +
       motor.costThb +
@@ -476,6 +490,9 @@ export function formatPidHeaderSnippet(pid: SimPidConfig, cfg?: SimConfig): stri
       cfg.enableTfLuna
         ? '#define ENABLE_TFLUNA_LIDAR'
         : '// #define ENABLE_TFLUNA_LIDAR',
+      cfg.enableOmniLidar
+        ? '#define ENABLE_OMNI_LIDAR'
+        : '// #define ENABLE_OMNI_LIDAR',
     );
   }
 
@@ -507,6 +524,7 @@ export function formatPidHeaderSnippet(pid: SimPidConfig, cfg?: SimConfig): stri
       ? [
           `constexpr float ALT_HOLD_TARGET_MM = ${cfg.altTargetMm.toFixed(1)}f;`,
           `constexpr float OBSTACLE_BRAKE_CM  = ${cfg.obstacleBrakeCm.toFixed(1)}f;`,
+          `constexpr float OMNI_BRAKE_CM      = ${(cfg.omniBrakeCm ?? 85).toFixed(1)}f;`,
         ]
       : []),
   ]
@@ -564,6 +582,8 @@ export function exportCustomBuildJson(cfg: SimConfig): string {
         altTargetMm: cfg.altTargetMm,
         enableTfLuna: cfg.enableTfLuna,
         obstacleBrakeCm: cfg.obstacleBrakeCm,
+        enableOmniLidar: cfg.enableOmniLidar,
+        omniBrakeCm: cfg.omniBrakeCm,
         extraPayloadGrams: cfg.extraPayloadGrams,
       },
     },
@@ -861,6 +881,15 @@ export class DronePhysicsEngine {
   private tfLunaBraking = false;
   private tfLunaHitPointMm: [number, number, number] | null = null;
 
+  // LDROBOT LD19 / D300 360° Spinning DToF LiDAR state (10 Hz full 36-ray scan, 1200 cm max range)
+  private omniTimerSec = 0;
+  private omniScanCm: number[] = Array(OMNI_LIDAR_RAY_COUNT).fill(OMNI_LIDAR_MAX_RANGE_CM);
+  private omniMinDistCm: number | null = null;
+  private omniMinAngleDeg: number | null = null;
+  private omniRepulseRollDeg = 0;
+  private omniRepulsePitchDeg = 0;
+  private omniBraking = false;
+
   // Ground height cache
   private groundHeightMm = 0;
   private altitudeAglMm = 0;
@@ -1004,6 +1033,17 @@ export class DronePhysicsEngine {
       this.tfLunaClosingRateCmS = 0;
       this.tfLunaBraking = false;
       this.tfLunaHitPointMm = null;
+    }
+    if (!this.config.enableOmniLidar) {
+      this.omniScanCm.fill(OMNI_LIDAR_MAX_RANGE_CM);
+      this.omniMinDistCm = null;
+      this.omniMinAngleDeg = null;
+      this.omniRepulseRollDeg = 0;
+      this.omniRepulsePitchDeg = 0;
+      this.omniBraking = false;
+    } else if (patch.enableOmniLidar) {
+      // Force immediate scan on next substep when enabled!
+      this.omniTimerSec = 0.11;
     }
     if (!this.config.imuFaultInjected) {
       this.imuFaultCounter = 0;
@@ -1157,6 +1197,14 @@ export class DronePhysicsEngine {
     this.tfLunaClosingRateCmS = 0;
     this.tfLunaBraking = false;
     this.tfLunaHitPointMm = null;
+
+    this.omniTimerSec = 0.11;
+    this.omniScanCm.fill(OMNI_LIDAR_MAX_RANGE_CM);
+    this.omniMinDistCm = null;
+    this.omniMinAngleDeg = null;
+    this.omniRepulseRollDeg = 0;
+    this.omniRepulsePitchDeg = 0;
+    this.omniBraking = false;
 
     this.groundHeightMm = 0;
     this.altitudeAglMm = Math.max(0, spawnPosMm[1]);
@@ -1350,6 +1398,12 @@ export class DronePhysicsEngine {
       tfLunaHitPointMm: this.tfLunaHitPointMm
         ? [this.tfLunaHitPointMm[0], this.tfLunaHitPointMm[1], this.tfLunaHitPointMm[2]]
         : null,
+      omniScanCm: [...this.omniScanCm],
+      omniMinDistCm: this.omniMinDistCm,
+      omniMinAngleDeg: this.omniMinAngleDeg,
+      omniRepulseRollDeg: this.omniRepulseRollDeg,
+      omniRepulsePitchDeg: this.omniRepulsePitchDeg,
+      omniBraking: this.omniBraking,
       stepMetrics: { ...this.stepMetrics },
       loopHz: this.loopHz,
     };
@@ -1389,7 +1443,8 @@ export class DronePhysicsEngine {
     return (
       0.11 +
       (this.config.enableVl53l0x ? 0.018 : 0) +
-      (this.config.enableTfLuna ? 0.065 : 0)
+      (this.config.enableTfLuna ? 0.065 : 0) +
+      (this.config.enableOmniLidar ? 0.18 : 0)
     );
   }
 
@@ -1476,6 +1531,50 @@ export class DronePhysicsEngine {
         }
       }
     }
+
+    // 3) LDROBOT LD19 / D300 360° Spinning DToF LiDAR (10 Hz full 36-ray scan, 1200 cm max range)
+    if (this.config.enableOmniLidar) {
+      this.omniTimerSec += dt;
+      const omniPeriodSec = 0.10; // 10 Hz revolution rate
+      if (this.omniTimerSec >= omniPeriodSec) {
+        this.omniTimerSec = 0;
+
+        const offsetWorld = rotateVecByQuat(OMNI_LIDAR_OFFSET_BODY_MM, this.quat);
+        const originWorld: [number, number, number] = [
+          this.posMm[0] + offsetWorld[0],
+          this.posMm[1] + offsetWorld[1],
+          this.posMm[2] + offsetWorld[2],
+        ];
+
+        let minDist = Infinity;
+        let minAngle: number | null = null;
+        const stepDeg = 360 / OMNI_LIDAR_RAY_COUNT;
+
+        for (let k = 0; k < OMNI_LIDAR_RAY_COUNT; k++) {
+          const angleDeg = k * stepDeg;
+          const rad = angleDeg * DEG2RAD;
+          // 0° = Nose (-Z), 90° = Right (+X), 180° = Rear (+Z), 270° = Left (-X)
+          const dirWorld = rotateVecByQuat([Math.sin(rad), 0, -Math.cos(rad)], this.quat);
+          const hit = worldQuery.raycastForwardCm(
+            originWorld,
+            dirWorld,
+            OMNI_LIDAR_MAX_RANGE_CM,
+          );
+          const distCm =
+            hit && hit.distCm >= 12 && hit.distCm <= OMNI_LIDAR_MAX_RANGE_CM
+              ? hit.distCm
+              : OMNI_LIDAR_MAX_RANGE_CM;
+          this.omniScanCm[k] = distCm;
+          if (distCm < OMNI_LIDAR_MAX_RANGE_CM && distCm < minDist) {
+            minDist = distCm;
+            minAngle = angleDeg;
+          }
+        }
+
+        this.omniMinDistCm = Number.isFinite(minDist) ? minDist : null;
+        this.omniMinAngleDeg = minAngle;
+      }
+    }
   }
 
   private updateFirmwareControlLoop(dt: number, sticks: SimStickInputs): void {
@@ -1486,6 +1585,9 @@ export class DronePhysicsEngine {
       this.targetRollDeg = 0;
       this.targetPitchDeg = 0;
       this.tfLunaBraking = false;
+      this.omniBraking = false;
+      this.omniRepulseRollDeg = 0;
+      this.omniRepulsePitchDeg = 0;
       return;
     }
 
@@ -1518,9 +1620,12 @@ export class DronePhysicsEngine {
     }
 
     let effThrottle = clamp(sticks.throttle, 0, 0.94);
-    const targetRoll = sticks.roll * MAX_TILT_ANGLE_DEG;
+    let targetRoll = sticks.roll * MAX_TILT_ANGLE_DEG;
     const rawCmdPitch = -sticks.pitch * MAX_TILT_ANGLE_DEG;
-    const targetPitch = this.applyObstacleAvoidancePitch(rawCmdPitch);
+    let targetPitch = this.applyObstacleAvoidancePitch(rawCmdPitch);
+    const omniOut = this.applyOmniAvoidanceRollPitch(targetRoll, targetPitch);
+    targetRoll = omniOut.rollDeg;
+    targetPitch = omniOut.pitchDeg;
     const targetYawDps = sticks.yaw * 120.0;
 
     if (
@@ -1676,6 +1781,100 @@ export class DronePhysicsEngine {
 
     this.tfLunaBraking = false;
     return clamp(cmdPitchDeg, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG);
+  }
+
+  /**
+   * 360° Omnidirectional 2D Potential-Field Obstacle Avoidance (matches `applyOmniAvoidance()` in `payload_bus.h`):
+   * Aggregates all 36 LD19 rays closer than `omniBrakeCm`, cancels the pilot stick component pushing into the obstacle,
+   * and applies smooth repulsive Roll/Pitch tilt (up to ±16.5°) away from walls, gates, and poles from any angle!
+   */
+  private applyOmniAvoidanceRollPitch(
+    cmdRollDeg: number,
+    cmdPitchDeg: number,
+  ): { rollDeg: number; pitchDeg: number } {
+    if (!this.config.enableOmniLidar) {
+      this.omniBraking = false;
+      this.omniRepulseRollDeg = 0;
+      this.omniRepulsePitchDeg = 0;
+      return {
+        rollDeg: clamp(cmdRollDeg, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG),
+        pitchDeg: clamp(cmdPitchDeg, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG),
+      };
+    }
+
+    const brakeCm = Math.max(30, this.config.omniBrakeCm || 85);
+    const stepDeg = 360 / OMNI_LIDAR_RAY_COUNT;
+
+    let sumRoll = 0;
+    let sumPitch = 0;
+    let sumWeight = 0;
+    let maxProx = 0;
+
+    for (let k = 0; k < OMNI_LIDAR_RAY_COUNT; k++) {
+      const d = this.omniScanCm[k];
+      if (d >= 12 && d < brakeCm) {
+        const prox = clamp((brakeCm - d) / brakeCm, 0, 1);
+        const w = prox * prox + 0.35 * prox;
+        const rad = k * stepDeg * DEG2RAD;
+        // 0° (Nose -Z) -> repel backward (+Pitch); 90° (Right +X) -> repel left (-Roll)
+        sumPitch += w * Math.cos(rad);
+        sumRoll += -w * Math.sin(rad);
+        sumWeight += w;
+        if (prox > maxProx) maxProx = prox;
+      }
+    }
+
+    const vecLen = Math.hypot(sumRoll, sumPitch);
+    if (sumWeight > 1e-4 && vecLen > 1e-5) {
+      const uRoll = sumRoll / vecLen;
+      const uPitch = sumPitch / vecLen;
+
+      // Project body-frame horizontal velocity toward the obstacle (-uRoll, -uPitch) for closing-speed damping
+      const qConj: [number, number, number, number] = [
+        -this.quat[0],
+        -this.quat[1],
+        -this.quat[2],
+        this.quat[3],
+      ];
+      const vBodyMmS = rotateVecByQuat(this.velMmS, qConj);
+      const vRightCmS = vBodyMmS[0] * 0.1; // +X right matches +Roll
+      const vBackCmS = vBodyMmS[2] * 0.1;  // +Z back matches +Pitch
+      const closingCmS = Math.max(0, -(vRightCmS * uRoll + vBackCmS * uPitch));
+
+      const magDeg = clamp(
+        maxProx * 16.5 + Math.sqrt(maxProx) * 4.5 + closingCmS * 0.12,
+        2.0,
+        MAX_TILT_ANGLE_DEG,
+      );
+      const repRoll = uRoll * magDeg;
+      const repPitch = uPitch * magDeg;
+
+      // Cancel pilot stick component pushing directly toward the obstacle (along -uRoll, -uPitch)
+      const intoObstacleDot = -(cmdRollDeg * uRoll + cmdPitchDeg * uPitch);
+      let safeRoll = cmdRollDeg;
+      let safePitch = cmdPitchDeg;
+      if (intoObstacleDot > 0) {
+        safeRoll += intoObstacleDot * uRoll;
+        safePitch += intoObstacleDot * uPitch;
+      }
+
+      this.omniBraking = true;
+      this.omniRepulseRollDeg = repRoll;
+      this.omniRepulsePitchDeg = repPitch;
+
+      return {
+        rollDeg: clamp(safeRoll + repRoll, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG),
+        pitchDeg: clamp(safePitch + repPitch, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG),
+      };
+    }
+
+    this.omniBraking = false;
+    this.omniRepulseRollDeg = 0;
+    this.omniRepulsePitchDeg = 0;
+    return {
+      rollDeg: clamp(cmdRollDeg, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG),
+      pitchDeg: clamp(cmdPitchDeg, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG),
+    };
   }
 
   private updatePropulsionAndBattery(dt: number): void {

@@ -283,6 +283,7 @@ async function initStudio() {
       if (p.id === 'camPod' && drone.payloadMode !== 'camera') return;
       if (p.id === 'lidarPod' && drone.payloadMode !== 'lidar') return;
       if (p.id === 'universalDeck' && drone.payloadMode !== 'deck') return;
+      if (p.id === 'omniLidarPod' && drone.payloadMode !== 'omniLidar') return;
       totalCost += p.priceThb;
       totalWeight += p.weightG;
     });
@@ -334,6 +335,10 @@ async function initStudio() {
     camera: { badge: 'Cam +5.2g', toast: 'ติดตั้ง Part 5A: กล้อง Nano FPV / AI Camera 14×14mm ปรับมุมเงย 0–25°' },
     lidar: { badge: 'LiDAR +7.9g', toast: 'ติดตั้ง Part 5B: LiDAR กันชนหน้า (Benewake TF-Luna 35×21mm) + ลำแสงสแกน' },
     deck: { badge: 'Deck +1.0g', toast: 'ติดตั้ง Part 5C: ฐานอเนกประสงค์ M2 Grid 5/10mm + ช่องรัดเคเบิลไทร์ 4 ด้าน' },
+    omniLidar: {
+      badge: '360° +49.9g ⚠',
+      toast: 'ติดตั้ง Part 5D: LDROBOT LD19 360° Omni LiDAR (47g + 2.9g Pod) — ⚠ เกิน MTOW มอเตอร์ 8520 ต้องใช้อัปเกรด 1103 Brushless ใน Simulator!',
+    },
   };
 
   function setPayloadModeUI(mode: PayloadMode, notify = true) {
@@ -357,6 +362,8 @@ async function initStudio() {
       setPayloadModeUI('lidar', true);
     } else if (partId === 'universalDeck' && drone.payloadMode !== 'deck') {
       setPayloadModeUI('deck', true);
+    } else if (partId === 'omniLidarPod' && drone.payloadMode !== 'omniLidar') {
+      setPayloadModeUI('omniLidar', true);
     } else if (partId === 'vl53l0x' && !drone.tofEnabled) {
       drone.setTofVisible(true);
       $('tog-tof').classList.add('active');
@@ -382,7 +389,8 @@ async function initStudio() {
         (part.id === 'vl53l0x' && !drone.tofEnabled) ||
         (part.id === 'camPod' && drone.payloadMode !== 'camera') ||
         (part.id === 'lidarPod' && drone.payloadMode !== 'lidar') ||
-        (part.id === 'universalDeck' && drone.payloadMode !== 'deck');
+        (part.id === 'universalDeck' && drone.payloadMode !== 'deck') ||
+        (part.id === 'omniLidarPod' && drone.payloadMode !== 'omniLidar');
       const btn = document.createElement('button');
       btn.className = `part-row${selectedPartId === part.id ? ' active' : ''}${isOff ? ' disabled' : ''}`;
       btn.dataset.partId = part.id;
@@ -489,7 +497,7 @@ async function initStudio() {
       animateCameraTo(CAMERA_PRESETS.printbed.pos, CAMERA_PRESETS.printbed.target, 0.75);
       showToast(
         drone.printBedShowPayloads
-          ? 'โหมดฐานพิมพ์ 3D: ครบ 10 ชิ้น .3MF (200×213mm — พอดีฐาน 220/256mm Support: OFF!)'
+          ? 'โหมดฐานพิมพ์ 3D: ครบ 11 ชิ้น .3MF (200×213mm — พอดีฐาน 220/256mm Support: OFF!)'
           : 'โหมดฐานพิมพ์ 3D: แผ่นหลัก 7 ชิ้น (200×193mm — พอดีฐาน 220/256mm Support: OFF!)'
       );
     } else {
@@ -513,7 +521,7 @@ async function initStudio() {
       drone.setPrintBedShowPayloads(showAll10);
       showToast(
         showAll10
-          ? 'แสดงครบ 10 ชิ้น (.3MF Kit: 7 ชิ้นหลัก + 5A/5B/5C • 23.7g • 200×213mm)'
+          ? 'แสดงครบ 11 ชิ้น (.3MF Kit: 7 ชิ้นหลัก + 5A/5B/5C/5D LD19 • 26.6g • 200×213mm)'
           : 'แสดงแผ่นหลัก 7 ชิ้น (.STL Core Plate • 18.3g • 200×193mm)'
       );
     });
@@ -626,7 +634,7 @@ async function initStudio() {
   function syncSectionSliderRange() {
     if (sectionAxis === 'y') {
       sliderSection.min = '0';
-      sliderSection.max = '65';
+      sliderSection.max = '82';
       sliderSection.step = '0.5';
       sectionOffset = 24.0;
     } else {
@@ -915,12 +923,15 @@ async function initStudio() {
   // Tab 3: FC Sensors & PID Tuner References
   const btnSimTof = $('sim-tog-tof');
   const btnSimTfLuna = $('sim-tog-tfluna');
+  const btnSimOmniLidar = $('sim-tog-omni');
   const btnSimAirmode = $('sim-tog-airmode');
   const btnSimVbatComp = $('sim-tog-vbatcomp');
   const sliderSimAltTarget = $<HTMLInputElement>('sim-alt-target');
   const elSimValAltTarget = $('sim-val-alt-target');
   const sliderSimBrakeDist = $<HTMLInputElement>('sim-brake-dist');
   const elSimValBrakeDist = $('sim-val-brake-dist');
+  const sliderSimOmniDist = $<HTMLInputElement>('sim-omni-dist');
+  const elSimValOmniDist = $('sim-val-omni-dist');
 
   const sliderSimKp = $<HTMLInputElement>('sim-pid-kp');
   const elSimValKp = $('sim-val-kp');
@@ -1066,6 +1077,8 @@ async function initStudio() {
     drone.setTofVisible(cfg.enableVl53l0x);
     if (cfg.payloadMode !== 'none') {
       drone.setPayloadMode(cfg.payloadMode);
+    } else if (cfg.enableOmniLidar) {
+      drone.setPayloadMode('omniLidar');
     } else if (cfg.enableTfLuna) {
       drone.setPayloadMode('lidar');
     } else if (simCamMode === 'fpv') {
@@ -1222,7 +1235,13 @@ async function initStudio() {
     btnSimChemLihv.classList.toggle('active', isLiHvCustom);
 
     const effPayload: SimPayloadMode =
-      cfg.payloadMode !== 'none' ? cfg.payloadMode : cfg.enableTfLuna ? 'lidar' : 'none';
+      cfg.payloadMode !== 'none'
+        ? cfg.payloadMode
+        : cfg.enableOmniLidar
+          ? 'omniLidar'
+          : cfg.enableTfLuna
+            ? 'lidar'
+            : 'none';
     selSimPayload.value = effPayload;
 
     const camTilt = Math.round(cfg.fpvCameraTiltDeg ?? 12);
@@ -1235,6 +1254,7 @@ async function initStudio() {
     // Tab 3: Sensors & PID
     btnSimTof.classList.toggle('active', cfg.enableVl53l0x);
     btnSimTfLuna.classList.toggle('active', cfg.enableTfLuna);
+    btnSimOmniLidar.classList.toggle('active', cfg.enableOmniLidar);
     btnSimAirmode.classList.toggle('active', cfg.enableAirmode);
     btnSimVbatComp.classList.toggle('active', cfg.enableVbatComp);
 
@@ -1245,6 +1265,10 @@ async function initStudio() {
     const brakeCm = Math.round(cfg.obstacleBrakeCm || 65);
     sliderSimBrakeDist.value = String(brakeCm);
     elSimValBrakeDist.textContent = `${brakeCm} cm`;
+
+    const omniCm = Math.round(cfg.omniBrakeCm || 85);
+    sliderSimOmniDist.value = String(omniCm);
+    elSimValOmniDist.textContent = `${omniCm} cm`;
 
     sliderSimKp.value = String(cfg.pid.rollPitch.kp);
     elSimValKp.textContent = cfg.pid.rollPitch.kp.toFixed(2);
@@ -1327,16 +1351,22 @@ async function initStudio() {
     elSimReadAgl.textContent = `${aglCm.toFixed(1)} cm`;
     const tofTxt = cfg.enableVl53l0x
       ? st.vl53l0xValid && st.vl53l0xRangeMm !== null
-        ? `ToF ${Math.round(st.vl53l0xRangeMm * 0.1)}cm`
-        : 'ToF นอกระยะ'
+        ? `ToF ${Math.round(st.vl53l0xRangeMm * 0.1)}`
+        : 'ToF --'
       : 'ToF ปิด';
-    const lidarTxt = cfg.enableTfLuna
-      ? st.tfLunaDistCm !== null
-        ? st.tfLunaBraking
-          ? `⚠เบรก ${Math.round(st.tfLunaDistCm)}cm`
-          : `LiDAR ${Math.round(st.tfLunaDistCm)}cm`
-        : 'LiDAR โล่ง'
-      : 'LiDAR ปิด';
+    const lidarTxt = cfg.enableOmniLidar
+      ? st.omniMinDistCm !== null
+        ? st.omniBraking
+          ? `⚠360° ${Math.round(st.omniMinDistCm)}cm`
+          : `360° ${Math.round(st.omniMinDistCm)}cm`
+        : '360° โล่ง'
+      : cfg.enableTfLuna
+        ? st.tfLunaDistCm !== null
+          ? st.tfLunaBraking
+            ? `⚠เบรก ${Math.round(st.tfLunaDistCm)}cm`
+            : `LiDAR ${Math.round(st.tfLunaDistCm)}cm`
+          : 'LiDAR โล่ง'
+        : 'LiDAR ปิด';
     elSimReadAglSub.textContent = `${tofTxt} • ${lidarTxt}`;
 
     // 5. Speed & TWR
@@ -1366,7 +1396,7 @@ async function initStudio() {
       simMotorTxtEls[i].textContent = `${pct}% • ${thrustG.toFixed(1)}g`;
     }
 
-    // 8. Step Response Summary under Oscilloscope
+    // 8. Step Response / Radar Summary under Oscilloscope
     if (st.stepMetrics.active) {
       const riseTxt =
         st.stepMetrics.riseTimeMs !== null ? `${Math.round(st.stepMetrics.riseTimeMs)}ms` : '…';
@@ -1375,6 +1405,10 @@ async function initStudio() {
           ? `${Math.round(st.stepMetrics.settlingTimeMs)}ms`
           : 'ยังไม่นิ่ง';
       elSimStepSummary.textContent = `Step ${st.stepMetrics.targetDeg >= 0 ? '+' : ''}${st.stepMetrics.targetDeg.toFixed(0)}° → Overshoot ${st.stepMetrics.overshootPct.toFixed(1)}% • Rise ${riseTxt} • Settle ${setTxt}`;
+    } else if (simOscilloscope.getMode() === 'radar') {
+      elSimStepSummary.textContent = cfg.enableOmniLidar
+        ? `เรดาร์ LD19 360° (10Hz • 36 ลำแสง • 3.5ม.) • วงปะโล่กันชน ${Math.round(cfg.omniBrakeCm || 85)} cm`
+        : 'เปิด "LD19 LiDAR รอบทิศทาง 360°" ในแท็บจูน PID หรือเลือกการทดลองที่ 7 เพื่อสแกนเรดาร์ 360°';
     } else {
       elSimStepSummary.textContent =
         'กราฟ 8 วินาที (30Hz) • กด ⚡ ยิง Step +10° เพื่อวัด Overshoot & Settling Time';
@@ -1396,7 +1430,10 @@ async function initStudio() {
 
     const preserveHardware = allowPreserveHw && chkSimPreserveHw.checked;
     const spec = scenarioRunner.loadScenario(id, physicsEngine, { preserveHardware });
-    const useOpenField = id !== 'vl53l0x_terrain' && id !== 'tfluna_wall_brake';
+    const useOpenField =
+      id !== 'vl53l0x_terrain' &&
+      id !== 'tfluna_wall_brake' &&
+      id !== 'omni_360_avoidance';
     if (useOpenField) {
       simArena.setOpenFieldLayout(true);
     } else {
@@ -1848,10 +1885,24 @@ async function initStudio() {
     const mode = selSimPayload.value as SimPayloadMode;
     physicsEngine.setConfig({
       payloadMode: mode,
-      enableTfLuna: mode === 'lidar' ? true : mode === 'none' ? false : physicsEngine.getConfig().enableTfLuna,
+      enableTfLuna: mode === 'lidar',
+      enableOmniLidar: mode === 'omniLidar',
     });
+    if (mode === 'omniLidar') {
+      setSimChartMode('radar');
+    }
     syncSimUiFromConfig();
     updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+    if (mode === 'omniLidar') {
+      const summary = physicsEngine.computeBuildSummary();
+      if (summary.twrMax < 1.35) {
+        showToast(
+          `⚠ ติดตั้ง LD19 360° (+49.9g) แล้ว — TWR เหลือ ${summary.twrMax.toFixed(2)}:1 (เกิน MTOW มอเตอร์ 8520!) แนะนำเปลี่ยนเป็น 1103 Brushless`
+        );
+      } else {
+        showToast(`◎ ติดตั้ง Part 5D + LDROBOT LD19 360° สำเร็จ (TWR ${summary.twrMax.toFixed(2)}:1 • พร้อมบิน!)`);
+      }
+    }
   });
 
   sliderSimCamTilt.addEventListener('input', () => {
@@ -1888,6 +1939,7 @@ async function initStudio() {
       fpvCameraTiltDeg: stock.fpvCameraTiltDeg,
       extraPayloadGrams: stock.extraPayloadGrams,
       enableTfLuna: false,
+      enableOmniLidar: false,
     });
     syncSimUiFromConfig();
     updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
@@ -1920,11 +1972,18 @@ async function initStudio() {
     elSimValBrakeDist.textContent = `${cm} cm`;
   });
 
+  sliderSimOmniDist.addEventListener('input', () => {
+    const cm = Number(sliderSimOmniDist.value);
+    physicsEngine.setConfig({ omniBrakeCm: cm });
+    elSimValOmniDist.textContent = `${cm} cm`;
+  });
+
   btnSimTfLuna.addEventListener('click', () => {
     const next = !physicsEngine.getConfig().enableTfLuna;
     const curPayload = physicsEngine.getConfig().payloadMode;
     physicsEngine.setConfig({
       enableTfLuna: next,
+      enableOmniLidar: next ? false : physicsEngine.getConfig().enableOmniLidar,
       payloadMode: next ? 'lidar' : curPayload === 'lidar' ? 'none' : curPayload,
     });
     syncSimUiFromConfig();
@@ -1933,6 +1992,30 @@ async function initStudio() {
         ? `เปิดโมดูล Part 5B: TF-Luna LiDAR เบรกเชิดหัวอัตโนมัติเมื่อใกล้สิ่งกีดขวาง < ${Math.round(physicsEngine.getConfig().obstacleBrakeCm)}cm`
         : 'ปิดระบบเบรกกันชนหน้า TF-Luna LiDAR'
     );
+  });
+
+  btnSimOmniLidar.addEventListener('click', () => {
+    const next = !physicsEngine.getConfig().enableOmniLidar;
+    const curPayload = physicsEngine.getConfig().payloadMode;
+    physicsEngine.setConfig({
+      enableOmniLidar: next,
+      enableTfLuna: next ? false : physicsEngine.getConfig().enableTfLuna,
+      payloadMode: next ? 'omniLidar' : curPayload === 'omniLidar' ? 'none' : curPayload,
+    });
+    if (next) setSimChartMode('radar');
+    syncSimUiFromConfig();
+    const summary = physicsEngine.computeBuildSummary();
+    if (next && summary.twrMax < 1.35) {
+      showToast(
+        `⚠ เปิด LD19 360° แล้ว (+49.9g) — TWR ${summary.twrMax.toFixed(2)}:1 ต่ำเกินไปบน 8520! เปลี่ยนเป็น 1103 Brushless หรือเลือกการทดลองที่ 7`
+      );
+    } else {
+      showToast(
+        next
+          ? `◎ เปิดโมดูล Part 5D: LDROBOT LD19 360° (10Hz • โล่กันชนรอบทิศ < ${Math.round(physicsEngine.getConfig().omniBrakeCm)}cm)`
+          : 'ปิดระบบ LD19 360° Omni LiDAR'
+      );
+    }
   });
 
   btnSimAirmode.addEventListener('click', () => {

@@ -47,7 +47,7 @@ export type FilamentPresetId =
   | 'abs_asa'
   | 'pa_cf';
 
-export type SimPayloadMode = 'none' | 'camera' | 'lidar' | 'deck';
+export type SimPayloadMode = 'none' | 'camera' | 'lidar' | 'deck' | 'omniLidar';
 
 export type ScenarioId =
   | 'free_flight'
@@ -55,11 +55,12 @@ export type ScenarioId =
   | 'vl53l0x_terrain'
   | 'tfluna_wall_brake'
   | 'battery_shootout'
-  | 'wind_and_faults';
+  | 'wind_and_faults'
+  | 'omni_360_avoidance';
 
 export type SimCameraMode = 'chase' | 'fpv' | 'tripod' | 'orbit';
 
-export type SimChartMode = 'attitude' | 'battery' | 'sensors';
+export type SimChartMode = 'attitude' | 'battery' | 'sensors' | 'radar';
 
 export interface CustomBatteryConfig {
   capacityMah: number;
@@ -164,6 +165,8 @@ export interface SimConfig {
   altTargetMm: number;
   enableTfLuna: boolean;
   obstacleBrakeCm: number;
+  enableOmniLidar: boolean;
+  omniBrakeCm: number;
   windWorldMmS: [number, number, number];
   windGustLevel: number;
   motorHealth: [number, number, number, number];
@@ -238,6 +241,13 @@ export interface SimState {
   tfLunaDistCm: number | null;
   tfLunaBraking: boolean;
   tfLunaHitPointMm: [number, number, number] | null;
+  /** LDROBOT LD19 / D300 360° 10 Hz scan (36 sectors @ 10°: 0°=Nose, 90°=Right, 180°=Rear, 270°=Left; 1200cm=clear) */
+  omniScanCm: number[];
+  omniMinDistCm: number | null;
+  omniMinAngleDeg: number | null;
+  omniRepulseRollDeg: number;
+  omniRepulsePitchDeg: number;
+  omniBraking: boolean;
   stepMetrics: StepResponseMetrics;
   loopHz: number;
 }

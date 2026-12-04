@@ -41,7 +41,7 @@
   constexpr uint8_t PIN_VBAT_ADC  = 3;   // D1 (ADC1_CH3)
 
   // Navigation & Low-Battery Strobe LEDs (3x LED via 3x separate 220Ω resistors -> GND)
-  // Mutually exclusive with ENABLE_TFLUNA_LIDAR (D7 is shared with UART1 RX)
+  // Mutually exclusive with ENABLE_TFLUNA_LIDAR & ENABLE_OMNI_LIDAR (D7 is shared with UART1 RX)
   constexpr uint8_t PIN_NAV_LED   = 20;  // D7
 
   // Modular UART / Aux Servo Expansion Port (UART/AUX-EXP: +3.7V / GND / D6 / D7)
@@ -49,22 +49,27 @@
   // 115200-baud debug pulses (~30-150ms) on reset before setup() initializes 50Hz PWM.
   // Do NOT arm a mechanical payload dropper until boot finishes!
   constexpr uint8_t PIN_EXP_TX    = 21;  // D6 (UART1 TX -> TF-Luna RX, or 50Hz Aux Servo)
-  constexpr uint8_t PIN_EXP_RX    = 20;  // D7 (UART1 RX <- TF-Luna TX; disables Nav LED)
+  constexpr uint8_t PIN_EXP_RX    = 20;  // D7 (UART1 RX <- TF-Luna TX or LD19 360° TX; disables Nav LED)
   constexpr uint8_t PIN_AUX_SERVO = 21;  // D6 (50Hz Servo PWM when TF-Luna LiDAR is disabled)
 #endif
 
 // ============================================================================
 // Modular Expansion Feature Toggles (Uncomment the module you bolt onto the drone!)
 //  1. ENABLE_VL53L0X_ALTHOLD : Downward I2C Laser Altitude Hold (shared D0/D5 @ 0x29)
-//  2. ENABLE_TFLUNA_LIDAR    : Forward 8m UART LiDAR Obstacle Avoidance (D6 TX / D7 RX)
-//  3. ENABLE_AUX_SERVO       : 50Hz Micro Servo / Camera Tilt / Payload Dropper (D6)
+//  2. ENABLE_TFLUNA_LIDAR    : Forward 8m UART LiDAR Obstacle Avoidance (D6 TX / D7 RX @ 115200)
+//  3. ENABLE_OMNI_LIDAR      : LDROBOT LD19 / D300 360° Spinning DToF LiDAR (D7 RX @ 230400; requires 1103 Brushless!)
+//  4. ENABLE_AUX_SERVO       : 50Hz Micro Servo / Camera Tilt / Payload Dropper (D6)
 // ============================================================================
 // #define ENABLE_VL53L0X_ALTHOLD
 // #define ENABLE_TFLUNA_LIDAR
+// #define ENABLE_OMNI_LIDAR
 // #define ENABLE_AUX_SERVO
 
 #if defined(ENABLE_TFLUNA_LIDAR) && defined(ENABLE_AUX_SERVO)
   #error "Hardware pin conflict on D6 (GPIO 21): ENABLE_TFLUNA_LIDAR and ENABLE_AUX_SERVO are mutually exclusive. Enable only one in config.h."
+#endif
+#if defined(ENABLE_TFLUNA_LIDAR) && defined(ENABLE_OMNI_LIDAR)
+  #error "Hardware pin conflict on D7 (GPIO 20 / UART1 RX): ENABLE_TFLUNA_LIDAR and ENABLE_OMNI_LIDAR are mutually exclusive. Enable only one in config.h."
 #endif
 
 // ============================================================================
@@ -114,7 +119,8 @@ constexpr const char* AP_SSID = "MICRO-X110-DRONE";
 constexpr const char* AP_PASS = "12345678";
 
 // Autonomous Expansion Tuning Constants
-constexpr float OBSTACLE_BRAKE_CM  = 65.0f;  // Auto backward pitch repulsion when obstacle < 65 cm
+constexpr float OBSTACLE_BRAKE_CM  = 65.0f;  // Auto backward pitch repulsion when TF-Luna < 65 cm
+constexpr float OMNI_BRAKE_CM      = 85.0f;  // 360° LD19 2D Roll/Pitch safety-bubble repulsion radius
 constexpr float ALT_HOLD_TARGET_MM = 500.0f; // 50 cm smooth indoor hover target
 constexpr float ALT_PID_KP         = 0.00055f;
 constexpr float ALT_PID_KI         = 0.00008f;

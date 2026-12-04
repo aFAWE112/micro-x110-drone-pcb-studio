@@ -177,6 +177,7 @@ void formatStateJson(char* buf, size_t len) {
       buf, len,
       "{\"arm\":%s,\"r\":%.2f,\"p\":%.2f,\"m\":%u,\"hz\":%u,\"pwm\":[%u,%u,%u,%u],"
       "\"vb\":%.2f,\"bp\":%u,\"lb\":%s,\"cb\":%s,\"alt\":%.0f,\"obs\":%d,\"aux\":%u,"
+      "\"omini\":%d,\"oang\":%d,\"obrk\":%s,\"osec\":[%d,%d,%d,%d,%d,%d,%d,%d],"
       "\"imu\":%s,\"fs\":\"%s\"}",
       isArmed ? "true" : "false",
       imu.rollDeg, imu.pitchDeg,
@@ -188,6 +189,13 @@ void formatStateJson(char* buf, size_t len) {
       tof.altitudeMm,
       (int)payloadBus.frontLidarCm,
       (unsigned)payloadBus.auxServoDeg,
+      (int)payloadBus.omniMinCm,
+      (int)payloadBus.omniMinAngleDeg,
+      payloadBus.omniBraking ? "true" : "false",
+      (int)payloadBus.omniSectorCm[0], (int)payloadBus.omniSectorCm[1],
+      (int)payloadBus.omniSectorCm[2], (int)payloadBus.omniSectorCm[3],
+      (int)payloadBus.omniSectorCm[4], (int)payloadBus.omniSectorCm[5],
+      (int)payloadBus.omniSectorCm[6], (int)payloadBus.omniSectorCm[7],
       imu.healthy ? "true" : "false",
       lastFailsafeReason);
 }
@@ -209,7 +217,7 @@ void setupWebServer() {
   });
 
   server.on("/api/state", HTTP_GET, []() {
-    char buf[384];
+    char buf[512];
     formatStateJson(buf, sizeof(buf));
     server.send(200, "application/json", buf);
   });
@@ -271,7 +279,7 @@ void setupWebServer() {
     if (server.hasArg("p"))   cmdPitchNorm = constrain(server.arg("p").toFloat(), -1.0f, 1.0f);
     if (server.hasArg("y"))   cmdYawNorm   = constrain(server.arg("y").toFloat(), -1.0f, 1.0f);
 
-    char buf[384];
+    char buf[512];
     formatStateJson(buf, sizeof(buf));
     server.send(200, "application/json", buf);
   });
@@ -396,8 +404,8 @@ void setupWebServer() {
 void setup() {
   Serial.begin(115200);
 
-  // Guard Nav LED init when TF-Luna LiDAR owns D7 (GPIO 20) as UART1 RX!
-#if !defined(ENABLE_TFLUNA_LIDAR)
+  // Guard Nav LED init when TF-Luna or LD19 360° LiDAR owns D7 (GPIO 20) as UART1 RX!
+#if !defined(ENABLE_TFLUNA_LIDAR) && !defined(ENABLE_OMNI_LIDAR)
   pinMode(PIN_NAV_LED, OUTPUT);
   digitalWrite(PIN_NAV_LED, LOW);
 #endif
@@ -457,7 +465,7 @@ void updateFlightControl(float dt) {
   uint32_t nowMs = millis();
 
   // 1. Update Navigation & Low-Battery Strobe LED (skipped if D7 is used by UART LiDAR RX)
-#if !defined(ENABLE_TFLUNA_LIDAR)
+#if !defined(ENABLE_TFLUNA_LIDAR) && !defined(ENABLE_OMNI_LIDAR)
   if (isLowBattery || isCriticalBattery) {
     // Urgent rapid triple-blink warning when 1S LiPo < 3.45V
     uint32_t phase = nowMs % 600;
@@ -507,16 +515,18 @@ void updateFlightControl(float dt) {
     return;
   }
 
-  // 4. Compute Effective Setpoints by Flight Mode (+ Forward LiDAR Obstacle Brake)
+  // 4. Compute Effective Setpoints by Flight Mode (+ Forward TF-Luna or 360° LD19 LiDAR Avoidance)
   float effThrottle = cmdThrottle;
   float targetRoll  = cmdRollNorm * MAX_TILT_ANGLE_DEG;
   float targetPitch = payloadBus.applyObstacleAvoidancePitch(cmdPitchNorm * MAX_TILT_ANGLE_DEG);
+  payloadBus.applyOmniAvoidance(targetRoll, targetPitch);
   float targetYaw   = cmdYawNorm * 90.0f; // deg/s
 
   if (flightMode == MODE_AUTO_HOVER) {
     float elapsed = (nowMs - modeStartMs) * 0.001f;
     targetRoll  = 0.0f;
     targetPitch = payloadBus.applyObstacleAvoidancePitch(0.0f);
+    payloadBus.applyOmniAvoidance(targetRoll, targetPitch);
     targetYaw   = 0.0f;
 
     if (elapsed < 1.0f) {

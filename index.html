@@ -117,7 +117,7 @@
           </div>
         </section>
 
-        <!-- Modular Top Payload Swapper (Camera / Forward LiDAR / Universal Deck) -->
+        <!-- Modular Top Payload Swapper (Camera / Forward LiDAR / Universal Deck / 360° Omni LiDAR) -->
         <section class="control-block">
           <div class="block-head">
             <span>ต่อยอดโมดูลบนหลังคา (Modular Bay)</span>
@@ -128,6 +128,7 @@
             <button class="chip payload-btn" data-payload="camera">กล้อง FPV/AI</button>
             <button class="chip payload-btn" data-payload="lidar">LiDAR หน้า</button>
             <button class="chip payload-btn" data-payload="deck">ฐานอเนกประสงค์</button>
+            <button class="chip payload-btn" data-payload="omniLidar" style="grid-column: 1 / -1;">◎ LiDAR 360° รอบทิศทาง (LD19)</button>
           </div>
         </section>
 
@@ -250,7 +251,7 @@
     <footer class="camera-dock">
       <div id="bed-toggle" class="bed-toggle" style="display:none;">
         <button class="seg-btn bed-btn active" data-bed="core">แผ่นหลัก 7 ชิ้น (.STL)</button>
-        <button class="seg-btn bed-btn" data-bed="full">ครบ 10 ชิ้น (.3MF)</button>
+        <button class="seg-btn bed-btn" data-bed="full">ครบ 11 ชิ้น (.3MF)</button>
       </div>
       <div class="cam-buttons">
         <button class="cam-btn active" data-cam="iso">Isometric</button>
@@ -282,7 +283,7 @@
         <div class="sim-wb-pane active" id="tab-sim-scenarios">
           <section class="control-block sim-block">
             <div class="block-head">
-              <span>6 การทดลองสำเร็จรูป</span>
+              <span>7 การทดลองสำเร็จรูป</span>
               <span id="sim-scenario-badge" class="mono-val">ฝึกบินจริง</span>
             </div>
             <div id="sim-scenario-list" class="sim-scenario-list">
@@ -309,6 +310,10 @@
               <button class="sim-scen-btn" data-scenario="wind_and_faults">
                 <span class="scen-idx">6</span>
                 <span class="scen-title">ต้านลมกระโชก &amp; จำลองอาการเสีย</span>
+              </button>
+              <button class="sim-scen-btn" data-scenario="omni_360_avoidance">
+                <span class="scen-idx">7</span>
+                <span class="scen-title">โล่กันชน 360° LD19 + 1103 Brushless</span>
               </button>
             </div>
             <label class="sim-check-row" for="sim-chk-preserve-hw">
@@ -440,6 +445,7 @@
               <option value="camera">Part 5A • กล้อง Nano FPV 14mm (+5.2g)</option>
               <option value="lidar">Part 5B • TF-Luna LiDAR กันชนหน้า (+7.9g)</option>
               <option value="deck">Part 5C • ฐานอเนกประสงค์ M2 Grid (+1.0g)</option>
+              <option value="omniLidar">Part 5D • LD19 360° Omni LiDAR (+49.9g • ใช้ 1103 BL)</option>
             </select>
             <div class="slider-item" id="sim-cam-tilt-row">
               <div class="slider-meta">
@@ -496,7 +502,8 @@
             </div>
             <div class="toggle-grid">
               <button id="sim-tog-tof" class="chip">VL53L0X รักษาระดับ</button>
-              <button id="sim-tog-tfluna" class="chip">TF-Luna เบรกกันชน</button>
+              <button id="sim-tog-tfluna" class="chip">TF-Luna กันชนหน้า</button>
+              <button id="sim-tog-omni" class="chip full-span">◎ LD19 LiDAR รอบทิศทาง 360° (UART1)</button>
               <button id="sim-tog-airmode" class="chip active">Airmode-lite</button>
               <button id="sim-tog-vbatcomp" class="chip active">ชดเชยไฟแบต VBAT</button>
             </div>
@@ -513,6 +520,13 @@
                 <span id="sim-val-brake-dist" class="mono-val">65 cm</span>
               </div>
               <input id="sim-brake-dist" type="range" min="30" max="120" step="5" value="65" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="sim-omni-dist">ระยะโล่กันชน 360° (LD19)</label>
+                <span id="sim-val-omni-dist" class="mono-val">85 cm</span>
+              </div>
+              <input id="sim-omni-dist" type="range" min="40" max="150" step="5" value="85" />
             </div>
           </section>
 
@@ -624,14 +638,15 @@
           </div>
         </section>
 
-        <!-- 60fps Engineering Oscilloscope Card -->
+        <!-- 60fps Engineering Oscilloscope & 360° Polar Radar Card -->
         <section class="control-block sim-block">
           <div class="segmented sim-scope-tabs">
-            <button class="seg-btn sim-chart-tab active" data-chart="attitude">PID & มุมเอียง</button>
-            <button class="seg-btn sim-chart-tab" data-chart="battery">ไฟแบตตก VBAT</button>
-            <button class="seg-btn sim-chart-tab" data-chart="sensors">เซนเซอร์ระยะ</button>
+            <button class="seg-btn sim-chart-tab active" data-chart="attitude">PID เอียง</button>
+            <button class="seg-btn sim-chart-tab" data-chart="battery">ไฟแบต</button>
+            <button class="seg-btn sim-chart-tab" data-chart="sensors">เซนเซอร์</button>
+            <button class="seg-btn sim-chart-tab" data-chart="radar">เรดาร์ 360°</button>
           </div>
-          <canvas id="sim-chart-canvas" class="sim-chart-canvas" width="300" height="128"></canvas>
+          <canvas id="sim-chart-canvas" class="sim-chart-canvas" width="300" height="136"></canvas>
           <div id="sim-step-summary" class="sim-micro-note">กราฟ 8 วินาที (30Hz) • กด ⚡ ยิง Step +10° เพื่อวัด Overshoot & Settling Time</div>
           <div class="toggle-grid">
             <button id="sim-tog-vectors" class="chip active">เวกเตอร์แรงยก 3D</button>
@@ -983,6 +998,16 @@
 
               <div class="expansion-card">
                 <div class="exp-head">
+                  <strong>LD19 360° Omni LiDAR</strong>
+                  <span class="exp-badge cyan-tag">UART1 230400</span>
+                </div>
+                <p>ต่อพอร์ต <code>UART/AUX-EXP</code>: <code>LD19 TX → D7 (GPIO20)</code>, <code>GND → GND</code>, <code>5V Boost → VCC</code> (ยึดบน <code>Part 5D</code> ด้วย <code>4× M2.5</code> + <code>4× M2×4mm</code>)</p>
+                <code>#define ENABLE_OMNI_LIDAR</code>
+                <span class="exp-warn">⚠ 47g ต้องอัปเกรดมอเตอร์ 1103 Brushless • ปิด Nav LED D7 อัตโนมัติ และใช้ร่วมกับ TF-Luna ไม่ได้</span>
+              </div>
+
+              <div class="expansion-card">
+                <div class="exp-head">
                   <strong>Aux Servo (50Hz Tilt / Dropper)</strong>
                   <span class="exp-badge green-tag">AUX-D6</span>
                 </div>
@@ -1022,8 +1047,8 @@
         <div class="modal-content">
           <button class="stl-card primary" data-stl="3mf">
             <div>
-              <strong>ดาวน์โหลดโปรเจกต์รวม .3MF (ครบทั้งลำ + ชุดต่อยอด 3-in-1 รวม 10 ชิ้นอิสระ!)</strong>
-              <span>Lossless Manifold 3MF • 10 ชิ้น • 44,032 Tris • ~23.7g • 200×213mm จัดกึ่งกลางรองรับฐาน 220/256mm</span>
+              <strong>ดาวน์โหลดโปรเจกต์รวม .3MF (ครบทั้งลำ + ชุดต่อยอด 4-in-1 รวม 11 ชิ้นอิสระ!)</strong>
+              <span>Lossless Manifold 3MF • 11 ชิ้น • 46,756 Tris • ~26.6g • 200×213mm จัดกึ่งกลางรองรับฐาน 220/256mm</span>
             </div>
             <span class="stl-badge">แนะนำ • .3MF</span>
           </button>
@@ -1057,13 +1082,13 @@
 
           <button class="stl-card primary stl-secondary-accent" data-stl="payloadKit" style="margin-top:2px;">
             <div>
-              <strong>Part 5 • ชุดต่อยอด Modular Payload Kit 3-in-1 (.STL)</strong>
-              <span>รวม Pod กล้อง 14mm + Pod LiDAR (TF-Luna 35×21mm) + ฐาน M2 5mm Grid • 5.4g • 5,126 Tris • Support OFF</span>
+              <strong>Part 5 • ชุดต่อยอด Modular Payload Kit 4-in-1 (.STL)</strong>
+              <span>รวม Pod กล้อง 14mm + TF-Luna + ฐาน M2 + แท่น LD19 360° • 8.3g • 7,850 Tris • Support OFF</span>
             </div>
-            <span class="stl-badge cyan-bg">3-in-1</span>
+            <span class="stl-badge cyan-bg">4-in-1</span>
           </button>
 
-          <div class="stl-grid stl-grid-3">
+          <div class="stl-grid">
             <button class="stl-card" data-stl="camPod">
               <strong>5A. Camera Pod</strong>
               <span>14×14mm • 1.5g • 976 Tris</span>
@@ -1075,6 +1100,10 @@
             <button class="stl-card" data-stl="universalDeck">
               <strong>5C. Universal Deck</strong>
               <span>M2 5mm Grid • 1.0g • 2,832 Tris</span>
+            </button>
+            <button class="stl-card" data-stl="omniLidarPod">
+              <strong>5D. 360° Omni LiDAR Pod</strong>
+              <span>LDROBOT LD19 • 2.9g • 2,724 Tris</span>
             </button>
           </div>
         </div>

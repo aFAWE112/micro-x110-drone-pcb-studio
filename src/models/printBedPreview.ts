@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Manifold } from 'manifold-3d';
 import {
   CAD_LAYOUT,
-  buildNamedPlateObjects10,
+  buildNamedPlateObjects11,
   type GeneratedCadSuite,
 } from '../cad/manifoldParts';
 import {
@@ -77,7 +77,7 @@ export function buildPrintBedScene(
   }
   bedGroup.add(grid250);
 
-  // Render Core 7-Part Plate & Full 10-Part .3MF Kit from exact Manifold solids
+  // Render Core 7-Part Plate & Full 11-Part .3MF Kit from exact Manifold solids
   const core7Geo = manifoldToThreeGeometry(suite.printSolids.fullPlate);
   const core7Mesh = new THREE.Mesh(core7Geo, filamentMaterial);
   core7Mesh.name = 'PrintBedMesh_Core7';
@@ -85,16 +85,16 @@ export function buildPrintBedScene(
   core7Mesh.receiveShadow = true;
   bedGroup.add(core7Mesh);
 
-  const full10Geo = manifoldToThreeGeometry(suite.printSolids.fullPlate10);
-  const full10Mesh = new THREE.Mesh(full10Geo, filamentMaterial);
-  full10Mesh.name = 'PrintBedMesh_Full10';
-  full10Mesh.castShadow = true;
-  full10Mesh.receiveShadow = true;
-  bedGroup.add(full10Mesh);
+  const full11Geo = manifoldToThreeGeometry(suite.printSolids.fullPlate11);
+  const full11Mesh = new THREE.Mesh(full11Geo, filamentMaterial);
+  full11Mesh.name = 'PrintBedMesh_Full11';
+  full11Mesh.castShadow = true;
+  full11Mesh.receiveShadow = true;
+  bedGroup.add(full11Mesh);
 
-  // Dynamic Callout Labels synced directly with CAD_LAYOUT.plateLayout10 & live suite.metrics (x_three = x_cad, z_three = -y_cad)
+  // Dynamic Callout Labels synced directly with CAD_LAYOUT.plateLayout11 & live suite.metrics (x_three = x_cad, z_three = -y_cad)
   const m = suite.metrics;
-  const byKey = Object.fromEntries(CAD_LAYOUT.plateLayout10.map((item) => [item.key, item]));
+  const byKey = Object.fromEntries(CAD_LAYOUT.plateLayout11.map((item) => [item.key, item]));
   const plate7Size = `${Math.round(m.plate.bboxMm.sizeX)}×${Math.round(m.plate.bboxMm.sizeY)}mm`;
 
   const coreLabels: { title: string; sub: string; color: string; pos: [number, number, number]; scale: [number, number] }[] = [
@@ -169,6 +169,13 @@ export function buildPrintBedScene(
       pos: [byKey.universalDeck.x, 12, -byKey.universalDeck.y],
       scale: [32, 7.5],
     },
+    {
+      title: `5D. Omni 360° Pod (${m.omniLidarPod.estimatedMassG.toFixed(1)}g)`,
+      sub: 'LD19/D300 38.6mm • คว่ำเรียบ • Support: OFF',
+      color: '#06b6d4',
+      pos: [byKey.omniLidarPod.x, 14, -byKey.omniLidarPod.y],
+      scale: [38, 8.2],
+    },
   ];
   for (const pb of payloadBadges) {
     const sp = createLabelSprite(pb.title, pb.sub, pb.color);
@@ -176,22 +183,22 @@ export function buildPrintBedScene(
     sp.scale.set(pb.scale[0], pb.scale[1], 1);
     payloadLabelsGroup.add(sp);
   }
-  const full10Footer = createLabelSprite(
-    `200×213mm Full .3MF Kit (10 ชิ้น • ${(m.plate.estimatedMassG + m.payloadKit.estimatedMassG).toFixed(1)}g)`,
-    'รวม 7 ชิ้นหลัก + 5A/5B/5C วางไม่ซ้อนทับ • พอดีฐาน 220/256mm',
+  const full11Footer = createLabelSprite(
+    `200×213mm Full .3MF Kit (11 ชิ้น • ${(m.plate.estimatedMassG + m.payloadKit.estimatedMassG).toFixed(1)}g)`,
+    'รวม 7 ชิ้นหลัก + 5A/5B/5C/5D (LD19 360°) วางไม่ซ้อนทับ • พอดีฐาน 220/256mm',
     '#10b981'
   );
-  full10Footer.position.set(0, 8, 121);
-  full10Footer.scale.set(62, 12, 1);
-  payloadLabelsGroup.add(full10Footer);
+  full11Footer.position.set(0, 8, 121);
+  full11Footer.scale.set(66, 12, 1);
+  payloadLabelsGroup.add(full11Footer);
   bedGroup.add(payloadLabelsGroup);
 
-  const setIncludePayloads = (showAll10: boolean) => {
-    core7Mesh.visible = !showAll10;
-    coreFooter.visible = !showAll10;
-    full10Mesh.visible = showAll10;
-    payloadLabelsGroup.visible = showAll10;
-    bedGroup.userData.includePayloads = showAll10;
+  const setIncludePayloads = (showAll11: boolean) => {
+    core7Mesh.visible = !showAll11;
+    coreFooter.visible = !showAll11;
+    full11Mesh.visible = showAll11;
+    payloadLabelsGroup.visible = showAll11;
+    bedGroup.userData.includePayloads = showAll11;
   };
   bedGroup.userData.setIncludePayloads = setIncludePayloads;
   setIncludePayloads(Boolean(options.includePayloads));
@@ -204,13 +211,13 @@ export function buildPrintBedScene(
  */
 export function exportManifoldCadFile(suite: GeneratedCadSuite, mode = 'plate'): string {
   if (mode === '3mf') {
-    const plateObjects10 = buildNamedPlateObjects10(suite.assemblySolids);
+    const plateObjects11 = buildNamedPlateObjects11(suite.assemblySolids);
     const bytes = manifoldsTo3MF(
-      plateObjects10,
-      'MICRO-X110 Full Drone + 3-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)',
+      plateObjects11,
+      'MICRO-X110 Full Drone + 4-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)',
       { bedCenterMm: CAD_LAYOUT.plateBedCenterMm }
     );
-    for (const obj of plateObjects10) obj.solid.delete();
+    for (const obj of plateObjects11) obj.solid.delete();
 
     const filename = 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf';
     triggerBrowserDownload(bytes, filename, 'model/3mf');
@@ -258,10 +265,15 @@ export function exportManifoldCadFile(suite: GeneratedCadSuite, mode = 'plate'):
       file: 'MICRO-X110_Part5C_UniversalDeck_02mm.stl',
       header: 'MICRO-X110 Part5C UniversalDeck 0.2mm SupportFree',
     },
+    omniLidarPod: {
+      solid: suite.printSolids.omniLidarPod,
+      file: 'MICRO-X110_Part5D_Omni360LidarPod_LD19_02mm.stl',
+      header: 'MICRO-X110 Part5D Omni360LidarPod LD19 0.2mm SupportFree',
+    },
     payloadKit: {
       solid: suite.printSolids.payloadKit,
-      file: 'MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl',
-      header: 'MICRO-X110 Part5 ModularPayloadKit 3in1 0.2mm SupportFree',
+      file: 'MICRO-X110_Part5_ModularPayloadKit_4in1_02mm.stl',
+      header: 'MICRO-X110 Part5 ModularPayloadKit 4in1 0.2mm SupportFree',
     },
   };
 

@@ -174,6 +174,15 @@ interface ScopeLatestSnapshot {
   tfLunaDistCm: number | null;
   tfLunaBraking: boolean;
   obstacleBrakeCm: number;
+  enableOmniLidar: boolean;
+  omniBrakeCm: number;
+  omniScanCm: number[];
+  omniMinDistCm: number | null;
+  omniMinAngleDeg: number | null;
+  omniRepulseRollDeg: number;
+  omniRepulsePitchDeg: number;
+  omniBraking: boolean;
+  timeSec: number;
   stepMetrics: StepResponseMetrics;
 }
 
@@ -344,6 +353,15 @@ export class SimTelemetryOscilloscope {
       tfLunaDistCm: state.tfLunaDistCm,
       tfLunaBraking: state.tfLunaBraking,
       obstacleBrakeCm: config.obstacleBrakeCm,
+      enableOmniLidar: config.enableOmniLidar,
+      omniBrakeCm: config.omniBrakeCm || 85,
+      omniScanCm: state.omniScanCm ? [...state.omniScanCm] : [],
+      omniMinDistCm: state.omniMinDistCm,
+      omniMinAngleDeg: state.omniMinAngleDeg,
+      omniRepulseRollDeg: state.omniRepulseRollDeg,
+      omniRepulsePitchDeg: state.omniRepulsePitchDeg,
+      omniBraking: state.omniBraking,
+      timeSec: state.timeSec,
       stepMetrics: {
         active: state.stepMetrics.active,
         targetDeg: state.stepMetrics.targetDeg,
@@ -380,6 +398,12 @@ export class SimTelemetryOscilloscope {
     ctx.fillStyle = '#070b14';
     drawRoundedRectPath(ctx, 0, 0, w, h, 8);
     ctx.fill();
+
+    // Dedicated 2D Top-Down Polar Radar renderer for LDROBOT LD19 360° Omni LiDAR
+    if (this.mode === 'radar') {
+      this.drawOmniRadarMode(ctx, w, h);
+      return;
+    }
 
     const padLeft = 32;
     const padRight = this.mode === 'battery' ? 28 : 9;
@@ -958,6 +982,243 @@ export class SimTelemetryOscilloscope {
     ]);
   }
 
+  /**
+   * 2D Top-Down Polar LiDAR Radar (LDROBOT LD19 / D300 360° 10 Hz Scan + 2D Repulsion Vector).
+   * Up = Drone Nose (0°), Right = +X (90°), Down = Rear (180°), Left = -X (270°).
+   */
+  private drawOmniRadarMode(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+  ): void {
+    const snap = this.latest;
+    const omniOn = Boolean(snap?.enableOmniLidar);
+    const brakeCm = Math.max(30, snap?.omniBrakeCm ?? 85);
+    const maxRangeCm = 350; // 3.5 m crisp indoor/obstacle radar display radius
+
+    // Left circular radar display + right telemetry readout column (plenty of left margin for 270° tag!)
+    const radarR = Math.max(26, Math.min(h * 0.39, w * 0.22));
+    const cx = Math.max(radarR + 24, w * 0.29);
+    const cy = h * 0.51;
+
+    // Radar disc backdrop
+    ctx.save();
+    ctx.fillStyle = '#040914';
+    ctx.beginPath();
+    ctx.arc(cx, cy, radarR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Concentric range rings (1m, 2m, 3.5m)
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+    ctx.lineWidth = 1;
+    for (const rCm of [100, 200, 350]) {
+      const rr = (rCm / maxRangeCm) * radarR;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Crosshair axes (0° Nose UP, 90° Right, 180° Rear, 270° Left)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - radarR);
+    ctx.lineTo(cx, cy + radarR);
+    ctx.moveTo(cx - radarR, cy);
+    ctx.lineTo(cx + radarR, cy);
+    ctx.stroke();
+
+    // Dashed Safety Bubble Circle (R = omniBrakeCm)
+    const brakeR = clamp((brakeCm / maxRangeCm) * radarR, 6, radarR);
+    ctx.save();
+    ctx.setLineDash([3, 2]);
+    ctx.strokeStyle = snap?.omniBraking
+      ? 'rgba(239, 68, 68, 0.92)'
+      : 'rgba(245, 158, 11, 0.62)';
+    ctx.lineWidth = snap?.omniBraking ? 1.5 : 1.0;
+    ctx.beginPath();
+    ctx.arc(cx, cy, brakeR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    if (omniOn && snap && snap.omniScanCm.length > 0) {
+      // Rotating 10 Hz LD19 sweep wedge
+      const sweepAngle = ((snap.timeSec * Math.PI * 2 * 1.4) % (Math.PI * 2));
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radarR, sweepAngle - Math.PI / 2 - 0.45, sweepAngle - Math.PI / 2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Filled translucent 360° free-space scan polygon
+      const n = snap.omniScanCm.length;
+      const stepRad = (Math.PI * 2) / n;
+      ctx.beginPath();
+      for (let k = 0; k < n; k++) {
+        const d = Math.min(snap.omniScanCm[k], maxRangeCm);
+        const rr = (d / maxRangeCm) * radarR;
+        const a = k * stepRad;
+        const px = cx + Math.sin(a) * rr;
+        const py = cy - Math.cos(a) * rr;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = snap.omniBraking
+        ? 'rgba(239, 68, 68, 0.10)'
+        : 'rgba(6, 182, 212, 0.12)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Individual obstacle hit dots colored by proximity
+      for (let k = 0; k < n; k++) {
+        const rawD = snap.omniScanCm[k];
+        if (rawD >= 1180) continue;
+        const clampedD = Math.min(rawD, maxRangeCm);
+        const rr = (clampedD / maxRangeCm) * radarR;
+        const a = k * stepRad;
+        const px = cx + Math.sin(a) * rr;
+        const py = cy - Math.cos(a) * rr;
+        ctx.fillStyle =
+          rawD < brakeCm
+            ? '#ef4444'
+            : rawD < brakeCm * 1.45
+              ? '#f59e0b'
+              : '#22d3ee';
+        ctx.beginPath();
+        ctx.arc(px, py, rawD < brakeCm ? 2.6 : 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2D Repulsion Vector Arrow when omniBraking is active
+      if (snap.omniBraking) {
+        // +repRoll pushes right (+X), +repPitch pushes backward (+Y on top-down radar)
+        const vLen = Math.hypot(snap.omniRepulseRollDeg, snap.omniRepulsePitchDeg);
+        if (vLen > 0.5) {
+          const arrowLen = clamp((vLen / 16.5) * (radarR * 0.65), 10, radarR * 0.68);
+          const ax = cx + (snap.omniRepulseRollDeg / vLen) * arrowLen;
+          const ay = cy + (snap.omniRepulsePitchDeg / vLen) * arrowLen;
+          ctx.strokeStyle = '#fb923c';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(ax, ay);
+          ctx.stroke();
+          ctx.fillStyle = '#fb923c';
+          ctx.beginPath();
+          ctx.arc(ax, ay, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Center Drone Quad-X Icon + Nose Indicator
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 4, cy - 4);
+    ctx.lineTo(cx + 4, cy + 4);
+    ctx.moveTo(cx + 4, cy - 4);
+    ctx.lineTo(cx - 4, cy + 4);
+    ctx.stroke();
+    ctx.fillStyle = '#22d3ee';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 7);
+    ctx.lineTo(cx - 2.6, cy - 3);
+    ctx.lineTo(cx + 2.6, cy - 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cardinal direction tags
+    ctx.font = `700 8px ${FONT_MONO}`;
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('0°', cx, cy - radarR - 1);
+    ctx.textBaseline = 'top';
+    ctx.fillText('180°', cx, cy + radarR + 1);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('90°', cx + radarR + 3, cy);
+    ctx.textAlign = 'right';
+    ctx.fillText('270°', cx - radarR - 3, cy);
+
+    // Right-hand telemetry readout column
+    const infoX = Math.max(cx + radarR + 22, w * 0.58);
+    const colW = Math.max(84, w - infoX - 6);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+
+    // Header badge
+    const statusText = !omniOn
+      ? 'LD19 OFF'
+      : snap?.omniBraking
+        ? '⚠ 360° BRAKE'
+        : '◎ LD19 10Hz';
+    const badgeCol = !omniOn ? '#64748b' : snap?.omniBraking ? '#ef4444' : '#22d3ee';
+    ctx.fillStyle = !omniOn
+      ? 'rgba(30, 41, 59, 0.8)'
+      : snap?.omniBraking
+        ? 'rgba(127, 29, 29, 0.85)'
+        : 'rgba(8, 51, 68, 0.85)';
+    drawRoundedRectPath(ctx, infoX, 10, colW, 18, 4);
+    ctx.fill();
+    ctx.strokeStyle = badgeCol;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.font = `700 9.5px ${FONT_MONO}`;
+    ctx.fillStyle = !omniOn ? '#94a3b8' : snap?.omniBraking ? '#fecaca' : '#67e8f9';
+    ctx.fillText(statusText, infoX + 6, 14);
+
+    // Closest obstacle readout
+    const minD = snap?.omniMinDistCm ?? null;
+    const minA = snap?.omniMinAngleDeg ?? null;
+    ctx.font = `600 8.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText('CLOSEST', infoX, 34);
+    ctx.font = `700 11px ${FONT_MONO}`;
+    ctx.fillStyle =
+      minD !== null && minD < brakeCm
+        ? '#f87171'
+        : minD !== null && minD < brakeCm * 1.45
+          ? '#fbbf24'
+          : '#e2e8f0';
+    ctx.fillText(
+      omniOn && minD !== null && minA !== null
+        ? `${Math.round(minD)}cm @${Math.round(minA)}°`
+        : omniOn
+          ? 'CLEAR >12m'
+          : '--',
+      infoX,
+      45,
+    );
+
+    ctx.font = `600 8.5px ${FONT_MONO}`;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`BUBBLE ${Math.round(brakeCm)}cm`, infoX, 64);
+
+    ctx.fillText('REPULSE R/P', infoX, 80);
+    ctx.font = `700 9.5px ${FONT_MONO}`;
+    ctx.fillStyle = snap?.omniBraking ? '#fb923c' : '#cbd5e1';
+    const rR = snap?.omniRepulseRollDeg ?? 0;
+    const rP = snap?.omniRepulsePitchDeg ?? 0;
+    ctx.fillText(
+      omniOn
+        ? `${rR >= 0 ? '+' : ''}${rR.toFixed(1)}° / ${rP >= 0 ? '+' : ''}${rP.toFixed(1)}°`
+        : 'เปิดในแท็บจูน',
+      infoX,
+      92,
+    );
+
+    ctx.font = `600 8px ${FONT_MONO}`;
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.72)';
+    ctx.fillText('36-RAY • 3.5m', infoX, h - 14);
+    ctx.restore();
+  }
+
   private strokeRingSeries(
     ctx: CanvasRenderingContext2D,
     buf: Float32Array,
@@ -1227,12 +1488,26 @@ export class SimFpvHudRenderer {
       config,
     );
 
-    // 6. Central Proximity Radar Alert (`⚠ BRAKE < 65cm`) when tfLunaBraking or tfLunaDistCm < 90
+    // 6. Central Proximity Radar Alert (`⚠ BRAKE < 65cm` or `◎ 360° OMNI BRAKE < 85cm`)
     if (
       state.tfLunaBraking ||
       (state.tfLunaDistCm !== null && state.tfLunaDistCm < 90)
     ) {
       this.drawProximityBrakeRadar(
+        ctx,
+        cx,
+        cy + hudHalfH - 18,
+        state,
+        config,
+        blinkFast,
+      );
+    } else if (
+      config.enableOmniLidar &&
+      (state.omniBraking ||
+        (state.omniMinDistCm !== null &&
+          state.omniMinDistCm < (config.omniBrakeCm || 85) * 1.25))
+    ) {
+      this.drawOmniProximityBanner(
         ctx,
         cx,
         cy + hudHalfH - 18,
@@ -1832,6 +2107,81 @@ export class SimFpvHudRenderer {
     ctx.lineTo(tx, barY + barH + 1);
     ctx.stroke();
 
+    ctx.restore();
+  }
+
+  private drawOmniProximityBanner(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    centerY: number,
+    state: SimState,
+    config: SimConfig,
+    blinkFast: boolean,
+  ): void {
+    const brakeCm = Math.round(config.omniBrakeCm || 85);
+    const distCm = state.omniMinDistCm !== null ? Math.round(state.omniMinDistCm) : brakeCm;
+    const angDeg = state.omniMinAngleDeg !== null ? Math.round(state.omniMinAngleDeg) : 0;
+    const isCritical = state.omniBraking || distCm < brakeCm;
+
+    const bannerW = 264;
+    const bannerH = 34;
+    const bx = cx - bannerW * 0.5;
+    const by = centerY - bannerH * 0.5;
+
+    ctx.save();
+    const bgAlpha = isCritical ? (blinkFast ? 0.92 : 0.66) : 0.84;
+    ctx.fillStyle = isCritical
+      ? `rgba(69, 10, 10, ${bgAlpha})`
+      : `rgba(8, 51, 68, ${bgAlpha})`;
+    drawRoundedRectPath(ctx, bx, by, bannerW, bannerH, 7);
+    ctx.fill();
+
+    ctx.strokeStyle = isCritical
+      ? blinkFast
+        ? '#ef4444'
+        : '#fb923c'
+      : '#22d3ee';
+    ctx.lineWidth = isCritical ? 1.8 : 1.3;
+    ctx.stroke();
+
+    ctx.font = `700 10.5px ${FONT_MONO}`;
+    ctx.fillStyle = isCritical
+      ? blinkFast
+        ? '#fecaca'
+        : '#fca5a5'
+      : '#67e8f9';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(
+      `◎ 360° OMNI < ${brakeCm}cm • ${distCm}cm @ ${angDeg}°`,
+      cx,
+      by + 5,
+    );
+
+    const barPad = 14;
+    const barX = bx + barPad;
+    const barY = by + 22;
+    const barW = bannerW - barPad * 2;
+    const barH = 6;
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    drawRoundedRectPath(ctx, barX, barY, barW, barH, 3);
+    ctx.fill();
+
+    const maxSpan = brakeCm * 1.45;
+    const closeness = clamp(1 - distCm / maxSpan, 0.08, 1);
+    ctx.fillStyle = isCritical ? '#ef4444' : '#22d3ee';
+    drawRoundedRectPath(ctx, barX, barY, barW * closeness, barH, 3);
+    ctx.fill();
+
+    const threshFrac = clamp(1 - brakeCm / maxSpan, 0, 1);
+    const tx = barX + barW * threshFrac;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(tx, barY - 1);
+    ctx.lineTo(tx, barY + barH + 1);
+    ctx.stroke();
     ctx.restore();
   }
 

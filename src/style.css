@@ -1064,7 +1064,7 @@ input[type="range"]::-webkit-slider-thumb {
 
 .expansion-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
 }
 
@@ -1913,18 +1913,18 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .sim-scope-tabs {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .sim-scope-tabs .seg-btn {
-  font-size: 10px;
-  padding: 4.5px 4px;
+  font-size: 9.2px;
+  padding: 4.5px 2px;
   white-space: nowrap;
 }
 
 .sim-chart-canvas {
   width: 100%;
-  height: 128px;
+  height: 136px;
   display: block;
   border-radius: 8px;
   border: 1px solid rgba(148, 163, 184, 0.2);

@@ -50,7 +50,7 @@ flowchart TD
 ![3D Print Plate Layout](docs/preview_print_plate.png)
 
 ### ขั้นตอนการพิมพ์
-1. เปิดไฟล์ [`stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf) ใน **Creality Print / OrcaSlicer / Bambu Studio** (ได้ชิ้นงานแยกอิสระครบ **10 ชิ้น** ขนาด `200.2 × 212.5 mm` จัดกึ่งกลางฐาน `256 × 256 mm` และพอดีฐาน `220 × 220 mm` — สามารถลบหรือซ่อน Part 5 ออกก่อนได้หากยังไม่พิมพ์ Pod เสริม โดย `Part 3: Canopy` ถูกพลิกคว่ำหลังคาเรียบลงฐานให้แล้ว)
+1. เปิดไฟล์ [`stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf) ใน **Creality Print / OrcaSlicer / Bambu Studio** (ได้ชิ้นงานแยกอิสระครบ **11 ชิ้น** รวมชุดต่อยอด 5A–5D ขนาด `200.2 × 212.5 mm` จัดกึ่งกลางฐาน `256 × 256 mm` และพอดีฐาน `220 × 220 mm` — สามารถลบหรือซ่อน Part 5 ออกก่อนได้หากยังไม่พิมพ์ Pod เสริม โดย `Part 3: Canopy` และ `Part 5D` ถูกพลิกคว่ำหน้าเรียบลงฐานให้แล้ว)
 2. ตั้งค่า Slicer เฉพาะสำหรับ **หัวฉีด `0.2 mm` + Hyper PLA**:
    - **Layer Height:** `0.12 mm` (First Layer `0.14 mm`)
    - **Wall Generator / Loops:** เปิด `Arachne` • `Wall Loops = 5–6 รอบ` • `Top/Bottom = 6/5 ชั้น`
@@ -287,6 +287,9 @@ flowchart TD
    - ขันยึดด้วยสกรู **`4× M2 × 4 mm`** บนรู 4 มุมหลังคา Canopy → สวม `TF-Luna` หันเลนส์คู่ออกด้านหน้า → เสียบสายเข้าพอร์ตขวา **`UART/AUX-EXP`** (**`TX → D7`**, **`RX → D6`**) → เปิด `#define ENABLE_TFLUNA_LIDAR` ใน `config.h` *(น้ำหนักรวม ~`7.9 g`, TWR `~1.71 : 1` / ถอดการ์ด `1.87 : 1` — หมายเหตุ: การเปิด `TF-Luna` จะปิด Nav LED บน `D7` และห้ามเปิดร่วมกับ `ENABLE_AUX_SERVO` บน `D6`)*
 4. **ติดอุปกรณ์อิสระ / Micro Servo (`Part 5C: UniversalDeck` • 1.04g):**
    - ขันยึดด้วยสกรู **`4× M2 × 4 mm`** บนหลังคา Canopy (ยกสูงพ้นเสา `U.FL` `2.5 mm` มีตารางรู M2 3×3 ระยะห่าง **`5 mm` pitch / กว้าง `10 mm` span**) → ยึด GPS, Barometer, Buzzer หรือ Sub-Micro Servo ด้วยสกรู M2 หรือเคเบิลไทร์ → ถ้าใช้ Servo ให้ต่อสายสัญญาณเข้า **`D6`** และเปิด `#define ENABLE_AUX_SERVO` ใน `config.h` *(ห้ามเปิดร่วมกับ `ENABLE_TFLUNA_LIDAR`)*
+5. **ติด LiDAR หมุนรอบทิศทาง 360° (`Part 5D: Omni360LidarPod` • 2.93g — `LDROBOT LD19 / D300`):**
+   - ขันยึด **`LDROBOT LD19`** เข้ากับ `Part 5D` จากด้านล่างด้วยสกรู **`4× M2.5 × 5 mm`** (รู `±15.0 mm`) แล้วร้อยสาย JST-GH ผ่านร่องหลังแท่น → ขันยึด `Part 5D` ลงหลังคา Canopy ด้วยสกรู **`4× M2 × 4 mm`** (เว้นช่องเสา `U.FL` สูง `3.05 mm` และยกแนวเลเซอร์สูง `z = 63.4 mm` พ้นใบพัด 360°) → ต่อ **`LD19 TX → D7 (UART1 RX @ 230400 bps)`**, **`GND → GND`**, และ **`5V`** จากโมดูล 5V Boost Mini → เปิด `#define ENABLE_OMNI_LIDAR` ใน [`config.h`](firmware/micro_x110_fc/config.h)
+   - **⚠ สำคัญมาก:** โมดูล `LD19` หนัก `47.0 g` (รวมแท่น `49.9 g`) ซึ่งเกินพิกัดแรงยกของมอเตอร์ `8520` ต้องอัปเกรดชุดขับเคลื่อนเป็น **Brushless `1103 8000KV` + 4-in-1 ESC + แบต `1S 650mAh 45C LiHV`** (สามารถทดลองบินและดูเรดาร์ 360° จริงได้ทันทีใน Simulator สถานการณ์ที่ 7!)
 
 ---
 
