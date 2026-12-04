@@ -18,6 +18,8 @@ export interface MotorConfig {
 export interface PropSpinnerEntry {
   mountGroup: THREE.Group;
   spinner: THREE.Group;
+  blades2Group: THREE.Group;
+  blades3Group: THREE.Group;
   cfg: MotorConfig;
 }
 
@@ -147,6 +149,18 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
     roughness: 0.25,
   });
 
+  const brushlessGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xeab308,
+    metalness: 0.9,
+    roughness: 0.22,
+  });
+
+  const brushlessCopperMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    metalness: 0.85,
+    roughness: 0.3,
+  });
+
   const canBotY = CAD_LAYOUT.motorCanBottomZ; // 8.50mm
   const canTopY = CAD_LAYOUT.motorCanTopZ;    // 28.50mm
   const canMidY = (canBotY + canTopY) / 2;    // 18.50mm
@@ -160,28 +174,51 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
     unit.userData.basePos = new THREE.Vector3(cfg.x, 0, cfg.z);
     unit.userData.config = cfg;
 
+    // Centered body sub-group so parametric diameter/height scaling stays centered on canMidY
+    const bodyGroup = new THREE.Group();
+    bodyGroup.position.y = canMidY;
+    unit.add(bodyGroup);
+    unit.userData.bodyGroup = bodyGroup;
+
     // Main brushed aluminum cylinder can: y = 8.50 .. 28.50mm (20mm tall, r = 4.25mm)
     const canGeo = new THREE.CylinderGeometry(4.25, 4.25, 19.6, 32);
     const canMesh = new THREE.Mesh(canGeo, canMat);
-    canMesh.position.y = canMidY;
     canMesh.castShadow = true;
     canMesh.receiveShadow = true;
-    unit.add(canMesh);
+    bodyGroup.add(canMesh);
 
     // Rolled crimp bevels at top & bottom of motor can
     const crimpGeo = new THREE.TorusGeometry(4.02, 0.26, 10, 32);
-    for (const cy of [canBotY + 0.2, canTopY - 0.2]) {
+    for (const cy of [canBotY + 0.2 - canMidY, canTopY - 0.2 - canMidY]) {
       const crimp = new THREE.Mesh(crimpGeo, canMat);
       crimp.rotation.x = Math.PI / 2;
       crimp.position.y = cy;
-      unit.add(crimp);
+      bodyGroup.add(crimp);
     }
+
+    // Optional anodized gold/copper brushless bell & stator ring (toggled for 1103 brushless)
+    const brushlessRing = new THREE.Group();
+    brushlessRing.visible = false;
+    const goldBellBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.42, 4.42, 7.6, 28),
+      brushlessGoldMat
+    );
+    goldBellBand.position.y = 4.8;
+    brushlessRing.add(goldBellBand);
+    const copperStator = new THREE.Mesh(
+      new THREE.CylinderGeometry(3.85, 3.85, 5.2, 20),
+      brushlessCopperMat
+    );
+    copperStator.position.y = -2.2;
+    brushlessRing.add(copperStator);
+    bodyGroup.add(brushlessRing);
+    unit.userData.brushlessRing = brushlessRing;
 
     // Top sintered brass bearing boss
     const bossGeo = new THREE.CylinderGeometry(1.65, 1.85, 1.0, 20);
     const boss = new THREE.Mesh(bossGeo, brassMat);
-    boss.position.y = canTopY + 0.35;
-    unit.add(boss);
+    boss.position.y = canTopY + 0.35 - canMidY;
+    bodyGroup.add(boss);
 
     // 1.0mm Hardened steel motor shaft (y = 28.50 .. 33.90mm)
     const shaftGeo = new THREE.CylinderGeometry(0.5, 0.5, 5.4, 16);
@@ -198,25 +235,25 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
     });
     const endbellGeo = new THREE.CylinderGeometry(4.05, 3.85, 1.6, 28);
     const endbell = new THREE.Mesh(endbellGeo, endbellMat);
-    endbell.position.y = canBotY - 0.7;
+    endbell.position.y = canBotY - 0.7 - canMidY;
     endbell.castShadow = true;
-    unit.add(endbell);
+    bodyGroup.add(endbell);
 
     // Strain-relief nub where motor wires exit endbell
     const nubGeo = new THREE.BoxGeometry(2.8, 1.1, 1.5);
     const nub = new THREE.Mesh(nubGeo, endbellMat);
-    nub.position.y = canBotY - 1.45;
-    unit.add(nub);
+    nub.position.y = canBotY - 1.45 - canMidY;
+    bodyGroup.add(nub);
 
     // Little solder pad tabs on motor bottom
     const tabGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.4, 10);
     const matA = new THREE.MeshStandardMaterial({ color: cfg.wireA, roughness: 0.5 });
     const matB = new THREE.MeshStandardMaterial({ color: cfg.wireB, roughness: 0.5 });
     const tabA = new THREE.Mesh(tabGeo, matA);
-    tabA.position.set(-0.75, canBotY - 1.9, 0);
+    tabA.position.set(-0.75, canBotY - 1.9 - canMidY, 0);
     const tabB = new THREE.Mesh(tabGeo, matB);
-    tabB.position.set(0.75, canBotY - 1.9, 0);
-    unit.add(tabA, tabB);
+    tabB.position.set(0.75, canBotY - 1.9 - canMidY, 0);
+    bodyGroup.add(tabA, tabB);
 
     unit.traverse((c) => {
       if (c instanceof THREE.Mesh) c.userData.partId = 'motors';
@@ -299,18 +336,28 @@ export function buildPropellers(): {
     dome.castShadow = true;
     spinner.add(dome);
 
-    // Blade 1
-    const blade1 = new THREE.Mesh(bladeGeo, mat);
-    blade1.castShadow = true;
-    blade1.receiveShadow = true;
-    spinner.add(blade1);
+    // 2-Blade group (default, 180° spacing)
+    const blades2Group = new THREE.Group();
+    for (let b = 0; b < 2; b++) {
+      const blade = new THREE.Mesh(bladeGeo, mat);
+      blade.rotation.y = b * Math.PI;
+      blade.castShadow = true;
+      blade.receiveShadow = true;
+      blades2Group.add(blade);
+    }
+    spinner.add(blades2Group);
 
-    // Blade 2 (180 deg opposite)
-    const blade2 = new THREE.Mesh(bladeGeo, mat);
-    blade2.rotation.y = Math.PI;
-    blade2.castShadow = true;
-    blade2.receiveShadow = true;
-    spinner.add(blade2);
+    // 3-Blade Tri-Blade group (120° spacing, toggled by Parametric Workbench)
+    const blades3Group = new THREE.Group();
+    blades3Group.visible = false;
+    for (let b = 0; b < 3; b++) {
+      const blade = new THREE.Mesh(bladeGeo, mat);
+      blade.rotation.y = (b * Math.PI * 2) / 3;
+      blade.castShadow = true;
+      blade.receiveShadow = true;
+      blades3Group.add(blade);
+    }
+    spinner.add(blades3Group);
 
     // Stagger starting angles slightly for realistic studio look
     spinner.rotation.y = cfg.cw ? 0.55 : -0.45;
@@ -388,7 +435,7 @@ export function buildPropellers(): {
     });
 
     propsRoot.add(mountGroup);
-    propSpinners.push({ mountGroup, spinner, cfg });
+    propSpinners.push({ mountGroup, spinner, blades2Group, blades3Group, cfg });
     blurDiscs.push(blurDisc);
     thrustRings.push(washRing);
   }

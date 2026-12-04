@@ -12,6 +12,47 @@ import {
   SLICER_PROFILE_02MM,
   DRONE_SPECS,
 } from './data/partsData';
+import {
+  FILAMENT_PRESET_LIST,
+  getFilamentPreset,
+  getMotorPreset,
+  getPropPreset,
+  MOTOR_PRESET_LIST,
+  PROP_PRESET_LIST,
+  resolveBatteryPreset,
+} from './sim/componentCatalog';
+import {
+  BATTERY_PRESET_LIST,
+  BATTERY_PRESETS,
+  createDefaultSimConfig,
+  DEFAULT_PID_CONFIG,
+  DronePhysicsEngine,
+  exportCustomBuildJson,
+  formatPidHeaderSnippet,
+} from './sim/physicsEngine';
+import {
+  SCENARIO_CATALOG,
+  ScenarioRunner,
+} from './sim/scenarios';
+import { SimArena } from './sim/simArena';
+import { SimInputController } from './sim/simControls';
+import {
+  SimFpvHudRenderer,
+  SimTelemetryOscilloscope,
+} from './sim/simTelemetryChart';
+import type {
+  BatteryPresetId,
+  FilamentPresetId,
+  MotorPresetId,
+  PropPresetId,
+  ScenarioId,
+  SimCameraMode,
+  SimChartMode,
+  SimConfig,
+  SimPayloadMode,
+  SimState,
+  SimStickInputs,
+} from './sim/types';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T =>
   document.getElementById(id) as T;
@@ -72,6 +113,7 @@ keyLight.shadow.camera.bottom = -d;
 keyLight.shadow.bias = -0.0004;
 keyLight.shadow.radius = 2.8;
 scene.add(keyLight);
+scene.add(keyLight.target);
 
 const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.95);
 rimLight.position.set(-135, 85, -115);
@@ -456,7 +498,14 @@ async function initStudio() {
     }
   }
 
-  btnPrintBed.addEventListener('click', () => setPrintBedUI(!drone.printBedMode));
+  btnPrintBed.addEventListener('click', () => {
+    if (simModeActive) {
+      setSimulatorMode(false);
+      setPrintBedUI(true);
+      return;
+    }
+    setPrintBedUI(!drone.printBedMode);
+  });
   bedBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const showAll10 = btn.dataset.bed === 'full';
@@ -769,6 +818,1220 @@ async function initStudio() {
     });
   });
 
+  // ---------------------------------------------------------------------------
+  // 4. 3D SITL Flight & Experiment Simulator Integration
+  // ---------------------------------------------------------------------------
+  const physicsEngine = new DronePhysicsEngine();
+  const scenarioRunner = new ScenarioRunner();
+  const simArena = new SimArena();
+  scene.add(simArena.group);
+
+  const simOscilloscope = new SimTelemetryOscilloscope(
+    $<HTMLCanvasElement>('sim-chart-canvas'),
+    'attitude'
+  );
+  const simFpvHud = new SimFpvHudRenderer($<HTMLCanvasElement>('sim-fpv-hud'));
+  simFpvHud.setVisible(false);
+
+  let simModeActive = false;
+  let simPaused = false;
+  let simCamMode: SimCameraMode = 'chase';
+  let osdManualChase = false;
+  let osdFpvHidden = false;
+  let manualStepPulseSec = 0;
+  let scopeSampleAccum = 0;
+  let domReadoutAccum = 0;
+
+  let savedCadState = {
+    payloadMode: 'none' as PayloadMode,
+    tofEnabled: false,
+    guardsEnabled: true,
+    canopyEnabled: true,
+    ledsEnabled: true,
+    dimsVisible: false,
+    arrowsVisible: false,
+    wiringHighlight: false,
+  };
+
+  // Simulator DOM References
+  const btnSimMode = $('btn-sim-mode');
+  const btnCadPartsLab = $('btn-cad-parts-lab');
+  const elSimPanelLeft = $('sim-panel-left');
+  const elSimPanelRight = $('sim-panel-right');
+  const elSimFlightDeck = $('sim-flight-deck');
+  const elCameraDock = document.querySelector<HTMLElement>('.camera-dock')!;
+
+  const simWbTabBtns = document.querySelectorAll<HTMLElement>('#sim-wb-tabs .sim-wb-tab');
+  const simWbPanes = document.querySelectorAll<HTMLElement>('#sim-panel-left .sim-wb-pane');
+
+  const simScenBtns = document.querySelectorAll<HTMLElement>('.sim-scen-btn');
+  const chkSimPreserveHw = $<HTMLInputElement>('sim-chk-preserve-hw');
+  const elSimScenBadge = $('sim-scenario-badge');
+  const elSimScenDesc = $('sim-scenario-desc');
+  const elSimScenPhase = $('sim-scenario-phase');
+  const btnSimRestartScen = $('sim-btn-restart-scen');
+  const btnSimSwapBat = $('sim-btn-swap-bat');
+
+  // Parts Lab Workbench DOM References
+  const selSimMotor = $<HTMLSelectElement>('sim-motor-select');
+  const elSimMotorDesc = $('sim-motor-desc');
+  const sliderSimThrustTrim = $<HTMLInputElement>('sim-thrust-trim');
+  const elSimValThrustTrim = $('sim-val-thrust-trim');
+  const selSimProp = $<HTMLSelectElement>('sim-prop-select');
+  const elSimPropClearance = $('sim-prop-clearance');
+
+  const sliderSimWheelbase = $<HTMLInputElement>('sim-wheelbase');
+  const elSimValWheelbase = $('sim-val-wheelbase');
+  const selSimFilament = $<HTMLSelectElement>('sim-filament-select');
+  const elSimFilamentDesc = $('sim-filament-desc');
+  const btnSimGuards = $('sim-tog-guards');
+
+  const selSimBattery = $<HTMLSelectElement>('sim-battery');
+  const elSimBatteryDesc = $('sim-battery-desc');
+  const elSimCustomBatBox = $('sim-custom-bat-box');
+  const sliderSimCustomMah = $<HTMLInputElement>('sim-custom-mah');
+  const elSimValCustomMah = $('sim-val-custom-mah');
+  const sliderSimCustomCRate = $<HTMLInputElement>('sim-custom-crate');
+  const elSimValCustomCRate = $('sim-val-custom-crate');
+  const btnSimChemLipo = $('sim-chem-lipo');
+  const btnSimChemLihv = $('sim-chem-lihv');
+
+  const selSimPayload = $<HTMLSelectElement>('sim-payload-select');
+  const sliderSimCamTilt = $<HTMLInputElement>('sim-cam-tilt');
+  const elSimValCamTilt = $('sim-val-cam-tilt');
+  const sliderSimPayload = $<HTMLInputElement>('sim-extra-payload');
+  const elSimValPayload = $('sim-val-payload');
+
+  const elSimMassSummary = $('sim-mass-summary');
+  const elSimSumThrust = $('sim-sum-thrust');
+  const elSimSumHover = $('sim-sum-hover');
+  const elSimSumFlight = $('sim-sum-flight');
+  const elSimSumCost = $('sim-sum-cost');
+  const btnSimExportBuild = $('sim-btn-export-build');
+  const btnSimResetBuild = $('sim-btn-reset-build');
+
+  // Tab 3: FC Sensors & PID Tuner References
+  const btnSimTof = $('sim-tog-tof');
+  const btnSimTfLuna = $('sim-tog-tfluna');
+  const btnSimAirmode = $('sim-tog-airmode');
+  const btnSimVbatComp = $('sim-tog-vbatcomp');
+  const sliderSimAltTarget = $<HTMLInputElement>('sim-alt-target');
+  const elSimValAltTarget = $('sim-val-alt-target');
+  const sliderSimBrakeDist = $<HTMLInputElement>('sim-brake-dist');
+  const elSimValBrakeDist = $('sim-val-brake-dist');
+
+  const sliderSimKp = $<HTMLInputElement>('sim-pid-kp');
+  const elSimValKp = $('sim-val-kp');
+  const sliderSimKi = $<HTMLInputElement>('sim-pid-ki');
+  const elSimValKi = $('sim-val-ki');
+  const sliderSimKd = $<HTMLInputElement>('sim-pid-kd');
+  const elSimValKd = $('sim-val-kd');
+  const sliderSimYawKp = $<HTMLInputElement>('sim-pid-yaw-kp');
+  const elSimValYawKp = $('sim-val-yaw-kp');
+  const btnSimStep10 = $('sim-btn-step10');
+  const btnSimPidReset = $('sim-btn-pid-reset');
+  const btnSimCopyPid = $('sim-btn-copy-pid');
+
+  const sliderSimWind = $<HTMLInputElement>('sim-wind-speed');
+  const elSimValWind = $('sim-val-wind');
+  const sliderSimGust = $<HTMLInputElement>('sim-wind-gust');
+  const elSimValGust = $('sim-val-gust');
+  const sliderSimM1 = $<HTMLInputElement>('sim-m1-health');
+  const elSimValM1 = $('sim-val-m1');
+  const btnSimPoke = $('sim-btn-poke');
+  const btnSimImuFault = $('sim-tog-imufault');
+
+  const elSimStatusBadge = $('sim-status-badge');
+  const btnSimArm = $('sim-btn-arm');
+  const btnSimReset = $('sim-btn-reset');
+  const btnSimPause = $('sim-btn-pause');
+
+  const elSimCardVbat = $('sim-card-vbat');
+  const elSimReadVbat = $('sim-read-vbat');
+  const elSimReadVbatSub = $('sim-read-vbat-sub');
+  const elSimReadAgl = $('sim-read-agl');
+  const elSimReadAglSub = $('sim-read-agl-sub');
+  const elSimReadSpeed = $('sim-read-speed');
+  const elSimReadSpeedSub = $('sim-read-speed-sub');
+  const elSimReadRpy = $('sim-read-rpy');
+  const elSimReadYawSub = $('sim-read-yaw-sub');
+  const elSimReadEndurance = $('sim-read-endurance');
+  const simMotorBarEls = [$('sim-bar-m1'), $('sim-bar-m2'), $('sim-bar-m3'), $('sim-bar-m4')];
+  const simMotorTxtEls = [$('sim-txt-m1'), $('sim-txt-m2'), $('sim-txt-m3'), $('sim-txt-m4')];
+
+  const simChartTabBtns = document.querySelectorAll<HTMLElement>('.sim-chart-tab');
+  const elSimStepSummary = $('sim-step-summary');
+  const btnSimVectors = $('sim-tog-vectors');
+  const btnSimOsd = $('sim-tog-osd');
+
+  const btnSimCutThr = $('sim-btn-cut-thr');
+  const elSimDeckModePill = $('sim-deck-mode-pill');
+  const btnSimResumeAuto = $('sim-btn-resume-auto');
+  const simCamBtns = document.querySelectorAll<HTMLElement>('.sim-cam-btn');
+  const elSimGamepadHint = $('sim-gamepad-hint');
+
+  // Populate Parts Lab <select> dropdowns directly from Wave 1 component catalogs
+  function populateSelectOptions(
+    selectEl: HTMLSelectElement,
+    items: ReadonlyArray<{ id: string; labelTh: string }>
+  ) {
+    selectEl.innerHTML = '';
+    for (const item of items) {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.labelTh;
+      selectEl.appendChild(opt);
+    }
+  }
+  populateSelectOptions(selSimMotor, MOTOR_PRESET_LIST);
+  populateSelectOptions(selSimProp, PROP_PRESET_LIST);
+  populateSelectOptions(selSimFilament, FILAMENT_PRESET_LIST);
+  populateSelectOptions(selSimBattery, BATTERY_PRESET_LIST);
+
+  // Populate scenario button titles from SCENARIO_CATALOG so UI stays 1:1 with contract
+  SCENARIO_CATALOG.forEach((spec, idx) => {
+    const btn = document.querySelector<HTMLElement>(`.sim-scen-btn[data-scenario="${spec.id}"]`);
+    if (btn) {
+      const titleSpan = btn.querySelector('.scen-title');
+      if (titleSpan) {
+        titleSpan.textContent = spec.titleTh.replace(/^\d+\.\s*/, '');
+      }
+      const idxSpan = btn.querySelector('.scen-idx');
+      if (idxSpan) {
+        idxSpan.textContent = String(idx + 1);
+      }
+    }
+  });
+
+  function setSimLeftTab(tabId: string) {
+    simWbTabBtns.forEach((b) => b.classList.toggle('active', b.dataset.simTab === tabId));
+    simWbPanes.forEach((p) => p.classList.toggle('active', p.id === tabId));
+    if (elSimPanelLeft.classList.contains('collapsed')) {
+      elSimPanelLeft.classList.remove('collapsed');
+      $('toggle-sim-left').textContent = '◀';
+    }
+  }
+
+  simWbTabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tabId = btn.dataset.simTab;
+      if (tabId) setSimLeftTab(tabId);
+    });
+  });
+
+  async function copyTextToClipboard(text: string, toastMsg: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(toastMsg);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(toastMsg);
+    }
+  }
+
+  const FAILSAFE_LABELS_TH: Record<string, string> = {
+    imu_fault: 'สาย I2C IMU หลุด (imu_fault)',
+    inverted: 'ลำพลิกคว่ำ (inverted)',
+    crash_tilt: 'เอียงเกิน 48° (crash_tilt)',
+    low_battery_cutoff: 'ไฟตกวิกฤต <3.15V (low_battery_cutoff)',
+    wall_impact: 'ชนสิ่งกีดขวางแรง (wall_impact)',
+    hard_landing: 'กระแทกพื้นรุนแรง (hard_landing)',
+    prop_overlap: 'ใบพัดชนการ์ด/ซ้อนกัน! ปรับขนาดใบพัดหรือฐานล้อในแท็บแต่งชิ้นส่วน',
+  };
+
+  const ARM_REJECT_LABELS_TH: Record<string, string> = {
+    throttle_high: 'ลดคันเร่งลงสุด (0% / ปุ่ม X) ก่อนกด ARM!',
+    low_battery: 'แบตเตอรี่ต่ำกว่า 3.45V — ห้ามขึ้นบิน!',
+    tilt_or_inverted: 'ลำเอียงเกิน 20° — กดรีเซ็ต (R) ตั้งลำใหม่',
+    imu_fault: 'เซนเซอร์ IMU ขัดข้อง — ปิดปุ่มจำลองสายหลุดก่อน',
+    prop_overlap: 'ใบพัดชนการ์ด/ซ้อนกัน! ปรับขนาดใบพัดหรือฐานล้อในแท็บแต่งชิ้นส่วน',
+  };
+
+  function syncDroneVisualsWithSim(cfg = physicsEngine.getConfig()) {
+    if (!simModeActive) return;
+    drone.setCanopyVisible(true);
+    drone.setGuardsVisible(cfg.hasPropGuards);
+    drone.setTofVisible(cfg.enableVl53l0x);
+    if (cfg.payloadMode !== 'none') {
+      drone.setPayloadMode(cfg.payloadMode);
+    } else if (cfg.enableTfLuna) {
+      drone.setPayloadMode('lidar');
+    } else if (simCamMode === 'fpv') {
+      drone.setPayloadMode('camera');
+    } else {
+      drone.setPayloadMode('none');
+    }
+    drone.applyComponentCustomization(cfg);
+  }
+
+  function updateSimTopHud(cfg = physicsEngine.getConfig()) {
+    if (!simModeActive) return;
+    const summary = physicsEngine.computeBuildSummary();
+    const totalWeight = summary.totalMassGrams;
+    const twr = summary.twrMax;
+    const simCost = summary.estCostThb;
+    const prop = getPropPreset(cfg.propId);
+    const bat = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
+
+    const overBudget = simCost > DRONE_SPECS.budgetTargetThb;
+    const weightState: 'ok' | 'warn' | 'danger' =
+      totalWeight > DRONE_SPECS.mtowLimitG
+        ? 'danger'
+        : totalWeight > DRONE_SPECS.mtowWarnG
+          ? 'warn'
+          : 'ok';
+    const costState: 'ok' | 'warn' | 'danger' =
+      simCost > 900 ? 'danger' : overBudget ? 'warn' : 'ok';
+
+    elCost.textContent = overBudget ? `฿${simCost} ⚠` : `฿${simCost}`;
+    elWeight.textContent =
+      weightState === 'danger' ? `${totalWeight.toFixed(1)} g ⚠` : `${totalWeight.toFixed(1)} g`;
+    elTwr.textContent = `${twr.toFixed(2)} : 1`;
+
+    setStatusClass(pillCost, costState);
+    setStatusClass(pillWeight, weightState);
+    setStatusClass(pillTwr, twr < 1.55 ? 'danger' : twr < 1.72 ? 'warn' : 'ok');
+
+    // Sync Parts Lab Live Build Summary Card
+    elSimMassSummary.classList.remove('warn', 'danger');
+    if (totalWeight > DRONE_SPECS.mtowLimitG) {
+      elSimMassSummary.classList.add('danger');
+      elSimMassSummary.textContent = `⚠ เกิน MTOW! ${totalWeight.toFixed(1)}g / 80g • TWR ${twr.toFixed(2)}:1`;
+    } else if (totalWeight > DRONE_SPECS.mtowWarnG) {
+      elSimMassSummary.classList.add('warn');
+      elSimMassSummary.textContent = `น้ำหนักรวม ${totalWeight.toFixed(1)}g / 80g MTOW • TWR ${twr.toFixed(2)}:1`;
+    } else {
+      elSimMassSummary.textContent = `น้ำหนักรวม ${totalWeight.toFixed(1)}g / 80g MTOW • TWR ${twr.toFixed(2)}:1`;
+    }
+
+    elSimSumThrust.textContent = `${summary.maxThrustGrams.toFixed(1)} g (${twr.toFixed(2)}:1)`;
+    elSimSumHover.textContent = `${Math.round(summary.hoverThrottlePct)}% คันเร่ง`;
+    elSimSumFlight.textContent = bat.isBenchSupply
+      ? '∞ (DC Bench)'
+      : `~${summary.estHoverFlightMin.toFixed(1)} นาที`;
+    elSimSumCost.textContent = `฿${simCost}`;
+
+    // Sync Live Prop Clearance Badge
+    elSimPropClearance.classList.remove('ok', 'warn', 'danger');
+    if (summary.guardInterference) {
+      elSimPropClearance.classList.add('danger');
+      elSimPropClearance.textContent = `⛔ ใบ ${prop.diameterMm}mm ชนการ์ดใบพัด! ปิดการ์ดหรือลดขนาดใบ`;
+    } else if (summary.propOverlap) {
+      elSimPropClearance.classList.add('danger');
+      elSimPropClearance.textContent = `⛔ ใบพัดซ้อนกัน (${summary.propTipGapMm.toFixed(1)}mm)! ขยายฐานล้อหรือลดขนาดใบ`;
+    } else if (summary.propTipGapMm < 4) {
+      elSimPropClearance.classList.add('warn');
+      elSimPropClearance.textContent = `⚠ ระยะห่างปลายใบแคบ +${summary.propTipGapMm.toFixed(1)} mm`;
+    } else {
+      elSimPropClearance.classList.add('ok');
+      elSimPropClearance.textContent = `✓ ระยะห่างปลายใบ +${summary.propTipGapMm.toFixed(1)} mm • ปลอดภัย`;
+    }
+  }
+
+  function syncOsdToggleBtn() {
+    const active = simCamMode === 'fpv' ? !osdFpvHidden : osdManualChase;
+    btnSimOsd.classList.toggle('active', active);
+  }
+
+  function setSimCameraMode(mode: SimCameraMode, notify = false) {
+    simCamMode = mode;
+    simCamBtns.forEach((b) => b.classList.toggle('active', b.dataset.simCam === mode));
+    syncDroneVisualsWithSim();
+    syncOsdToggleBtn();
+    updateSimTopHud();
+    if (simModeActive) {
+      controls.enabled = mode === 'orbit';
+    }
+    if (notify) {
+      const names: Record<SimCameraMode, string> = {
+        chase: 'มุมกล้อง Chase (ไล่ตามหลังโดรน)',
+        fpv: 'มุมกล้อง FPV 72° + Fighter OSD บนจมูกโดรน',
+        tripod: 'มุมกล้อง Tripod (ยืนมองจากขอบสนาม)',
+        orbit: 'มุมกล้อง Orbit (ลากเมาส์หมุน/ซูมรอบโดรนอิสระ)',
+      };
+      showToast(names[mode]);
+    }
+  }
+
+  function setSimChartMode(mode: SimChartMode) {
+    simOscilloscope.setMode(mode);
+    simChartTabBtns.forEach((b) => b.classList.toggle('active', b.dataset.chart === mode));
+  }
+
+  function setSimPaused(paused: boolean) {
+    simPaused = paused;
+    btnSimPause.classList.toggle('active', paused);
+    btnSimPause.textContent = paused ? '▶ เล่นต่อ (P)' : '⏸ พัก (P)';
+  }
+
+  function syncSimUiFromConfig(cfg = physicsEngine.getConfig()) {
+    // Parts Lab controls
+    selSimMotor.value = cfg.motorId;
+    const motor = getMotorPreset(cfg.motorId);
+    const escTxt = motor.isBrushless ? ` + ESC ${motor.escDeltaGrams.toFixed(1)}g` : '';
+    elSimMotorDesc.textContent = `${motor.massGramsEach.toFixed(1)}g/ตัว${escTxt} • แรงยก ${motor.maxThrustGramsAt4v2}g • ${motor.maxAmpsEach}A • Spool ${Math.round(motor.spoolTauSec * 1000)}ms`;
+
+    const trimPct = Math.round((cfg.thrustTrimScale ?? 1.0) * 100);
+    sliderSimThrustTrim.value = String(trimPct);
+    elSimValThrustTrim.textContent = `${trimPct}%`;
+
+    selSimProp.value = cfg.propId;
+
+    const wbMm = Math.round(cfg.wheelbaseMm || 110);
+    sliderSimWheelbase.value = String(wbMm);
+    elSimValWheelbase.textContent = `${wbMm} mm`;
+
+    selSimFilament.value = cfg.filamentId;
+    const filament = getFilamentPreset(cfg.filamentId);
+    elSimFilamentDesc.textContent = `${filament.labelEn} • ${filament.densityGcm3.toFixed(2)} g/cm³ • น้ำหนักโครง ${Math.round(filament.massScale * 100)}%`;
+
+    btnSimGuards.classList.toggle('active', cfg.hasPropGuards);
+
+    const customBatOpt = selSimBattery.querySelector<HTMLOptionElement>('option[value="custom_pack"]');
+    if (customBatOpt) {
+      customBatOpt.textContent = resolveBatteryPreset(
+        'custom_pack',
+        BATTERY_PRESETS,
+        cfg.customBattery
+      ).labelTh;
+    }
+
+    selSimBattery.value = cfg.batteryId;
+    const batSpec = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
+    elSimBatteryDesc.textContent = batSpec.descTh;
+    elSimCustomBatBox.style.display = cfg.batteryId === 'custom_pack' ? 'flex' : 'none';
+
+    sliderSimCustomMah.value = String(Math.round(cfg.customBattery.capacityMah));
+    elSimValCustomMah.textContent = `${Math.round(cfg.customBattery.capacityMah)} mAh`;
+    sliderSimCustomCRate.value = String(Math.round(cfg.customBattery.cRating));
+    elSimValCustomCRate.textContent = `${Math.round(cfg.customBattery.cRating)} C`;
+    const isLiHvCustom = cfg.customBattery.fullVolts >= 4.3;
+    btnSimChemLipo.classList.toggle('active', !isLiHvCustom);
+    btnSimChemLihv.classList.toggle('active', isLiHvCustom);
+
+    const effPayload: SimPayloadMode =
+      cfg.payloadMode !== 'none' ? cfg.payloadMode : cfg.enableTfLuna ? 'lidar' : 'none';
+    selSimPayload.value = effPayload;
+
+    const camTilt = Math.round(cfg.fpvCameraTiltDeg ?? 12);
+    sliderSimCamTilt.value = String(camTilt);
+    elSimValCamTilt.textContent = `${camTilt}°`;
+
+    sliderSimPayload.value = String(cfg.extraPayloadGrams);
+    elSimValPayload.textContent = `+${cfg.extraPayloadGrams.toFixed(1)} g`;
+
+    // Tab 3: Sensors & PID
+    btnSimTof.classList.toggle('active', cfg.enableVl53l0x);
+    btnSimTfLuna.classList.toggle('active', cfg.enableTfLuna);
+    btnSimAirmode.classList.toggle('active', cfg.enableAirmode);
+    btnSimVbatComp.classList.toggle('active', cfg.enableVbatComp);
+
+    const altCm = Math.round(cfg.altTargetMm / 10);
+    sliderSimAltTarget.value = String(altCm);
+    elSimValAltTarget.textContent = `${altCm} cm`;
+
+    const brakeCm = Math.round(cfg.obstacleBrakeCm || 65);
+    sliderSimBrakeDist.value = String(brakeCm);
+    elSimValBrakeDist.textContent = `${brakeCm} cm`;
+
+    sliderSimKp.value = String(cfg.pid.rollPitch.kp);
+    elSimValKp.textContent = cfg.pid.rollPitch.kp.toFixed(2);
+    sliderSimKi.value = String(cfg.pid.rollPitch.ki);
+    elSimValKi.textContent = cfg.pid.rollPitch.ki.toFixed(2);
+    sliderSimKd.value = String(cfg.pid.rollPitch.kd);
+    elSimValKd.textContent = cfg.pid.rollPitch.kd.toFixed(2);
+    sliderSimYawKp.value = String(cfg.pid.yaw.kp);
+    elSimValYawKp.textContent = cfg.pid.yaw.kp.toFixed(2);
+
+    // Tab 1: Wind & Faults
+    const windSpeedMS = Math.hypot(cfg.windWorldMmS[0], cfg.windWorldMmS[2]) / 1000;
+    sliderSimWind.value = windSpeedMS.toFixed(1);
+    elSimValWind.textContent = `${windSpeedMS.toFixed(1)} m/s`;
+
+    const gustPct = Math.round(cfg.windGustLevel * 100);
+    sliderSimGust.value = String(gustPct);
+    elSimValGust.textContent = `${gustPct}%`;
+
+    const m1Pct = Math.round(cfg.motorHealth[0] * 100);
+    sliderSimM1.value = String(m1Pct);
+    elSimValM1.textContent = `${m1Pct}%`;
+
+    btnSimImuFault.classList.toggle('active', cfg.imuFaultInjected);
+
+    syncDroneVisualsWithSim(cfg);
+    updateSimTopHud(cfg);
+  }
+
+  function updateSimDomReadouts(st: SimState, cfg: SimConfig) {
+    // 1. Arm / Disarm / Failsafe Badge & Primary Button
+    btnSimArm.classList.toggle('armed', st.isArmed);
+    btnSimArm.textContent = st.isArmed ? 'DISARM (Space)' : 'ARM MOTORS';
+
+    elSimStatusBadge.classList.remove('armed', 'disarmed', 'failsafe');
+    if (st.isArmed) {
+      elSimStatusBadge.classList.add('armed');
+      elSimStatusBadge.textContent = st.lowBatWarn
+        ? `ARMED • ⚠ เตือนแบตอ่อน (${st.vbatLoadedVolts.toFixed(2)}V)`
+        : 'ARMED • มอเตอร์ทำงาน (250Hz SITL)';
+    } else if (st.failsafeReason) {
+      elSimStatusBadge.classList.add('failsafe');
+      const reasonTh = FAILSAFE_LABELS_TH[st.failsafeReason] || st.failsafeReason;
+      elSimStatusBadge.textContent = `FAILSAFE: ${reasonTh}`;
+    } else if (st.lastArmRejectReason) {
+      elSimStatusBadge.classList.add('failsafe');
+      const rejTh = ARM_REJECT_LABELS_TH[st.lastArmRejectReason] || st.lastArmRejectReason;
+      elSimStatusBadge.textContent = `ปฏิเสธ Arm: ${rejTh}`;
+    } else {
+      elSimStatusBadge.classList.add('disarmed');
+      elSimStatusBadge.textContent = 'DISARMED • ตัดมอเตอร์ปลอดภัย';
+    }
+
+    // 2. Scenario Phase & Autopilot Deck Pill
+    elSimScenPhase.textContent = scenarioRunner.getPhaseLabelTh();
+    const autoActive = scenarioRunner.isAutopilotActive();
+    elSimDeckModePill.classList.toggle('autopilot', autoActive);
+    elSimDeckModePill.textContent = autoActive
+      ? '🤖 AUTOPILOT (ขยับสติ๊กเพื่อบังคับเอง)'
+      : 'MANUAL MODE-2';
+    btnSimResumeAuto.style.display = scenarioRunner.hasYieldedToManual() ? 'inline-block' : 'none';
+
+    // 3. Battery Readout Card
+    elSimReadVbat.textContent = `${st.vbatLoadedVolts.toFixed(2)} V`;
+    elSimReadVbat.classList.remove('green', 'amber', 'red');
+    elSimCardVbat.classList.remove('warn', 'danger');
+    if (st.vbatLoadedVolts < 3.15) {
+      elSimReadVbat.classList.add('red');
+      elSimCardVbat.classList.add('danger');
+    } else if (st.lowBatWarn || st.vbatLoadedVolts < 3.45) {
+      elSimReadVbat.classList.add('amber');
+      elSimCardVbat.classList.add('warn');
+    } else {
+      elSimReadVbat.classList.add('green');
+    }
+    elSimReadVbatSub.textContent = `${st.currentAmps.toFixed(2)} A • SoC ${Math.round(st.socPct)}%`;
+
+    // 4. Altitude AGL + VL53L0X / TF-Luna Readout
+    const aglCm = st.altitudeAglMm * 0.1;
+    elSimReadAgl.textContent = `${aglCm.toFixed(1)} cm`;
+    const tofTxt = cfg.enableVl53l0x
+      ? st.vl53l0xValid && st.vl53l0xRangeMm !== null
+        ? `ToF ${Math.round(st.vl53l0xRangeMm * 0.1)}cm`
+        : 'ToF นอกระยะ'
+      : 'ToF ปิด';
+    const lidarTxt = cfg.enableTfLuna
+      ? st.tfLunaDistCm !== null
+        ? st.tfLunaBraking
+          ? `⚠เบรก ${Math.round(st.tfLunaDistCm)}cm`
+          : `LiDAR ${Math.round(st.tfLunaDistCm)}cm`
+        : 'LiDAR โล่ง'
+      : 'LiDAR ปิด';
+    elSimReadAglSub.textContent = `${tofTxt} • ${lidarTxt}`;
+
+    // 5. Speed & TWR
+    const speedMS =
+      Math.hypot(st.velocityMmS[0], st.velocityMmS[1], st.velocityMmS[2]) * 0.001;
+    elSimReadSpeed.textContent = `${speedMS.toFixed(2)} m/s`;
+    elSimReadSpeedSub.textContent = `TWR ${st.twrMax.toFixed(2)}:1 • ${st.totalMassGrams.toFixed(1)}g`;
+
+    // 6. Roll / Pitch / Yaw & Endurance Strip
+    const fmtDeg = (d: number) => `${d >= 0 ? '+' : ''}${d.toFixed(1)}°`;
+    elSimReadRpy.textContent = `${fmtDeg(st.rollDeg)} / ${fmtDeg(st.pitchDeg)}`;
+    const yawInt = Math.round(st.yawDeg);
+    elSimReadYawSub.textContent = `Yaw ${yawInt >= 0 ? '+' : ''}${yawInt}° • ${st.loopHz}Hz`;
+
+    const motor = getMotorPreset(cfg.motorId);
+    const prop = getPropPreset(cfg.propId);
+    const bat = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
+    const motorShort = motor.id.split('_')[0];
+    const flightTxt = bat.isBenchSupply ? '∞ (DC)' : `~${st.estHoverFlightMin.toFixed(1)} นาที`;
+    elSimReadEndurance.textContent = `Hover ${Math.round(st.hoverThrottlePct)}% • บิน ${flightTxt} • ${motorShort} + ${prop.diameterMm}×${prop.blades}B`;
+
+    // 7. 4 Live Motor Output + Thrust (g) Bars
+    for (let i = 0; i < 4; i++) {
+      const pct = Math.round(st.motorOutputs[i] * 100);
+      const thrustG = st.motorThrustGrams[i];
+      simMotorBarEls[i].style.width = `${pct}%`;
+      simMotorTxtEls[i].textContent = `${pct}% • ${thrustG.toFixed(1)}g`;
+    }
+
+    // 8. Step Response Summary under Oscilloscope
+    if (st.stepMetrics.active) {
+      const riseTxt =
+        st.stepMetrics.riseTimeMs !== null ? `${Math.round(st.stepMetrics.riseTimeMs)}ms` : '…';
+      const setTxt =
+        st.stepMetrics.settlingTimeMs !== null
+          ? `${Math.round(st.stepMetrics.settlingTimeMs)}ms`
+          : 'ยังไม่นิ่ง';
+      elSimStepSummary.textContent = `Step ${st.stepMetrics.targetDeg >= 0 ? '+' : ''}${st.stepMetrics.targetDeg.toFixed(0)}° → Overshoot ${st.stepMetrics.overshootPct.toFixed(1)}% • Rise ${riseTxt} • Settle ${setTxt}`;
+    } else {
+      elSimStepSummary.textContent =
+        'กราฟ 8 วินาที (30Hz) • กด ⚡ ยิง Step +10° เพื่อวัด Overshoot & Settling Time';
+    }
+
+    // 9. Gamepad / Keyboard Hint
+    if (simControls.gamepadName) {
+      elSimGamepadHint.textContent = `🎮 จอยเชื่อมต่อ: ${simControls.gamepadName} (Mode-2 • A=Arm, B=รีเซ็ต, Y=กล้อง)`;
+    } else {
+      elSimGamepadHint.textContent =
+        'W/S คันเร่ง • X ตัด 0% • A/D หมุน • ลูกศร เอียงลำ • Space Arm • R รีเซ็ต • C กล้อง';
+    }
+  }
+
+  function applySimScenario(id: ScenarioId, notify = true, allowPreserveHw = true) {
+    setSimPaused(false);
+    manualStepPulseSec = 0;
+    simControls.resetSticks();
+
+    const preserveHardware = allowPreserveHw && chkSimPreserveHw.checked;
+    const spec = scenarioRunner.loadScenario(id, physicsEngine, { preserveHardware });
+    simArena.setCloseWallMode(spec.closeWallMode);
+    simArena.clearTrail();
+    simOscilloscope.clear();
+    scopeSampleAccum = 0;
+
+    setSimChartMode(spec.recommendedChart);
+    setSimCameraMode(spec.recommendedCamera, false);
+
+    const st = physicsEngine.getState();
+    const cfg = physicsEngine.getConfig();
+    simArena.resetCameraRig(st);
+
+    simScenBtns.forEach((b) => b.classList.toggle('active', b.dataset.scenario === id));
+    elSimScenBadge.textContent = spec.badgeTh;
+    elSimScenDesc.textContent = `${spec.descTh} — ${spec.learningGoalTh}`;
+    btnSimSwapBat.style.display = id === 'battery_shootout' ? 'inline-block' : 'none';
+
+    syncSimUiFromConfig(cfg);
+    updateSimDomReadouts(st, cfg);
+
+    if (notify) {
+      showToast(`เริ่มการทดลอง: ${spec.titleTh}`);
+    }
+  }
+
+  function handleSimToggleArm() {
+    if (!simModeActive) return;
+    const st = physicsEngine.getState();
+    if (st.isArmed) {
+      physicsEngine.disarm();
+      manualStepPulseSec = 0;
+      if (scenarioRunner.isAutopilotActive()) {
+        // Yield autopilot so it doesn't immediately re-arm against pilot's explicit disarm
+        simControls.zeroThrottle();
+      }
+      updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+      showToast('ตัดการทำงานมอเตอร์ปลอดภัย (DISARMED)');
+      return;
+    }
+
+    const res = physicsEngine.arm(simControls.getSticks());
+    const nextState = physicsEngine.getState();
+    updateSimDomReadouts(nextState, physicsEngine.getConfig());
+
+    if (!res.ok) {
+      const msg =
+        (res.reason && ARM_REJECT_LABELS_TH[res.reason]) ||
+        'ไม่สามารถ Arm มอเตอร์ได้ — ตรวจสอบเงื่อนไขความปลอดภัย';
+      showToast(`⚠ ปฏิเสธการ Arm: ${msg}`);
+      return;
+    }
+
+    if (simPaused) setSimPaused(false);
+    showToast('🟢 ARM MOTORS สำเร็จ — ดันคันเร่ง W หรือสติ๊กซ้ายขึ้นเพื่อทะยาน!');
+  }
+
+  function handleSimReset() {
+    if (!simModeActive) return;
+    setSimPaused(false);
+    manualStepPulseSec = 0;
+    simControls.resetSticks();
+
+    // Clear injected I2C fault on reset so the pilot isn't locked out of re-arming
+    if (physicsEngine.getConfig().imuFaultInjected) {
+      physicsEngine.setConfig({ imuFaultInjected: false });
+      btnSimImuFault.classList.remove('active');
+    }
+
+    scenarioRunner.restartCurrent(physicsEngine, true);
+    simArena.clearTrail();
+    simOscilloscope.clear();
+    scopeSampleAccum = 0;
+
+    const st = physicsEngine.getState();
+    const cfg = physicsEngine.getConfig();
+    simArena.resetCameraRig(st);
+    syncSimUiFromConfig(cfg);
+    updateSimDomReadouts(st, cfg);
+    showToast('↺ รีเซ็ตโดรนกลับสู่จุดปล่อย H-Pad เรียบร้อย');
+  }
+
+  function handleSimCycleCamera() {
+    if (!simModeActive) return;
+    const order: SimCameraMode[] = ['chase', 'fpv', 'tripod', 'orbit'];
+    const nextIdx = (order.indexOf(simCamMode) + 1) % order.length;
+    setSimCameraMode(order[nextIdx], true);
+  }
+
+  function handleSimTogglePause() {
+    if (!simModeActive) return;
+    setSimPaused(!simPaused);
+    showToast(simPaused ? '⏸ พักการจำลองฟิสิกส์ชั่วคราว' : '▶ เล่นการจำลองฟิสิกส์ต่อ');
+  }
+
+  function handleSimPoke() {
+    if (!simModeActive) return;
+    physicsEngine.pokeDisturbance();
+    const st = physicsEngine.getState();
+    showToast(
+      st.isArmed
+        ? '👆 ดีดกระแทกแรงกวน 80ms — สังเกตกราฟ PID ดึงลำกลับสู่ระดับ!'
+        : '👆 ส่งแรงกวนแล้ว (กด ARM MOTORS แล้วบินขึ้นก่อนเพื่อดู PID ตั้งลำกลางอากาศ!)'
+    );
+  }
+
+  const simControls = new SimInputController({
+    leftPadEl: $('sim-stick-left'),
+    rightPadEl: $('sim-stick-right'),
+    onToggleArm: handleSimToggleArm,
+    onReset: handleSimReset,
+    onCycleCamera: handleSimCycleCamera,
+    onPauseToggle: handleSimTogglePause,
+    onImpulsePoke: handleSimPoke,
+  });
+  simControls.setEnabled(false);
+
+  function setSimulatorMode(active: boolean) {
+    if (simModeActive === active) return;
+
+    if (active) {
+      // 1. Cleanly exit Print Bed, Auto-Hover, Section Cut, Selection/Isolate & Explode
+      if (drone.printBedMode) {
+        drone.setPrintBedMode(false);
+        btnPrintBed.classList.remove('active');
+        if (elBedToggle) elBedToggle.style.display = 'none';
+      }
+      if (simState.autoHover) toggleAutoHover(false);
+      if (sectionEnabled) {
+        sectionEnabled = false;
+        btnSection.classList.remove('active');
+        btnSection.textContent = 'เปิดผ่าตัดขวาง';
+        secControls.style.display = 'none';
+        applySectionClipping();
+      }
+      if (selectedPartId || isolateMode) {
+        isolateMode = false;
+        selectPart(null, false);
+      }
+
+      // 2. Save user's CAD visual state before switching
+      savedCadState = {
+        payloadMode: drone.payloadMode,
+        tofEnabled: drone.tofEnabled,
+        guardsEnabled: drone.guardsEnabled,
+        canopyEnabled: drone.canopyEnabled,
+        ledsEnabled: drone.ledsEnabled,
+        dimsVisible: drone.dimensionOverlay.visible,
+        arrowsVisible: drone.rotationOverlay.visible,
+        wiringHighlight: drone.wiringHighlight,
+      };
+
+      setExplodeUI(0);
+      drone.explodeFactor = 0;
+      drone.targetExplode = 0;
+      drone.guideLines.visible = false;
+      drone.setDimensionsVisible(false);
+      drone.setRotationArrowsVisible(false);
+      drone.setWiringHighlight(false);
+      drone.setLedsEnabled(true);
+      $('hover-tooltip').style.display = 'none';
+
+      // 3. Switch DOM Panels & 3D Environment to 6m Indoor Flight Lab
+      simModeActive = true;
+      btnSimMode.classList.add('active');
+      btnSimMode.textContent = '🛠 กลับโหมด CAD 3D';
+
+      $('panel-left').style.display = 'none';
+      $('panel-right').style.display = 'none';
+      elCameraDock.style.display = 'none';
+      studioFloorGroup.visible = false;
+
+      elSimPanelLeft.style.display = 'flex';
+      elSimPanelRight.style.display = 'flex';
+      elSimFlightDeck.style.display = 'flex';
+      simFpvHud.setVisible(true);
+      simArena.setVisible(true);
+
+      camTransition = null;
+      camera.far = 16000;
+      camera.updateProjectionMatrix();
+      scene.fog = new THREE.Fog(0x0b101b, 2600, 11000);
+      controls.maxDistance = 3400;
+
+      // Expand shadow frustum so drone casts crisp shadows onto lab floor at any altitude
+      keyLight.shadow.camera.near = 25;
+      keyLight.shadow.camera.far = 2800;
+      const simShadowD = 260;
+      keyLight.shadow.camera.left = -simShadowD;
+      keyLight.shadow.camera.right = simShadowD;
+      keyLight.shadow.camera.top = simShadowD;
+      keyLight.shadow.camera.bottom = -simShadowD;
+      keyLight.shadow.camera.updateProjectionMatrix();
+
+      simControls.setEnabled(true);
+      applySimScenario('free_flight', false, false);
+
+      requestAnimationFrame(() => {
+        simOscilloscope.resize();
+        simFpvHud.resize();
+      });
+
+      showToast('🎮 เข้าสู่ห้องทดลองบิน 3D SITL (250Hz) — กด Space เพื่อ Arm หรือเลือก 6 การทดลองด้านซ้าย!');
+    } else {
+      // Exit Simulator Mode -> Restore CAD Studio cleanly
+      physicsEngine.disarm();
+      setSimPaused(false);
+      manualStepPulseSec = 0;
+      simControls.setEnabled(false);
+      simControls.resetSticks();
+
+      simModeActive = false;
+      btnSimMode.classList.remove('active');
+      btnSimMode.textContent = '🎮 ห้องทดลองบิน';
+
+      elSimPanelLeft.style.display = 'none';
+      elSimPanelRight.style.display = 'none';
+      elSimFlightDeck.style.display = 'none';
+      simFpvHud.setVisible(false);
+      simArena.setVisible(false);
+
+      drone.resetSimPose();
+      drone.setCanopyVisible(savedCadState.canopyEnabled);
+      drone.setGuardsVisible(savedCadState.guardsEnabled);
+      drone.setTofVisible(savedCadState.tofEnabled);
+      drone.setPayloadMode(savedCadState.payloadMode);
+      drone.setLedsEnabled(savedCadState.ledsEnabled);
+      drone.setDimensionsVisible(savedCadState.dimsVisible);
+      drone.setRotationArrowsVisible(savedCadState.arrowsVisible);
+      drone.setWiringHighlight(savedCadState.wiringHighlight);
+
+      $('panel-left').style.display = 'flex';
+      $('panel-right').style.display = 'flex';
+      elCameraDock.style.display = 'flex';
+      studioFloorGroup.visible = true;
+
+      camera.up.set(0, 1, 0);
+      camera.far = 1400;
+      camera.fov = 38;
+      camera.near = 0.5;
+      camera.updateProjectionMatrix();
+      scene.fog = new THREE.Fog(0x0b101b, 320, 760);
+      controls.maxDistance = 540;
+      controls.enabled = true;
+
+      keyLight.position.set(110, 185, 120);
+      keyLight.target.position.set(0, 0, 0);
+      keyLight.shadow.camera.near = 20;
+      keyLight.shadow.camera.far = 520;
+      const cadShadowD = 155;
+      keyLight.shadow.camera.left = -cadShadowD;
+      keyLight.shadow.camera.right = cadShadowD;
+      keyLight.shadow.camera.top = cadShadowD;
+      keyLight.shadow.camera.bottom = -cadShadowD;
+      keyLight.shadow.camera.updateProjectionMatrix();
+
+      camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === 'iso'));
+      animateCameraTo(CAMERA_PRESETS.iso.pos, CAMERA_PRESETS.iso.target, 0.65);
+
+      updateBOMTotals();
+      renderPartsList();
+      showToast('กลับมาที่โหมดออกแบบ 3D Manifold CAD Studio');
+    }
+  }
+
+  // Bind Simulator Mode Switcher, CAD Parts Lab Shortcut & Collapsible Panels
+  btnSimMode.addEventListener('click', () => setSimulatorMode(!simModeActive));
+
+  btnCadPartsLab.addEventListener('click', () => {
+    setSimulatorMode(true);
+    setSimLeftTab('tab-sim-parts');
+    showToast('🔧 เปิดแท็บแต่งชิ้นส่วน 3D (Parts Lab) — เปลี่ยนมอเตอร์ ใบพัด ฐานล้อ แบต แล้วบินทดสอบได้ทันที!');
+  });
+
+  $('toggle-sim-left').addEventListener('click', (e) => {
+    const col = elSimPanelLeft.classList.toggle('collapsed');
+    (e.currentTarget as HTMLElement).textContent = col ? '▶' : '◀';
+  });
+
+  $('toggle-sim-right').addEventListener('click', (e) => {
+    const col = elSimPanelRight.classList.toggle('collapsed');
+    (e.currentTarget as HTMLElement).textContent = col ? '◀' : '▶';
+    if (!col) {
+      requestAnimationFrame(() => simOscilloscope.resize());
+    }
+  });
+
+  // Tab 1: Scenario Buttons, Restart & 1-Click Battery Shootout Swap
+  simScenBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.scenario as ScenarioId | undefined;
+      if (id) applySimScenario(id, true);
+    });
+  });
+
+  btnSimRestartScen.addEventListener('click', handleSimReset);
+
+  btnSimSwapBat.addEventListener('click', () => {
+    setSimPaused(false);
+    manualStepPulseSec = 0;
+    simControls.resetSticks();
+    const nextBat = scenarioRunner.toggleBatteryShootoutPack(physicsEngine);
+    simArena.clearTrail();
+    simOscilloscope.clear();
+    scopeSampleAccum = 0;
+    const st = physicsEngine.getState();
+    const cfg = physicsEngine.getConfig();
+    simArena.resetCameraRig(st);
+    syncSimUiFromConfig(cfg);
+    updateSimDomReadouts(st, cfg);
+    showToast(`🔄 สลับเป็น "${BATTERY_PRESETS[nextBat].labelTh}" — ทดสอบดันคันเร่ง 70%!`);
+  });
+
+  // Tab 2: Parametric Component Modification Workbench (Parts Lab)
+  selSimMotor.addEventListener('change', () => {
+    const motorId = selSimMotor.value as MotorPresetId;
+    physicsEngine.setConfig({ motorId });
+    syncSimUiFromConfig();
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+    showToast(`เปลี่ยนชุดมอเตอร์: ${getMotorPreset(motorId).labelTh}`);
+  });
+
+  sliderSimThrustTrim.addEventListener('input', () => {
+    const pct = Number(sliderSimThrustTrim.value);
+    elSimValThrustTrim.textContent = `${pct}%`;
+    physicsEngine.setConfig({ thrustTrimScale: pct / 100 });
+    updateSimTopHud();
+  });
+
+  selSimProp.addEventListener('change', () => {
+    const propId = selSimProp.value as PropPresetId;
+    physicsEngine.setConfig({ propId });
+    syncSimUiFromConfig();
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+    const summary = physicsEngine.computeBuildSummary();
+    if (summary.guardInterference) {
+      showToast('⚠ ใบพัด 65mm ชนการ์ดกันใบพัด! กรุณาปิดการ์ดใบพัดก่อนกด ARM');
+    } else if (summary.propOverlap) {
+      showToast('⚠ ใบพัดซ้อนกัน! กรุณาขยายระยะฐานล้อ (Wheelbase) หรือลดขนาดใบพัด');
+    } else {
+      showToast(`เปลี่ยนใบพัด: ${getPropPreset(propId).labelTh}`);
+    }
+  });
+
+  sliderSimWheelbase.addEventListener('input', () => {
+    const wbMm = Number(sliderSimWheelbase.value);
+    elSimValWheelbase.textContent = `${wbMm} mm`;
+    physicsEngine.setConfig({ wheelbaseMm: wbMm });
+    syncDroneVisualsWithSim();
+    updateSimTopHud();
+  });
+
+  selSimFilament.addEventListener('change', () => {
+    const filamentId = selSimFilament.value as FilamentPresetId;
+    physicsEngine.setConfig({ filamentId });
+    syncSimUiFromConfig();
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+    showToast(`เปลี่ยนวัสดุพิมพ์ 3D: ${getFilamentPreset(filamentId).labelTh}`);
+  });
+
+  btnSimGuards.addEventListener('click', () => {
+    const next = !physicsEngine.getConfig().hasPropGuards;
+    physicsEngine.setConfig({ hasPropGuards: next });
+    btnSimGuards.classList.toggle('active', next);
+    syncDroneVisualsWithSim();
+    updateSimTopHud();
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+  });
+
+  selSimBattery.addEventListener('change', () => {
+    const batId = selSimBattery.value as BatteryPresetId;
+    physicsEngine.setBatteryPreset(batId, batId === 'cell_402030_250mah' ? 90 : 95);
+    syncSimUiFromConfig();
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+    const batSpec = resolveBatteryPreset(batId, BATTERY_PRESETS, physicsEngine.getConfig().customBattery);
+    showToast(`เปลี่ยนแบตเตอรี่จำลอง: ${batSpec.labelTh}`);
+  });
+
+  function applyCustomBatteryFromUi(fullVoltsOverride?: number) {
+    const cur = physicsEngine.getConfig().customBattery;
+    const capacityMah = Number(sliderSimCustomMah.value);
+    const cRating = Number(sliderSimCustomCRate.value);
+    const fullVolts = fullVoltsOverride ?? cur.fullVolts;
+    physicsEngine.setConfig({
+      batteryId: 'custom_pack',
+      customBattery: { capacityMah, cRating, fullVolts },
+    });
+    syncSimUiFromConfig();
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+  }
+
+  sliderSimCustomMah.addEventListener('input', () => applyCustomBatteryFromUi());
+  sliderSimCustomCRate.addEventListener('input', () => applyCustomBatteryFromUi());
+  btnSimChemLipo.addEventListener('click', () => applyCustomBatteryFromUi(4.2));
+  btnSimChemLihv.addEventListener('click', () => applyCustomBatteryFromUi(4.35));
+
+  selSimPayload.addEventListener('change', () => {
+    const mode = selSimPayload.value as SimPayloadMode;
+    physicsEngine.setConfig({
+      payloadMode: mode,
+      enableTfLuna: mode === 'lidar' ? true : mode === 'none' ? false : physicsEngine.getConfig().enableTfLuna,
+    });
+    syncSimUiFromConfig();
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+  });
+
+  sliderSimCamTilt.addEventListener('input', () => {
+    const tiltDeg = Number(sliderSimCamTilt.value);
+    elSimValCamTilt.textContent = `${tiltDeg}°`;
+    physicsEngine.setConfig({ fpvCameraTiltDeg: tiltDeg });
+    syncDroneVisualsWithSim();
+  });
+
+  sliderSimPayload.addEventListener('input', () => {
+    const extraG = Number(sliderSimPayload.value);
+    physicsEngine.setConfig({ extraPayloadGrams: extraG });
+    elSimValPayload.textContent = `+${extraG.toFixed(1)} g`;
+    updateSimTopHud();
+  });
+
+  btnSimExportBuild.addEventListener('click', () => {
+    const json = exportCustomBuildJson(physicsEngine.getConfig());
+    void copyTextToClipboard(json, '💾 คัดลอกสเปกลำที่แต่ง (JSON) ลงคลิปบอร์ดเรียบร้อย!');
+  });
+
+  btnSimResetBuild.addEventListener('click', () => {
+    const stock = createDefaultSimConfig();
+    physicsEngine.setConfig({
+      motorId: stock.motorId,
+      thrustTrimScale: stock.thrustTrimScale,
+      propId: stock.propId,
+      wheelbaseMm: stock.wheelbaseMm,
+      filamentId: stock.filamentId,
+      hasPropGuards: stock.hasPropGuards,
+      batteryId: stock.batteryId,
+      customBattery: { ...stock.customBattery },
+      payloadMode: stock.payloadMode,
+      fpvCameraTiltDeg: stock.fpvCameraTiltDeg,
+      extraPayloadGrams: stock.extraPayloadGrams,
+      enableTfLuna: false,
+    });
+    syncSimUiFromConfig();
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+    showToast('↺ คืนสเปกชิ้นส่วนโรงงาน MICRO-X110 (8520 • 55mm×2 • 110mm • Hyper PLA • 64.7g)');
+  });
+
+  // Tab 3: SITL Sensors & Flight Assist
+  btnSimTof.addEventListener('click', () => {
+    const next = !physicsEngine.getConfig().enableVl53l0x;
+    physicsEngine.setConfig({ enableVl53l0x: next });
+    btnSimTof.classList.toggle('active', next);
+    syncDroneVisualsWithSim();
+    updateSimTopHud();
+    showToast(
+      next
+        ? 'เปิดเลเซอร์ VL53L0X Altitude Hold (30Hz ชดเชยมุมเอียงอัตโนมัติ)'
+        : 'ปิดระบบรักษาระดับ VL53L0X'
+    );
+  });
+
+  sliderSimAltTarget.addEventListener('input', () => {
+    const cm = Number(sliderSimAltTarget.value);
+    physicsEngine.setConfig({ altTargetMm: cm * 10 });
+    elSimValAltTarget.textContent = `${cm} cm`;
+  });
+
+  sliderSimBrakeDist.addEventListener('input', () => {
+    const cm = Number(sliderSimBrakeDist.value);
+    physicsEngine.setConfig({ obstacleBrakeCm: cm });
+    elSimValBrakeDist.textContent = `${cm} cm`;
+  });
+
+  btnSimTfLuna.addEventListener('click', () => {
+    const next = !physicsEngine.getConfig().enableTfLuna;
+    const curPayload = physicsEngine.getConfig().payloadMode;
+    physicsEngine.setConfig({
+      enableTfLuna: next,
+      payloadMode: next ? 'lidar' : curPayload === 'lidar' ? 'none' : curPayload,
+    });
+    syncSimUiFromConfig();
+    showToast(
+      next
+        ? `เปิดโมดูล Part 5B: TF-Luna LiDAR เบรกเชิดหัวอัตโนมัติเมื่อใกล้สิ่งกีดขวาง < ${Math.round(physicsEngine.getConfig().obstacleBrakeCm)}cm`
+        : 'ปิดระบบเบรกกันชนหน้า TF-Luna LiDAR'
+    );
+  });
+
+  btnSimAirmode.addEventListener('click', () => {
+    const next = !physicsEngine.getConfig().enableAirmode;
+    physicsEngine.setConfig({ enableAirmode: next });
+    btnSimAirmode.classList.toggle('active', next);
+  });
+
+  btnSimVbatComp.addEventListener('click', () => {
+    const next = !physicsEngine.getConfig().enableVbatComp;
+    physicsEngine.setConfig({ enableVbatComp: next });
+    btnSimVbatComp.classList.toggle('active', next);
+  });
+
+  // Tab 3: Firmware-Exact PID Sliders & Step / Reset / Copy pid.h Actions
+  function applyPidSlidersToEngine() {
+    const kp = Number(sliderSimKp.value);
+    const ki = Number(sliderSimKi.value);
+    const kd = Number(sliderSimKd.value);
+    const yawKp = Number(sliderSimYawKp.value);
+
+    elSimValKp.textContent = kp.toFixed(2);
+    elSimValKi.textContent = ki.toFixed(2);
+    elSimValKd.textContent = kd.toFixed(2);
+    elSimValYawKp.textContent = yawKp.toFixed(2);
+
+    const curPid = physicsEngine.getConfig().pid;
+    physicsEngine.setPidConfig({
+      ...curPid,
+      rollPitch: { kp, ki, kd },
+      yaw: { ...curPid.yaw, kp: yawKp },
+    });
+  }
+
+  sliderSimKp.addEventListener('input', applyPidSlidersToEngine);
+  sliderSimKi.addEventListener('input', applyPidSlidersToEngine);
+  sliderSimKd.addEventListener('input', applyPidSlidersToEngine);
+  sliderSimYawKp.addEventListener('input', applyPidSlidersToEngine);
+
+  btnSimStep10.addEventListener('click', () => {
+    setSimChartMode('attitude');
+    if (simPaused) setSimPaused(false);
+    const st = physicsEngine.getState();
+
+    if (st.isArmed && st.altitudeAglMm >= 60) {
+      manualStepPulseSec = 1.15;
+      physicsEngine.triggerStepMeasurement(10);
+      showToast('⚡ ป้อนสัญญาณ Step Roll +10° แล้ว — ดูค่า Overshoot & Settling บนกราฟ!');
+    } else {
+      const userPid = physicsEngine.getConfig().pid;
+      applySimScenario('pid_step_10deg', false);
+      physicsEngine.setPidConfig(userPid);
+      syncSimUiFromConfig();
+      showToast('⚡ เริ่มการทดลองบินขึ้น 60cm ยิง Step +10° ด้วยค่า PID ที่ตั้งไว้!');
+    }
+  });
+
+  btnSimPidReset.addEventListener('click', () => {
+    physicsEngine.setPidConfig({
+      rollPitch: { ...DEFAULT_PID_CONFIG.rollPitch },
+      yaw: { ...DEFAULT_PID_CONFIG.yaw },
+      altKp: DEFAULT_PID_CONFIG.altKp,
+      altKi: DEFAULT_PID_CONFIG.altKi,
+      altKd: DEFAULT_PID_CONFIG.altKd,
+    });
+    syncSimUiFromConfig();
+    showToast('↺ คืนค่า PID มาตรฐานจาก firmware/micro_x110_fc/pid.h (Kp 1.65 / Ki 0.04 / Kd 0.24)');
+  });
+
+  btnSimCopyPid.addEventListener('click', () => {
+    const cfg = physicsEngine.getConfig();
+    const snippet = formatPidHeaderSnippet(cfg.pid, cfg);
+    void copyTextToClipboard(snippet, '📋 คัดลอกโค้ด C++ (struct PIDGains + สเปกลำที่แต่ง) สำหรับวางใน pid.h เรียบร้อย!');
+  });
+
+  // Section 5: Wind, Motor M1 Efficiency, Impulse Poke & I2C Fault Injection
+  sliderSimWind.addEventListener('input', () => {
+    const speedMS = Number(sliderSimWind.value);
+    elSimValWind.textContent = `${speedMS.toFixed(1)} m/s`;
+    physicsEngine.setConfig({
+      windWorldMmS: [Math.round(speedMS * 985), 0, Math.round(speedMS * 173)],
+    });
+  });
+
+  sliderSimGust.addEventListener('input', () => {
+    const gustPct = Number(sliderSimGust.value);
+    elSimValGust.textContent = `${gustPct}%`;
+    physicsEngine.setConfig({ windGustLevel: gustPct / 100 });
+  });
+
+  sliderSimM1.addEventListener('input', () => {
+    const m1Pct = Number(sliderSimM1.value);
+    elSimValM1.textContent = `${m1Pct}%`;
+    const h = physicsEngine.getConfig().motorHealth;
+    physicsEngine.setConfig({ motorHealth: [m1Pct / 100, h[1], h[2], h[3]] });
+    updateSimTopHud();
+  });
+
+  btnSimPoke.addEventListener('click', handleSimPoke);
+
+  btnSimImuFault.addEventListener('click', () => {
+    const next = !physicsEngine.getConfig().imuFaultInjected;
+    physicsEngine.setConfig({ imuFaultInjected: next });
+    btnSimImuFault.classList.toggle('active', next);
+    updateSimDomReadouts(physicsEngine.getState(), physicsEngine.getConfig());
+    showToast(
+      next
+        ? '⚠ จำลองสาย I2C MPU6050 หลุด — ระบบนิรภัยจะตัดมอเตอร์ภายใน 40ms!'
+        : 'เชื่อมต่อสาย I2C MPU6050 กลับมาปกติแล้ว'
+    );
+  });
+
+  // Right Panel & Bottom Deck Controls
+  btnSimArm.addEventListener('click', handleSimToggleArm);
+  btnSimReset.addEventListener('click', handleSimReset);
+  btnSimPause.addEventListener('click', handleSimTogglePause);
+
+  simChartTabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.chart as SimChartMode | undefined;
+      if (mode) setSimChartMode(mode);
+    });
+  });
+
+  btnSimVectors.addEventListener('click', () => {
+    const next = !simArena.showVectors;
+    simArena.setShowVectors(next);
+    btnSimVectors.classList.toggle('active', next);
+  });
+
+  btnSimOsd.addEventListener('click', () => {
+    if (simCamMode === 'fpv') {
+      osdFpvHidden = !osdFpvHidden;
+    } else {
+      osdManualChase = !osdManualChase;
+    }
+    syncOsdToggleBtn();
+  });
+
+  btnSimCutThr.addEventListener('click', () => {
+    simControls.zeroThrottle();
+    showToast('ตัดคันเร่ง 0% ทันที');
+  });
+
+  btnSimResumeAuto.addEventListener('click', () => {
+    scenarioRunner.resumeAutopilot();
+    simControls.resetSticks();
+    showToast('🤖 คืนการควบคุมให้ระบบทดลองอัตโนมัติ (Autopilot)');
+  });
+
+  simCamBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.simCam as SimCameraMode | undefined;
+      if (mode) setSimCameraMode(mode, true);
+    });
+  });
+
   // Keyboard Shortcuts: Esc (close modal / clear selection), R (reset camera), E (toggle Explode), Space (toggle Auto Hover)
   window.addEventListener('keydown', (e) => {
     const target = e.target as HTMLElement | null;
@@ -788,13 +2051,14 @@ async function initStudio() {
         stlModal.style.display = 'none';
         return;
       }
-      if (selectedPartId) {
+      if (!simModeActive && selectedPartId) {
         selectPart(null, false);
         showToast('ยกเลิกการเลือกชิ้นส่วนแล้ว');
       }
       return;
     }
 
+    if (simModeActive) return;
     if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
     if (guideModal.style.display !== 'none' || stlModal.style.display !== 'none') return;
 
@@ -828,7 +2092,7 @@ async function initStudio() {
   let pointerDownPos = { x: 0, y: 0 };
 
   function getHitPart(clientX: number, clientY: number): string | null {
-    if (drone.printBedMode) return null;
+    if (drone.printBedMode || simModeActive) return null;
     pointer.x = (clientX / window.innerWidth) * 2 - 1;
     pointer.y = -(clientY / window.innerHeight) * 2 + 1;
     raycaster.setFromCamera(pointer, camera);
@@ -886,6 +2150,74 @@ async function initStudio() {
   function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
+
+    if (simModeActive) {
+      const manualSticks = simControls.update(dt);
+      const hasOverride = simControls.hasManualOverride();
+
+      let latestSimState = physicsEngine.getState();
+      let latestSimConfig = physicsEngine.getConfig();
+
+      if (!simPaused) {
+        let activeSticks: SimStickInputs = scenarioRunner.update(
+          dt,
+          physicsEngine,
+          manualSticks,
+          hasOverride
+        );
+
+        if (manualStepPulseSec > 0) {
+          manualStepPulseSec = Math.max(0, manualStepPulseSec - dt);
+          activeSticks = {
+            ...activeSticks,
+            roll: 10.0 / 22.0,
+          };
+        }
+
+        if (scenarioRunner.isAutopilotActive() || manualStepPulseSec > 0) {
+          simControls.syncDisplaySticks(activeSticks);
+        }
+
+        latestSimState = physicsEngine.stepFrame(dt, activeSticks, simArena.worldQuery);
+        latestSimConfig = physicsEngine.getConfig();
+
+        scopeSampleAccum += dt;
+        if (scopeSampleAccum >= 1 / 30) {
+          scopeSampleAccum %= 1 / 30;
+          simOscilloscope.pushSample(latestSimState, latestSimConfig);
+        }
+      }
+
+      simOscilloscope.render(latestSimState, latestSimConfig);
+      if (simCamMode === 'fpv' && osdFpvHidden) {
+        simFpvHud.clear();
+      } else {
+        const forceShowOsd = simCamMode === 'fpv' ? true : osdManualChase;
+        simFpvHud.render(latestSimState, latestSimConfig, simCamMode, forceShowOsd);
+      }
+
+      drone.updateFromSimulator(dt, latestSimState);
+      simArena.updateVisuals(latestSimState, latestSimConfig, simPaused ? 0 : dt);
+
+      const [px, py, pz] = latestSimState.positionMm;
+      keyLight.position.set(px + 140, py + 260, pz + 150);
+      keyLight.target.position.set(px, py, pz);
+
+      controls.enabled = simCamMode === 'orbit';
+      simArena.updateCamera(camera, controls.target, simCamMode, latestSimState, dt, latestSimConfig);
+      if (simCamMode === 'orbit') {
+        controls.update();
+      }
+
+      domReadoutAccum += dt;
+      if (domReadoutAccum >= 1 / 15) {
+        domReadoutAccum = 0;
+        updateSimDomReadouts(latestSimState, latestSimConfig);
+      }
+
+      renderer.render(scene, camera);
+      return;
+    }
 
     if (camTransition) {
       camTransition.elapsed += dt;

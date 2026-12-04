@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { FILAMENT_COLORS } from '../data/partsData';
-import type { GeneratedCadSuite } from '../cad/manifoldParts';
+import { CAD_LAYOUT, type GeneratedCadSuite } from '../cad/manifoldParts';
+import { getFilamentPreset, getMotorPreset, getPropPreset } from '../sim/componentCatalog';
+import type { SimConfig, SimState } from '../sim/types';
 import { create3DPrintBumpTexture } from '../textures/proceduralTextures';
 import { buildAllPrintedFrameParts } from './frameBuilder';
 import { buildModularPayloads, type PayloadMode } from './payloadsBuilder';
@@ -50,9 +52,12 @@ export class DroneAssembly {
   canopyGroup: THREE.Group;
   coaxMesh: THREE.Mesh;
   camPayloadGroup: THREE.Group;
+  camUnit: THREE.Group;
   lidarPayloadGroup: THREE.Group;
   deckPayloadGroup: THREE.Group;
   payloadMode: PayloadMode;
+  currentCadFilamentId: string;
+  activeWheelbaseScale: number;
   frontLedMat: THREE.MeshStandardMaterial;
   rearLedMat: THREE.MeshStandardMaterial;
   guardsGroup: THREE.Group;
@@ -152,10 +157,13 @@ export class DroneAssembly {
     // Build all 3 Swappable Modular Top Payload Assemblies (Camera / Forward LiDAR / Universal Sled)
     const payloads = buildModularPayloads(suite, getFilamentMat, this.cadEdgeMat);
     this.camPayloadGroup = payloads.camPayloadGroup;
+    this.camUnit = payloads.camUnit;
     this.lidarPayloadGroup = payloads.lidarPayloadGroup;
     this.deckPayloadGroup = payloads.deckPayloadGroup;
     this.cadEdgeOverlays.push(...payloads.edgeOverlays);
     this.payloadMode = 'none';
+    this.currentCadFilamentId = FILAMENT_COLORS[0].id;
+    this.activeWheelbaseScale = 1.0;
 
     // Electronics & Propulsion Sub-Assemblies
     this.perfboardGroup = buildPerfboardDriver();
@@ -321,6 +329,7 @@ export class DroneAssembly {
   }
 
   setFilamentColor(colorId: string): void {
+    this.currentCadFilamentId = colorId;
     const cfg = FILAMENT_COLORS.find((c) => c.id === colorId) || FILAMENT_COLORS[0];
     const apply = (mat: THREE.MeshPhysicalMaterial) => {
       mat.color.setHex(cfg.hex);
@@ -329,6 +338,69 @@ export class DroneAssembly {
     };
     this.partFilamentMats.forEach(apply);
     apply(this.printBedFilamentMat);
+  }
+
+  /**
+   * Morphs the 3D drone assembly live to match Parametric Component Workbench settings:
+   * 3D filament material, 2/3-blade propeller & diameter scaling, motor size/brushless bell,
+   * wheelbase arm expansion (95..140mm), and Part 5A FPV camera tilt angle (0°..30°).
+   */
+  applyComponentCustomization(cfg: SimConfig): void {
+    const filament = getFilamentPreset(cfg.filamentId);
+    this.partFilamentMats.forEach((mat) => {
+      mat.color.setHex(filament.colorHex);
+      mat.roughness = filament.roughness;
+      mat.metalness = filament.metalness;
+    });
+
+    const motor = getMotorPreset(cfg.motorId);
+    const diaScale = THREE.MathUtils.clamp(motor.canDiaMm / 8.5, 0.7, 1.85);
+    const heightScale = THREE.MathUtils.clamp(motor.canHeightMm / 20.0, 0.45, 1.3);
+
+    const prop = getPropPreset(cfg.propId);
+    const propScale = THREE.MathUtils.clamp(prop.diameterMm / 55.0, 0.72, 1.35);
+
+    const wbScale = THREE.MathUtils.clamp((cfg.wheelbaseMm || 110) / 110.0, 0.84, 1.32);
+    this.activeWheelbaseScale = wbScale;
+
+    this.frameGroup.scale.set(wbScale, 1, wbScale);
+
+    // Slide each 360° prop guard radially along its 45° arm to match wheelbaseMm
+    const deltaRadiusMm = (wbScale - 1.0) * 55.0;
+    this.guardsGroup.children.forEach((podGuard, idx) => {
+      const deg = CAD_LAYOUT.armAnglesDeg[idx] ?? 45 + idx * 90;
+      const rad = (deg * Math.PI) / 180;
+      podGuard.position.set(Math.cos(rad) * deltaRadiusMm, 0, -Math.sin(rad) * deltaRadiusMm);
+    });
+
+    this.motorUnits.forEach((unit) => {
+      const base = unit.userData.basePos as THREE.Vector3;
+      unit.position.set(base.x * wbScale, 0, base.z * wbScale);
+      const bodyGroup = unit.userData.bodyGroup as THREE.Group | undefined;
+      if (bodyGroup) {
+        bodyGroup.scale.set(diaScale, heightScale, diaScale);
+      }
+      const brushlessRing = unit.userData.brushlessRing as THREE.Group | undefined;
+      if (brushlessRing) {
+        brushlessRing.visible = Boolean(motor.isBrushless);
+      }
+    });
+
+    this.propSpinners.forEach(({ mountGroup, blades2Group, blades3Group }, idx) => {
+      const base = mountGroup.userData.basePos as THREE.Vector3;
+      mountGroup.position.set(base.x * wbScale, base.y, base.z * wbScale);
+      blades2Group.visible = prop.blades === 2;
+      blades3Group.visible = prop.blades === 3;
+      blades2Group.scale.set(propScale, 1, propScale);
+      blades3Group.scale.set(propScale, 1, propScale);
+      if (this.blurDiscs[idx]) {
+        this.blurDiscs[idx].scale.set(propScale, 1, propScale);
+      }
+    });
+
+    this.camUnit.rotation.x = THREE.MathUtils.degToRad(
+      THREE.MathUtils.clamp(cfg.fpvCameraTiltDeg ?? 12, 0, 35)
+    );
   }
 
   setCadEdgesVisible(visible: boolean): void {
@@ -595,6 +667,135 @@ export class DroneAssembly {
     this.flightGroup.rotation.x = THREE.MathUtils.lerp(this.flightGroup.rotation.x, targetRotX, lerpAmt);
     this.flightGroup.rotation.z = THREE.MathUtils.lerp(this.flightGroup.rotation.z, targetRotZ, lerpAmt);
     this.flightGroup.rotation.y = THREE.MathUtils.lerp(this.flightGroup.rotation.y, targetRotY, lerpAmt);
+  }
+
+  /**
+   * Drives the 3D Manifold CAD assembly directly from the 250Hz 6-DOF SITL Physics Engine.
+   */
+  updateFromSimulator(dt: number, state: SimState): void {
+    this._time += dt;
+    if (this.printBedMode) return;
+
+    this.explodeFactor = 0;
+    this.targetExplode = 0;
+    this.guideLines.visible = false;
+
+    this.frameGroup.position.set(0, 0, 0);
+    this.skidCradleGroup.position.set(0, 0, 0);
+    this.vl53l0xGroup.position.set(0, 0, 0);
+    this.batteryGroup.position.set(0, 0, 0);
+    this.perfboardGroup.position.set(0, 0, 0);
+    this.esp32Group.position.set(0, 0, 0);
+    this.mpu6050Group.position.set(0, 0, 0);
+    this.canopyGroup.position.set(0, 0, 0);
+    this.coaxMesh.visible = true;
+    this.camPayloadGroup.position.set(0, 0, 0);
+    this.lidarPayloadGroup.position.set(0, 0, 0);
+    this.deckPayloadGroup.position.set(0, 0, 0);
+    this.guardsGroup.position.set(0, 0, 0);
+    this.wiringGroup.position.set(0, 0, 0);
+    this.wiringGroup.visible = true;
+
+    const wbScale = this.activeWheelbaseScale;
+    this.motorUnits.forEach((unit) => {
+      const base = unit.userData.basePos as THREE.Vector3;
+      unit.position.set(base.x * wbScale, 0, base.z * wbScale);
+    });
+
+    this.propSpinners.forEach(({ mountGroup }) => {
+      const base = mountGroup.userData.basePos as THREE.Vector3;
+      mountGroup.position.set(base.x * wbScale, base.y, base.z * wbScale);
+    });
+
+    this.flightGroup.position.set(...state.positionMm);
+    this.flightGroup.quaternion.set(...state.quaternion);
+
+    this.motorOutputs = [...state.motorOutputs];
+
+    this.propSpinners.forEach(({ spinner, cfg }, idx) => {
+      const mOut = state.motorOutputs[idx];
+      const radPerSec = mOut * 88.0;
+      const dir = cfg.cw ? -1 : 1;
+      spinner.rotation.y += dir * radPerSec * dt;
+
+      const blur = this.blurDiscs[idx];
+      (blur.material as THREE.MeshBasicMaterial).opacity =
+        mOut > 0.12 ? Math.min(0.36, (mOut - 0.12) * 0.44) : 0;
+
+      const wash = this.thrustRings[idx];
+      if (mOut > 0.18) {
+        const phase = (this._time * (2.4 + mOut * 2.6) + idx * 0.37) % 1.0;
+        wash.position.y = -3.0 - phase * 22.0;
+        const s = 0.72 + phase * 0.42;
+        wash.scale.set(s, s, 1);
+        (wash.material as THREE.MeshBasicMaterial).opacity = (1.0 - phase) * mOut * 0.28;
+      } else {
+        (wash.material as THREE.MeshBasicMaterial).opacity = 0;
+      }
+    });
+
+    // Pulsing XIAO ESP32-C3 Wi-Fi LED + Armed / Low-Battery Triple-Blink Nav LEDs
+    this.wifiLedMat.emissiveIntensity = 1.4 + Math.sin(this._time * 5.0) * 1.2;
+    if (this.ledsEnabled) {
+      if (state.lowBatWarn) {
+        const warnCyc = (this._time * 2.2) % 1.0;
+        const tripleBlink =
+          (warnCyc >= 0.0 && warnCyc < 0.09) ||
+          (warnCyc >= 0.16 && warnCyc < 0.25) ||
+          (warnCyc >= 0.32 && warnCyc < 0.41);
+        this.frontLedMat.emissiveIntensity = tripleBlink ? 5.2 : 0.35;
+        this.rearLedMat.emissiveIntensity = tripleBlink ? 6.0 : 0.25;
+      } else {
+        this.frontLedMat.emissiveIntensity = state.isArmed ? 4.4 : 2.0;
+        const cyc = (this._time * (state.isArmed ? 2.4 : 1.0)) % 1.0;
+        const strobe = cyc < 0.1 || (cyc > 0.2 && cyc < 0.3) ? 5.0 : 0.4;
+        this.rearLedMat.emissiveIntensity = strobe;
+      }
+    } else {
+      this.frontLedMat.emissiveIntensity = 0;
+      this.rearLedMat.emissiveIntensity = 0;
+    }
+  }
+
+  /**
+   * Cleanly restores origin pose, stock CAD geometry/materials, and clears prop wash effects when exiting Simulator Mode.
+   */
+  resetSimPose(): void {
+    this.flightGroup.position.set(0, 0, 0);
+    this.flightGroup.quaternion.identity();
+    this.motorOutputs = [0, 0, 0, 0];
+
+    this.activeWheelbaseScale = 1.0;
+    this.frameGroup.scale.set(1, 1, 1);
+    this.guardsGroup.children.forEach((podGuard) => podGuard.position.set(0, 0, 0));
+
+    this.motorUnits.forEach((unit) => {
+      const base = unit.userData.basePos as THREE.Vector3;
+      unit.position.set(base.x, 0, base.z);
+      const bodyGroup = unit.userData.bodyGroup as THREE.Group | undefined;
+      if (bodyGroup) bodyGroup.scale.set(1, 1, 1);
+      const brushlessRing = unit.userData.brushlessRing as THREE.Group | undefined;
+      if (brushlessRing) brushlessRing.visible = false;
+    });
+
+    this.propSpinners.forEach(({ mountGroup, blades2Group, blades3Group }, idx) => {
+      const base = mountGroup.userData.basePos as THREE.Vector3;
+      mountGroup.position.set(base.x, base.y, base.z);
+      blades2Group.visible = true;
+      blades3Group.visible = false;
+      blades2Group.scale.set(1, 1, 1);
+      blades3Group.scale.set(1, 1, 1);
+      if (this.blurDiscs[idx]) {
+        this.blurDiscs[idx].scale.set(1, 1, 1);
+        (this.blurDiscs[idx].material as THREE.MeshBasicMaterial).opacity = 0;
+      }
+      if (this.thrustRings[idx]) {
+        (this.thrustRings[idx].material as THREE.MeshBasicMaterial).opacity = 0;
+      }
+    });
+
+    this.camUnit.rotation.x = 0.26;
+    this.setFilamentColor(this.currentCadFilamentId);
   }
 
   exportSTL(mode = 'plate'): string {

@@ -241,6 +241,7 @@ export function buildModularPayloads(
 
   return {
     camPayloadGroup,
+    camUnit,
     lidarPayloadGroup,
     deckPayloadGroup,
     edgeOverlays,

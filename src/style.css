@@ -89,6 +89,7 @@ html, body, #app {
   font-weight: 700;
   letter-spacing: 0.03em;
   line-height: 1.15;
+  white-space: nowrap;
 }
 
 .brand-titles h1 .accent {
@@ -99,6 +100,10 @@ html, body, #app {
   font-size: 11px;
   color: var(--text-muted);
   font-family: var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 340px;
 }
 
 .telemetry-strip {
@@ -214,6 +219,26 @@ html, body, #app {
   background: rgba(56, 189, 248, 0.2);
   border-color: var(--cyan);
   color: #e0f2fe;
+}
+
+.btn-sim {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(37, 99, 235, 0.28));
+  color: #e0f2fe;
+  border: 1px solid rgba(56, 189, 248, 0.62);
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.22);
+}
+
+.btn-sim:hover {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.36), rgba(37, 99, 235, 0.4));
+  border-color: var(--cyan);
+  transform: translateY(-1px);
+}
+
+.btn-sim.active {
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #fff;
+  border-color: #7dd3fc;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.48);
 }
 
 /* Side Floating Panels */
@@ -1284,13 +1309,773 @@ input[type="range"]::-webkit-slider-thumb {
   justify-content: center;
 }
 
-@media (max-width: 1340px) {
+/* ==========================================================================
+   3D SITL Flight & Experiment Simulator UI (Zero-Overlap @ 1280×800 & 1440×900)
+   ========================================================================== */
+
+.hud-header {
+  flex-wrap: nowrap;
+}
+
+.sim-fpv-hud {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 18;
+}
+
+.sim-panel {
+  top: calc(12px + var(--hud-h) + 8px);
+  bottom: 12px;
+  z-index: 19;
+}
+
+.sim-panel-left {
+  left: 12px;
+  width: 300px;
+}
+
+.sim-panel-right {
+  right: 12px;
+  width: 304px;
+}
+
+.sim-panel.collapsed {
+  width: 42px;
+}
+
+.sim-panel.collapsed .sim-wb-tabs {
+  display: none;
+}
+
+.cad-parts-cta {
+  width: 100%;
+  justify-content: center;
+  padding: 8px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.sim-wb-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(9, 13, 22, 0.55);
+  flex-shrink: 0;
+}
+
+.sim-wb-tab {
+  border: 1px solid transparent;
+  background: rgba(15, 23, 42, 0.55);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 5.5px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  white-space: nowrap;
+}
+
+.sim-wb-tab:hover {
+  color: var(--text);
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+.sim-wb-tab.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.62);
+  color: #e0f2fe;
+}
+
+.sim-wb-pane {
+  display: none;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sim-wb-pane.active {
+  display: flex;
+}
+
+.sim-check-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+  cursor: pointer;
+  padding: 2px 2px;
+}
+
+.sim-check-row input[type="checkbox"] {
+  accent-color: var(--cyan);
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+
+.sim-clearance-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 6px;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.sim-clearance-pill.ok {
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  color: #86efac;
+}
+
+.sim-clearance-pill.warn {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.58);
+  color: #fde68a;
+}
+
+.sim-clearance-pill.danger {
+  background: rgba(239, 68, 68, 0.22);
+  border: 1px solid rgba(239, 68, 68, 0.85);
+  color: #fecaca;
+  animation: statDangerPulse 1.4s ease-in-out infinite;
+}
+
+.sim-custom-bat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.22);
+}
+
+.sim-summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.sim-sum-item {
+  background: rgba(9, 13, 22, 0.68);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sim-sum-item span {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.sim-sum-item strong {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.sim-endurance-strip {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.11);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 7px;
+  padding: 4.5px 8px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-panel-body {
+  padding: 9px 10px;
+  gap: 9px;
+}
+
+.sim-block {
+  padding: 8px 9px;
+  gap: 7px;
+}
+
+/* Section 1: 6 Preset Experiment Scenarios */
+.sim-scenario-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sim-scen-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5.5px 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid var(--border);
+  color: #cbd5e1;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.sim-scen-btn:hover {
+  border-color: rgba(56, 189, 248, 0.42);
+  background: rgba(30, 41, 59, 0.72);
+  color: #f8fafc;
+}
+
+.sim-scen-btn.active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.68);
+  color: #f0f9ff;
+}
+
+.scen-idx {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--cyan);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.sim-scen-btn.active .scen-idx {
+  background: var(--cyan);
+  color: #090d16;
+}
+
+.scen-title {
+  line-height: 1.25;
+}
+
+.sim-scenario-status {
+  background: rgba(9, 13, 22, 0.65);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 8px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sim-scen-desc {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.sim-phase-pill {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 6px;
+  padding: 4px 7px;
+  line-height: 1.35;
+}
+
+.sim-scen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.btn-swap-bat {
+  flex: 1;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.24), rgba(234, 88, 12, 0.32));
+  border: 1px solid rgba(249, 115, 22, 0.68);
+  color: #ffedd5;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-swap-bat:hover {
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  color: #fff;
+}
+
+/* Section 2-5 Controls */
+.sim-select {
+  width: 100%;
+  background: rgba(9, 13, 22, 0.85);
+  color: var(--text);
+  border: 1px solid var(--border-hi);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+}
+
+.sim-select option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.sim-micro-note {
+  font-size: 10px;
+  line-height: 1.38;
+  color: var(--text-muted);
+}
+
+.sim-mass-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid var(--border);
+  color: var(--cyan);
+  text-align: center;
+}
+
+.sim-mass-pill.warn {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+}
+
+.sim-mass-pill.danger {
+  border-color: rgba(239, 68, 68, 0.78);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+}
+
+.sim-pid-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px 8px;
+}
+
+.sim-pid-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.sim-act-btn {
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid var(--border);
+  color: #e2e8f0;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5.5px 7px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.sim-act-btn:hover {
+  border-color: var(--border-hi);
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.sim-act-btn.accent {
+  background: rgba(249, 115, 22, 0.18);
+  border-color: rgba(249, 115, 22, 0.55);
+  color: #fed7aa;
+}
+
+.sim-act-btn.accent:hover {
+  background: rgba(249, 115, 22, 0.32);
+}
+
+.sim-act-btn.cyan-btn {
+  background: rgba(14, 165, 233, 0.16);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #bae6fd;
+}
+
+.sim-act-btn.cyan-btn:hover {
+  background: rgba(14, 165, 233, 0.28);
+}
+
+.sim-act-btn.full-row {
+  grid-column: 1 / -1;
+}
+
+.chip.danger-chip.active {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.75);
+  color: #fecaca;
+}
+
+/* Right Panel: Arm/Disarm, Digital Readouts & 60fps Oscilloscope */
+.sim-status-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  padding: 5px 8px;
+  border-radius: 7px;
+  letter-spacing: 0.02em;
+}
+
+.sim-status-badge.disarmed {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+
+.sim-status-badge.armed {
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(34, 197, 94, 0.7);
+  color: #86efac;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.22);
+}
+
+.sim-status-badge.failsafe {
+  background: rgba(239, 68, 68, 0.24);
+  border: 1px solid rgba(239, 68, 68, 0.88);
+  color: #fecaca;
+  animation: statDangerPulse 1.1s ease-in-out infinite;
+}
+
+.sim-primary-btns {
+  display: grid;
+  grid-template-columns: 1.25fr 0.9fr 0.85fr;
+  gap: 5px;
+}
+
+.sim-arm-btn {
+  border-radius: 7px;
+  border: 1px solid rgba(34, 197, 94, 0.65);
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 7px 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.sim-arm-btn:hover {
+  filter: brightness(1.1);
+}
+
+.sim-arm-btn.armed {
+  background: linear-gradient(135deg, #dc2626, #b91c1c);
+  border-color: #f87171;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.38);
+}
+
+.sim-ctrl-btn {
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: rgba(30, 41, 59, 0.78);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 5px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  white-space: nowrap;
+}
+
+.sim-ctrl-btn:hover {
+  border-color: var(--border-hi);
+  background: rgba(30, 41, 59, 1);
+}
+
+.sim-ctrl-btn.active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.72);
+  color: #fde68a;
+}
+
+.sim-readout-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sim-read-card {
+  background: rgba(9, 13, 22, 0.68);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.sim-read-card.warn {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.sim-read-card.danger {
+  border-color: rgba(239, 68, 68, 0.8);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.sim-read-lbl {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.sim-read-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.25;
+}
+
+.sim-read-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-motor-telemetry {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 8px;
+  margin-top: 2px;
+}
+
+.sim-m-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sim-m-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sim-m-val {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #cbd5e1;
+}
+
+.sim-scope-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.sim-scope-tabs .seg-btn {
+  font-size: 10px;
+  padding: 4.5px 4px;
+  white-space: nowrap;
+}
+
+.sim-chart-canvas {
+  width: 100%;
+  height: 128px;
+  display: block;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: #070b14;
+}
+
+/* Bottom Mode-2 Dual-Stick & Camera Flight Deck (Zero-Overlap Center Lane) */
+.sim-flight-deck {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 10px;
+  width: max-content;
+  max-width: calc(100vw - 650px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 11px;
+  background: var(--surface-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-hi);
+  border-radius: 13px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.sim-stick-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sim-stick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  padding: 0 2px;
+}
+
+.sim-stick-cap {
+  color: var(--cyan);
+}
+
+.sim-cut-btn {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.sim-cut-btn:hover {
+  background: var(--red);
+  color: #fff;
+}
+
+.sim-stick-pad {
+  width: 118px;
+  height: 118px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.92), rgba(7, 11, 20, 0.98));
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  position: relative;
+  overflow: hidden;
+  cursor: crosshair;
+  flex-shrink: 0;
+}
+
+.sim-deck-center {
+  width: 304px;
+  max-width: calc(100vw - 912px);
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.sim-deck-toprow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sim-deck-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: var(--cyan);
+}
+
+.sim-deck-pill.autopilot {
+  background: rgba(249, 115, 22, 0.18);
+  border-color: rgba(249, 115, 22, 0.55);
+  color: #fdba74;
+}
+
+.sim-cam-group {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  width: 100%;
+  padding: 3px;
+  background: rgba(9, 13, 22, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.sim-cam-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.sim-cam-btn:hover {
+  color: var(--text);
+  background: rgba(30, 41, 59, 0.75);
+}
+
+.sim-cam-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  color: var(--cyan);
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.45);
+}
+
+.sim-deck-hint {
+  font-size: 9.8px;
+  line-height: 1.35;
+  color: rgba(148, 163, 184, 0.88);
+  text-align: center;
+}
+
+/* Single-Row Header Guarantee @ 1280px..1680px (never exceeds --hud-h or overlaps panels/toast!) */
+@media (max-width: 1680px) {
   :root {
     --hud-h: 50px;
   }
   .hud-header {
     gap: 8px;
-    padding: 7px 10px;
+    padding: 6px 10px;
+    max-height: var(--hud-h);
   }
   .brand-titles p {
     display: none;
@@ -1301,12 +2086,13 @@ input[type="range"]::-webkit-slider-thumb {
   }
   .brand-titles h1 {
     font-size: 14px;
+    white-space: nowrap;
   }
   .telemetry-strip {
     gap: 5px;
   }
   .stat-pill {
-    padding: 4px 8px;
+    padding: 4px 7px;
   }
   .stat-label {
     font-size: 9.5px;
@@ -1315,12 +2101,44 @@ input[type="range"]::-webkit-slider-thumb {
     font-size: 11.5px;
   }
   .header-actions {
-    gap: 6px;
+    gap: 5px;
   }
   .btn {
-    padding: 6px 9px;
+    padding: 6px 8.5px;
     font-size: 11.5px;
-    gap: 5px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 1200px) {
+  .telemetry-strip .stat-pill:nth-child(4) {
+    display: none;
+  }
+}
+
+@media (max-width: 1140px) {
+  .sim-panel {
+    bottom: 162px;
+  }
+  .sim-flight-deck {
+    max-width: calc(100vw - 24px);
+  }
+  .sim-deck-center {
+    max-width: 320px;
+  }
+}
+
+@media (max-width: 720px) {
+  .sim-deck-center {
+    min-width: 150px;
+    width: 170px;
+  }
+  .sim-deck-hint {
+    display: none;
+  }
+  .sim-stick-pad {
+    width: 100px;
+    height: 100px;
   }
 }
 
@@ -1328,6 +2146,8 @@ input[type="range"]::-webkit-slider-thumb {
   .telemetry-strip { display: none; }
   .panel { width: 256px; }
   .panel-right { width: 272px; }
+  .sim-panel-left { width: 256px; }
+  .sim-panel-right { width: 264px; }
 }
 
 @media (max-width: 900px) {
@@ -1403,6 +2223,9 @@ input[type="range"]::-webkit-slider-thumb {
   .panel {
     top: calc(8px + var(--hud-h) + 6px);
     bottom: 56px;
+  }
+  .panel.sim-panel {
+    bottom: 12px;
   }
   .panel-body {
     padding: 8px 10px;

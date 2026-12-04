@@ -1,0 +1,294 @@
+import type {
+  BatteryPresetId,
+  BatteryPresetSpec,
+  CustomBatteryConfig,
+  FilamentPresetId,
+  FilamentPresetSpec,
+  MotorPresetId,
+  MotorPresetSpec,
+  PropPresetId,
+  PropPresetSpec,
+} from './types';
+
+// ============================================================================
+// Parametric Component Modification Workbench Catalogs
+// ============================================================================
+
+export const MOTOR_CATALOG: Record<MotorPresetId, MotorPresetSpec> = {
+  '716_coreless': {
+    id: '716_coreless',
+    labelTh: '716 Coreless Brushed (7×16mm • สายเบาประหยัดไฟ)',
+    labelEn: '7×16mm Brushed Light',
+    descTh: 'มอเตอร์แปรงถ่านขนาดจิ๋ว 2.9g/ตัว กินกระแสต่ำ บินนุ่มนานขึ้น แต่แบก Payload หนักไม่ได้',
+    massGramsEach: 2.9,
+    escDeltaGrams: 0.0,
+    maxThrustGramsAt4v2: 21.0,
+    maxAmpsEach: 0.95,
+    maxRpm: 39000,
+    spoolTauSec: 0.019,
+    costThb: 95,
+    canDiaMm: 7.0,
+    canHeightMm: 16.0,
+  },
+  '8520_coreless': {
+    id: '8520_coreless',
+    labelTh: '8520 Coreless Stock (8.5×20mm • มาตรฐานแนะนำ)',
+    labelEn: '8.5×20mm Stock Brushed',
+    descTh: 'มอเตอร์มาตรฐานของ MICRO-X110 แรงยก 31g/ตัว (รวม 124g) สมดุลทั้งราคา น้ำหนัก และ TWR 1.92:1',
+    massGramsEach: 5.0,
+    escDeltaGrams: 0.0,
+    maxThrustGramsAt4v2: 31.0,
+    maxAmpsEach: 1.45,
+    maxRpm: 36000,
+    spoolTauSec: 0.022,
+    costThb: 120,
+    canDiaMm: 8.5,
+    canHeightMm: 20.0,
+  },
+  '8520_race_kv': {
+    id: '8520_race_kv',
+    labelTh: '8520 High-KV Race (8.5×20mm • รอบจัดสายซิ่ง)',
+    labelEn: '8.5×20mm High-KV Race',
+    descTh: 'พันขดลวด KV สูงขึ้น ดันแรงยกแตะ 36.5g/ตัว (รวม 146g) ตอบสนองไว 17ms แต่ดึงกระแสแบตหนักขึ้น',
+    massGramsEach: 5.1,
+    escDeltaGrams: 0.0,
+    maxThrustGramsAt4v2: 36.5,
+    maxAmpsEach: 1.95,
+    maxRpm: 42000,
+    spoolTauSec: 0.017,
+    costThb: 165,
+    canDiaMm: 8.5,
+    canHeightMm: 20.0,
+  },
+  '1020_coreless': {
+    id: '1020_coreless',
+    labelTh: '1020 Heavy-Lift Brushed (10×20mm • แบกของหนัก)',
+    labelEn: '10×20mm Heavy-Lift Brushed',
+    descTh: 'มอเตอร์แปรงถ่านขนาดใหญ่ แรงบิดสูง 46g/ตัว (รวม 184g) แบก TF-Luna + กล้องสบาย แต่ตัวมอเตอร์หนัก 7.4g',
+    massGramsEach: 7.4,
+    escDeltaGrams: 0.0,
+    maxThrustGramsAt4v2: 46.0,
+    maxAmpsEach: 2.45,
+    maxRpm: 33500,
+    spoolTauSec: 0.026,
+    costThb: 210,
+    canDiaMm: 10.0,
+    canHeightMm: 20.0,
+  },
+  '1103_brushless': {
+    id: '1103_brushless',
+    labelTh: '1103 8000KV Brushless + 4-in-1 ESC (อัปเกรดไร้แปรงถ่าน)',
+    labelEn: '1103 8000KV Brushless + 4-in-1 ESC',
+    descTh: 'ชุดขับไร้แปรงถ่านประสิทธิภาพสูง แรงยกพุ่ง 54g/ตัว (รวม 216g) ตอบสนองเฉียบคม 11ms รองรับ Payload เต็มพิกัด',
+    massGramsEach: 4.3,
+    escDeltaGrams: 3.5,
+    maxThrustGramsAt4v2: 54.0,
+    maxAmpsEach: 2.65,
+    maxRpm: 46000,
+    spoolTauSec: 0.011,
+    costThb: 580,
+    canDiaMm: 14.0,
+    canHeightMm: 11.5,
+    isBrushless: true,
+  },
+};
+
+export const MOTOR_PRESET_LIST: MotorPresetSpec[] = [
+  MOTOR_CATALOG['716_coreless'],
+  MOTOR_CATALOG['8520_coreless'],
+  MOTOR_CATALOG['8520_race_kv'],
+  MOTOR_CATALOG['1020_coreless'],
+  MOTOR_CATALOG['1103_brushless'],
+];
+
+export const PROP_CATALOG: Record<PropPresetId, PropPresetSpec> = {
+  '45mm_2blade': {
+    id: '45mm_2blade',
+    labelTh: '45mm 2-Blade (ใบสั้นคล่องตัว • ประหยัดไฟ)',
+    labelEn: '45mm Bi-Blade',
+    descTh: 'ใบพัด 2 แฉกขนาด 45 มม. ลดโมเมนต์ความเฉื่อย กินกระแสน้อยลง 20% แต่แรงยกลดลงเหลือ 84%',
+    diameterMm: 45,
+    blades: 2,
+    massGramsEach: 0.28,
+    thrustMult: 0.84,
+    currentMult: 0.80,
+    dragMult: 0.88,
+    costThb: 35,
+  },
+  '55mm_2blade': {
+    id: '55mm_2blade',
+    labelTh: '55mm 2-Blade Stock (มาตรฐาน • สมดุลที่สุด)',
+    labelEn: '55mm Bi-Blade Stock',
+    descTh: 'ใบพัดมาตรฐานของ MICRO-X110 ขนาด 55 มม. พอดีการ์ดกันใบพัด 360° (ระยะห่างปลายใบ 2.0 มม.)',
+    diameterMm: 55,
+    blades: 2,
+    massGramsEach: 0.40,
+    thrustMult: 1.00,
+    currentMult: 1.00,
+    dragMult: 1.00,
+    costThb: 45,
+  },
+  '55mm_3blade': {
+    id: '55mm_3blade',
+    labelTh: '55mm 3-Blade Grip (ใบ 3 แฉก • เกาะโค้งหนึบ)',
+    labelEn: '55mm Tri-Blade Grip',
+    descTh: 'ใบพัด 3 แฉกขนาด 55 มม. เพิ่มแรงยก +9% และเข้าโค้งเกาะอากาศดีขึ้น ใส่การ์ดเดิมได้แต่กินไฟเพิ่ม +15%',
+    diameterMm: 55,
+    blades: 3,
+    massGramsEach: 0.55,
+    thrustMult: 1.09,
+    currentMult: 1.15,
+    dragMult: 1.08,
+    costThb: 65,
+  },
+  '65mm_2blade': {
+    id: '65mm_2blade',
+    labelTh: '65mm 2-Blade Long-Range (ใบใหญ่แรงยกสูง • ต้องถอดการ์ด!)',
+    labelEn: '65mm Long-Range Bi-Blade',
+    descTh: 'ใบพัดใหญ่ 65 มม. รีดแรงยกเพิ่ม +18% สำหรับเฟรมขยายหรือถอดการ์ด (ชนการ์ด 55 มม. หากไม่ถอดออก!)',
+    diameterMm: 65,
+    blades: 2,
+    massGramsEach: 0.58,
+    thrustMult: 1.18,
+    currentMult: 1.14,
+    dragMult: 1.12,
+    costThb: 55,
+  },
+};
+
+export const PROP_PRESET_LIST: PropPresetSpec[] = [
+  PROP_CATALOG['45mm_2blade'],
+  PROP_CATALOG['55mm_2blade'],
+  PROP_CATALOG['55mm_3blade'],
+  PROP_CATALOG['65mm_2blade'],
+];
+
+export const FILAMENT_CATALOG: Record<FilamentPresetId, FilamentPresetSpec> = {
+  hyper_pla: {
+    id: 'hyper_pla',
+    labelTh: 'Hyper PLA (1.24 g/cm³ • แข็งพิมพ์ง่าย มาตรฐาน)',
+    labelEn: 'Hyper PLA',
+    descTh: 'เส้นพลาสติกมาตรฐานความแข็งตึงสูง พิมพ์หัวฉีด 0.2mm คมกริบแบบไร้ Support น้ำหนักโครงอ้างอิง 100%',
+    densityGcm3: 1.24,
+    massScale: 1.00,
+    colorHex: 0x06b6d4,
+    roughness: 0.34,
+    metalness: 0.06,
+    costThb: 30,
+  },
+  lw_pla: {
+    id: 'lw_pla',
+    labelTh: 'LW-PLA Foaming (0.68 g/cm³ • โฟมเบาพิเศษ -45%)',
+    labelEn: 'LW-PLA Foaming',
+    descTh: 'เส้นพลาสติกขยายตัวแบบโฟมสำหรับอากาศยาน ลดน้ำหนักชิ้นงานพิมพ์ลงถึง 45% เพิ่มเวลาบินและ TWR ทันที',
+    densityGcm3: 0.68,
+    massScale: 0.55,
+    colorHex: 0xf1f5f9,
+    roughness: 0.72,
+    metalness: 0.02,
+    costThb: 55,
+  },
+  petg: {
+    id: 'petg',
+    labelTh: 'PETG Tough (1.27 g/cm³ • เหนียวทนแรงกระแทก)',
+    labelEn: 'PETG Tough',
+    descTh: 'เหนียวให้ตัวได้ดีกว่า PLA ทนแดดและความร้อนมอเตอร์ได้ดีเยี่ยม น้ำหนักเพิ่มขึ้นเล็กน้อย +2.4%',
+    densityGcm3: 1.27,
+    massScale: 1.024,
+    colorHex: 0x3b82f6,
+    roughness: 0.22,
+    metalness: 0.08,
+    costThb: 32,
+  },
+  abs_asa: {
+    id: 'abs_asa',
+    labelTh: 'ABS / ASA Light (1.04 g/cm³ • เบาและทนความร้อนสูง)',
+    labelEn: 'ABS / ASA Light',
+    descTh: 'ความหนาแน่นต่ำกว่า PLA ช่วยลดน้ำหนักโครงสร้างลง ~16% พร้อมทนความร้อนเบ้ามอเตอร์ 8520 สบาย',
+    densityGcm3: 1.04,
+    massScale: 0.839,
+    colorHex: 0xf59e0b,
+    roughness: 0.44,
+    metalness: 0.04,
+    costThb: 38,
+  },
+  pa_cf: {
+    id: 'pa_cf',
+    labelTh: 'PA-CF Carbon Nylon (1.15 g/cm³ • ไนลอนผสมคาร์บอนไฟเบอร์)',
+    labelEn: 'PA-CF Carbon Nylon',
+    descTh: 'เกรดวิศวกรรมผสมเส้นใยคาร์บอน แข็งแกร่งซับแรงสั่นสะเทือนเข้า MPU6050 ได้ดีที่สุด เบากว่า PLA ~7.3%',
+    densityGcm3: 1.15,
+    massScale: 0.927,
+    colorHex: 0x334155,
+    roughness: 0.52,
+    metalness: 0.18,
+    costThb: 85,
+  },
+};
+
+export const FILAMENT_PRESET_LIST: FilamentPresetSpec[] = [
+  FILAMENT_CATALOG.hyper_pla,
+  FILAMENT_CATALOG.lw_pla,
+  FILAMENT_CATALOG.petg,
+  FILAMENT_CATALOG.abs_asa,
+  FILAMENT_CATALOG.pa_cf,
+];
+
+/**
+ * Computes realistic mass, internal resistance (Ohm), and continuous current rating
+ * for a user-configured 1S LiPo / LiHV pack (`batteryId === 'custom_pack'`).
+ */
+export function buildCustomBatterySpec(custom: CustomBatteryConfig): BatteryPresetSpec {
+  const capMah = Math.max(100, Math.min(2000, custom.capacityMah || 500));
+  const cRate = Math.max(1, Math.min(90, custom.cRating || 30));
+  const fullV = custom.fullVolts >= 4.30 ? 4.35 : 4.20;
+  const ah = capMah / 1000;
+
+  // Pouch cell mass model: ~1.4g leads/wrap + ~25g/Ah scaled gently by high-C tab thickness
+  const cMassFactor = 1 + Math.max(0, cRate - 25) * 0.0028;
+  const liHvFactor = fullV > 4.25 ? 1.02 : 1.0;
+  const massGrams = Math.round((1.4 + capMah * 0.0252 * cMassFactor * liHvFactor) * 10) / 10;
+
+  // Internal resistance model: IR ~= 1.60 / (Ah * C), clamped to realistic 1S range
+  const rawIr = 1.60 / Math.max(0.25, ah * cRate);
+  const internalResOhm = Math.round(Math.max(0.028, Math.min(1.15, rawIr)) * 1000) / 1000;
+  const maxContAmps = Math.round(ah * cRate * 10) / 10;
+  const chemLabel = fullV > 4.25 ? 'LiHV 4.35V' : 'LiPo 4.20V';
+  const costThb = Math.round(55 + capMah * 0.11 + cRate * 0.8 + (fullV > 4.25 ? 25 : 0));
+
+  return {
+    id: 'custom_pack',
+    labelTh: `Custom 1S ${Math.round(capMah)}mAh ${Math.round(cRate)}C (${chemLabel})`,
+    descTh: `แบตกำหนดเอง น้ำหนัก ~${massGrams.toFixed(1)}g • ความต้านทานภายใน ${(internalResOhm * 1000).toFixed(0)} mΩ • จ่ายไฟต่อเนื่อง ${maxContAmps.toFixed(1)}A`,
+    capacityMah: capMah,
+    massGrams,
+    internalResOhm,
+    maxContAmps,
+    fullVolts: fullV,
+    costThb,
+    isCustom: true,
+  };
+}
+
+export function getMotorPreset(id: MotorPresetId): MotorPresetSpec {
+  return MOTOR_CATALOG[id] ?? MOTOR_CATALOG['8520_coreless'];
+}
+
+export function getPropPreset(id: PropPresetId): PropPresetSpec {
+  return PROP_CATALOG[id] ?? PROP_CATALOG['55mm_2blade'];
+}
+
+export function getFilamentPreset(id: FilamentPresetId): FilamentPresetSpec {
+  return FILAMENT_CATALOG[id] ?? FILAMENT_CATALOG.hyper_pla;
+}
+
+export function resolveBatteryPreset(
+  batteryId: BatteryPresetId,
+  presets: Record<BatteryPresetId, BatteryPresetSpec>,
+  customBattery?: CustomBatteryConfig,
+): BatteryPresetSpec {
+  if (batteryId === 'custom_pack' && customBattery) {
+    return buildCustomBatterySpec(customBattery);
+  }
+  return presets[batteryId] ?? presets.lipo_550mah_30c;
+}

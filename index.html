@@ -55,6 +55,7 @@
       </div>
 
       <div class="header-actions">
+        <button id="btn-sim-mode" class="btn btn-sim" title="สลับเข้าห้องทดลองบิน 3D SITL 250Hz & จูนเนอร์ PID">🎮 ห้องทดลองบิน</button>
         <button id="btn-print-bed" class="btn btn-secondary" title="สลับดูการจัดวางบนฐานพิมพ์ 3D (รองรับทั้ง 220×220mm และ 256×256mm)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
           ฐานพิมพ์ 3D
@@ -77,6 +78,11 @@
         <button class="icon-btn" id="toggle-left" title="ย่อ/ขยายแผงซ้าย">◀</button>
       </div>
       <div class="panel-body">
+        <!-- Quick Jump CTA into Simulator Parts Lab -->
+        <button id="btn-cad-parts-lab" class="btn btn-sim cad-parts-cta" title="เข้าสู่ห้องทดลองบิน 3D และเปลี่ยนมอเตอร์ ใบพัด ฐานล้อ แบตเตอรี่แบบสดๆ">
+          🔧 แต่งชิ้นส่วน &amp; ทดลองบิน 3D
+        </button>
+
         <!-- Exploded View -->
         <section class="control-block">
           <div class="block-head">
@@ -255,6 +261,419 @@
         <button class="cam-btn" data-cam="close">ซูมวงจร & ร่องสาย</button>
       </div>
       <div class="controls-hint">ลากซ้าย: หมุน • ลากขวา: เลื่อน • สกรอลล์: ซูม • คลิกชิ้นส่วน: ดูสเปก CAD • Esc: ปิด/ยกเลิก • R: รีเซ็ตมุมกล้อง • E: แยกชิ้น • Space: Auto Hover</div>
+    </footer>
+
+    <!-- Full-Viewport Fighter / Betaflight FPV OSD Canvas -->
+    <canvas id="sim-fpv-hud" class="sim-fpv-hud" style="display:none;"></canvas>
+
+    <!-- Left Simulator Experiment & Parametric Component Workbench Dock (Hidden in CAD Mode) -->
+    <aside class="panel sim-panel sim-panel-left" id="sim-panel-left" style="display:none;">
+      <div class="panel-header">
+        <span>🧪 ห้องทดลองบิน &amp; แต่งชิ้นส่วน SITL</span>
+        <button class="icon-btn" id="toggle-sim-left" title="ย่อ/ขยายแผงทดลองซ้าย">◀</button>
+      </div>
+      <div class="sim-wb-tabs" id="sim-wb-tabs" role="tablist">
+        <button class="sim-wb-tab active" data-sim-tab="tab-sim-scenarios" role="tab">🧪 ทดลองบิน</button>
+        <button class="sim-wb-tab" data-sim-tab="tab-sim-parts" role="tab">🔧 แต่งชิ้นส่วน</button>
+        <button class="sim-wb-tab" data-sim-tab="tab-sim-fc" role="tab">🎛 จูน PID</button>
+      </div>
+      <div class="panel-body sim-panel-body">
+        <!-- TAB 1: Scenarios + Wind & Fault Injection Lab -->
+        <div class="sim-wb-pane active" id="tab-sim-scenarios">
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <span>6 การทดลองสำเร็จรูป</span>
+              <span id="sim-scenario-badge" class="mono-val">ฝึกบินจริง</span>
+            </div>
+            <div id="sim-scenario-list" class="sim-scenario-list">
+              <button class="sim-scen-btn active" data-scenario="free_flight">
+                <span class="scen-idx">1</span>
+                <span class="scen-title">บินอิสระ Mode-2 (Free Flight)</span>
+              </button>
+              <button class="sim-scen-btn" data-scenario="pid_step_10deg">
+                <span class="scen-idx">2</span>
+                <span class="scen-title">จูน PID สัญญาณขั้นบันได +10°</span>
+              </button>
+              <button class="sim-scen-btn" data-scenario="vl53l0x_terrain">
+                <span class="scen-idx">3</span>
+                <span class="scen-title">เลเซอร์ไต่แท่นต่างระดับ VL53L0X</span>
+              </button>
+              <button class="sim-scen-btn" data-scenario="tfluna_wall_brake">
+                <span class="scen-idx">4</span>
+                <span class="scen-title">เบรกกันชนกำแพง TF-Luna LiDAR</span>
+              </button>
+              <button class="sim-scen-btn" data-scenario="battery_shootout">
+                <span class="scen-idx">5</span>
+                <span class="scen-title">พิสูจน์ไฟตก 402030 vs 550mAh</span>
+              </button>
+              <button class="sim-scen-btn" data-scenario="wind_and_faults">
+                <span class="scen-idx">6</span>
+                <span class="scen-title">ต้านลมกระโชก &amp; จำลองอาการเสีย</span>
+              </button>
+            </div>
+            <label class="sim-check-row" for="sim-chk-preserve-hw">
+              <input id="sim-chk-preserve-hw" type="checkbox" />
+              <span>คงสเปกชิ้นส่วนที่แต่งไว้เมื่อสลับการทดลอง</span>
+            </label>
+            <div class="sim-scenario-status">
+              <p id="sim-scenario-desc" class="sim-scen-desc">ทดลองบินโดรน MICRO-X110 แบบ Manual Angle-Mode ด้วยแบต 1S 550mAh 30C บินลอดห่วงนีออนและสลับมุมกล้อง Chase / FPV ได้อิสระ</p>
+              <div id="sim-scenario-phase" class="sim-phase-pill">พร้อมบิน — กด ARM MOTORS หรือ Space</div>
+              <div class="sim-scen-actions">
+                <button id="sim-btn-restart-scen" class="mini-pill-btn">▶ เริ่มซ้ำ</button>
+                <button id="sim-btn-swap-bat" class="btn-swap-bat" style="display:none;">🔄 สลับแบต 402030 ↔ LiPo 550mAh</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <span>ลมกระโชก &amp; จำลองอาการเสีย (Wind &amp; Faults)</span>
+            </div>
+            <div class="sim-pid-grid">
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="sim-wind-speed">ความเร็วลมข้าง</label>
+                  <span id="sim-val-wind" class="mono-val">0.0 m/s</span>
+                </div>
+                <input id="sim-wind-speed" type="range" min="0" max="4.0" step="0.1" value="0" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="sim-wind-gust">ลมกรรโชก (Gust)</label>
+                  <span id="sim-val-gust" class="mono-val">0%</span>
+                </div>
+                <input id="sim-wind-gust" type="range" min="0" max="100" step="5" value="0" />
+              </div>
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="sim-m1-health">กำลังมอเตอร์ M1 (หน้าซ้าย CW)</label>
+                <span id="sim-val-m1" class="mono-val">100%</span>
+              </div>
+              <input id="sim-m1-health" type="range" min="40" max="100" step="5" value="100" />
+            </div>
+            <div class="toggle-grid">
+              <button id="sim-btn-poke" class="chip">👆 ดีดทดสอบแรงกวน (G)</button>
+              <button id="sim-tog-imufault" class="chip danger-chip">⚠ จำลองสาย I2C หลุด</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: Parametric Component Modification Workbench (Parts Lab) -->
+        <div class="sim-wb-pane" id="tab-sim-parts">
+          <!-- Motors & Propellers -->
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <label for="sim-motor-select">มอเตอร์ &amp; ใบพัด (Propulsion)</label>
+            </div>
+            <select id="sim-motor-select" class="sim-select"></select>
+            <div id="sim-motor-desc" class="sim-micro-note">5.0g/ตัว • แรงยก 31g • 1.45A • Spool 22ms</div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="sim-thrust-trim">ปรับแรงยกมอเตอร์ (Thrust Trim)</label>
+                <span id="sim-val-thrust-trim" class="mono-val">100%</span>
+              </div>
+              <input id="sim-thrust-trim" type="range" min="70" max="140" step="2" value="100" />
+            </div>
+
+            <select id="sim-prop-select" class="sim-select"></select>
+            <div id="sim-prop-clearance" class="sim-clearance-pill ok">✓ ระยะห่างปลายใบ +22.8 mm • ปลอดภัย</div>
+          </section>
+
+          <!-- Airframe & 3D Filament Material -->
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <span>โครงเฟรม &amp; วัสดุพิมพ์ 3D</span>
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="sim-wheelbase">ระยะฐานล้อ (Wheelbase)</label>
+                <span id="sim-val-wheelbase" class="mono-val">110 mm</span>
+              </div>
+              <input id="sim-wheelbase" type="range" min="95" max="140" step="1" value="110" />
+            </div>
+            <select id="sim-filament-select" class="sim-select"></select>
+            <div id="sim-filament-desc" class="sim-micro-note">Hyper PLA • 1.24 g/cm³ • น้ำหนักโครง 100%</div>
+            <button id="sim-tog-guards" class="chip full-span active">การ์ดใบพัด 360° (+6.4g • กันชนขอบสนาม)</button>
+          </section>
+
+          <!-- Battery Pack & Customizer -->
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <label for="sim-battery">แบตเตอรี่ &amp; Custom Pack</label>
+            </div>
+            <select id="sim-battery" class="sim-select"></select>
+            <div id="sim-battery-desc" class="sim-micro-note">R_int 0.095Ω • จ่ายต่อเนื่อง 16.5A • แบต 15.5g</div>
+
+            <div id="sim-custom-bat-box" class="sim-custom-bat-box" style="display:none;">
+              <div class="sim-pid-grid">
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="sim-custom-mah">ความจุ (mAh)</label>
+                    <span id="sim-val-custom-mah" class="mono-val">500 mAh</span>
+                  </div>
+                  <input id="sim-custom-mah" type="range" min="150" max="1200" step="50" value="500" />
+                </div>
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="sim-custom-crate">C-Rating</label>
+                    <span id="sim-val-custom-crate" class="mono-val">35 C</span>
+                  </div>
+                  <input id="sim-custom-crate" type="range" min="5" max="60" step="5" value="35" />
+                </div>
+              </div>
+              <div class="segmented">
+                <button id="sim-chem-lipo" class="seg-btn sim-chem-btn active" data-volts="4.20">LiPo 4.20V</button>
+                <button id="sim-chem-lihv" class="seg-btn sim-chem-btn" data-volts="4.35">LiHV 4.35V</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Modular Roof Payload & Camera Tilt -->
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <label for="sim-payload-select">โมดูลบนหลังคา &amp; มุมกล้อง</label>
+            </div>
+            <select id="sim-payload-select" class="sim-select">
+              <option value="none">ไม่ติดเสริม (ลำเปล่ามาตรฐาน)</option>
+              <option value="camera">Part 5A • กล้อง Nano FPV 14mm (+5.2g)</option>
+              <option value="lidar">Part 5B • TF-Luna LiDAR กันชนหน้า (+7.9g)</option>
+              <option value="deck">Part 5C • ฐานอเนกประสงค์ M2 Grid (+1.0g)</option>
+            </select>
+            <div class="slider-item" id="sim-cam-tilt-row">
+              <div class="slider-meta">
+                <label for="sim-cam-tilt">มุมเงยกล้อง FPV (Tilt)</label>
+                <span id="sim-val-cam-tilt" class="mono-val">12°</span>
+              </div>
+              <input id="sim-cam-tilt" type="range" min="0" max="30" step="1" value="12" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="sim-extra-payload">น้ำหนักบรรทุกเสริม (Payload)</label>
+                <span id="sim-val-payload" class="mono-val">+0.0 g</span>
+              </div>
+              <input id="sim-extra-payload" type="range" min="0" max="35" step="0.5" value="0" />
+            </div>
+          </section>
+
+          <!-- Live Build Summary & Export Card -->
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <span>สรุปสมรรถนะลำที่แต่ง (Build Summary)</span>
+            </div>
+            <div id="sim-mass-summary" class="sim-mass-pill">น้ำหนักรวม 64.7g / 80g MTOW • TWR 1.92:1</div>
+            <div class="sim-summary-grid">
+              <div class="sim-sum-item">
+                <span>แรงยกรวมสูงสุด</span>
+                <strong id="sim-sum-thrust">124.0 g</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>คันเร่งลอยตัว</span>
+                <strong id="sim-sum-hover">49%</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>เวลาบินโดยประมาณ</span>
+                <strong id="sim-sum-flight">~6.2 นาที</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>งบประเมิน DIY</span>
+                <strong id="sim-sum-cost">฿480</strong>
+              </div>
+            </div>
+            <div class="sim-pid-actions">
+              <button id="sim-btn-export-build" class="sim-act-btn cyan-btn">💾 คัดลอกสเปก JSON</button>
+              <button id="sim-btn-reset-build" class="sim-act-btn">↺ คืนสเปกโรงงาน</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 3: SITL Sensors & Firmware-Exact PID Tuner -->
+        <div class="sim-wb-pane" id="tab-sim-fc">
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <span>เซนเซอร์ &amp; ระบบช่วยบิน SITL</span>
+            </div>
+            <div class="toggle-grid">
+              <button id="sim-tog-tof" class="chip">VL53L0X รักษาระดับ</button>
+              <button id="sim-tog-tfluna" class="chip">TF-Luna เบรกกันชน</button>
+              <button id="sim-tog-airmode" class="chip active">Airmode-lite</button>
+              <button id="sim-tog-vbatcomp" class="chip active">ชดเชยไฟแบต VBAT</button>
+            </div>
+            <div class="slider-item" id="sim-alt-row">
+              <div class="slider-meta">
+                <label for="sim-alt-target">เป้าหมายรักษาระดับ VL53L0X</label>
+                <span id="sim-val-alt-target" class="mono-val">50 cm</span>
+              </div>
+              <input id="sim-alt-target" type="range" min="25" max="140" step="5" value="50" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="sim-brake-dist">ระยะเบรกอัตโนมัติ TF-Luna</label>
+                <span id="sim-val-brake-dist" class="mono-val">65 cm</span>
+              </div>
+              <input id="sim-brake-dist" type="range" min="30" max="120" step="5" value="65" />
+            </div>
+          </section>
+
+          <section class="control-block sim-block">
+            <div class="block-head">
+              <span>จูนเนอร์ PID (ตรงกับเฟิร์มแวร์ XIAO C3)</span>
+            </div>
+            <div class="sim-pid-grid">
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="sim-pid-kp">Roll/Pitch Kp</label>
+                  <span id="sim-val-kp" class="mono-val">1.65</span>
+                </div>
+                <input id="sim-pid-kp" type="range" min="0" max="6.0" step="0.05" value="1.65" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="sim-pid-ki">Roll/Pitch Ki</label>
+                  <span id="sim-val-ki" class="mono-val">0.04</span>
+                </div>
+                <input id="sim-pid-ki" type="range" min="0" max="0.50" step="0.01" value="0.04" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="sim-pid-kd">Roll/Pitch Kd</label>
+                  <span id="sim-val-kd" class="mono-val">0.24</span>
+                </div>
+                <input id="sim-pid-kd" type="range" min="0" max="1.20" step="0.01" value="0.24" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="sim-pid-yaw-kp">Yaw Kp</label>
+                  <span id="sim-val-yaw-kp" class="mono-val">1.40</span>
+                </div>
+                <input id="sim-pid-yaw-kp" type="range" min="0" max="5.0" step="0.05" value="1.40" />
+              </div>
+            </div>
+            <div class="sim-pid-actions">
+              <button id="sim-btn-step10" class="sim-act-btn accent">⚡ ยิง Step +10°</button>
+              <button id="sim-btn-pid-reset" class="sim-act-btn">↺ ค่าเริ่มต้น PID</button>
+              <button id="sim-btn-copy-pid" class="sim-act-btn cyan-btn full-row">📋 คัดลอกใส่ pid.h</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Simulator Telemetry & 60fps Oscilloscope Panel (Hidden in CAD Mode) -->
+    <aside class="panel sim-panel sim-panel-right" id="sim-panel-right" style="display:none;">
+      <div class="panel-header">
+        <span>📡 เทเลเมทรีสด & ออสซิลโลสโคป</span>
+        <button class="icon-btn" id="toggle-sim-right" title="ย่อ/ขยายแผงขวา">▶</button>
+      </div>
+      <div class="panel-body sim-panel-body">
+        <!-- Primary Flight Controls & Arm/Failsafe Status -->
+        <section class="control-block sim-block">
+          <div id="sim-status-badge" class="sim-status-badge disarmed">DISARMED • ตัดมอเตอร์ปลอดภัย</div>
+          <div class="sim-primary-btns">
+            <button id="sim-btn-arm" class="sim-arm-btn">ARM MOTORS</button>
+            <button id="sim-btn-reset" class="sim-ctrl-btn" title="รีเซ็ตโดรนกลับแท่นปล่อย (R)">↺ รีเซ็ต (R)</button>
+            <button id="sim-btn-pause" class="sim-ctrl-btn" title="พัก/เล่นต่อการจำลองฟิสิกส์ (P)">⏸ พัก (P)</button>
+          </div>
+        </section>
+
+        <!-- Live Digital Readouts Grid + 4 Motor Thrust Bars -->
+        <section class="control-block sim-block">
+          <div class="sim-readout-grid">
+            <div id="sim-card-vbat" class="sim-read-card">
+              <span class="sim-read-lbl">VBAT Loaded</span>
+              <strong id="sim-read-vbat" class="sim-read-val green">4.11 V</strong>
+              <span id="sim-read-vbat-sub" class="sim-read-sub">0.11 A • SoC 95%</span>
+            </div>
+            <div id="sim-card-agl" class="sim-read-card">
+              <span class="sim-read-lbl">ความสูง AGL</span>
+              <strong id="sim-read-agl" class="sim-read-val cyan">0.0 cm</strong>
+              <span id="sim-read-agl-sub" class="sim-read-sub">ToF ปิด • LiDAR ปิด</span>
+            </div>
+            <div class="sim-read-card">
+              <span class="sim-read-lbl">ความเร็วรวม</span>
+              <strong id="sim-read-speed" class="sim-read-val">0.00 m/s</strong>
+              <span id="sim-read-speed-sub" class="sim-read-sub">TWR 1.92:1 • 64.7g</span>
+            </div>
+            <div class="sim-read-card">
+              <span class="sim-read-lbl">มุมลำ R / P / Y</span>
+              <strong id="sim-read-rpy" class="sim-read-val">0.0° / 0.0°</strong>
+              <span id="sim-read-yaw-sub" class="sim-read-sub">Yaw +0° • 250Hz</span>
+            </div>
+          </div>
+
+          <div id="sim-read-endurance" class="sim-endurance-strip">Hover 49% • บิน ~6.2 นาที • 8520 + 55×2B</div>
+
+          <div class="sim-motor-telemetry">
+            <div class="sim-m-row">
+              <div class="sim-m-meta"><span class="m-tag cw">M1</span><span id="sim-txt-m1" class="sim-m-val">0% • 0.0g</span></div>
+              <div class="bar-track"><div id="sim-bar-m1" class="bar-fill cw"></div></div>
+            </div>
+            <div class="sim-m-row">
+              <div class="sim-m-meta"><span class="m-tag ccw">M2</span><span id="sim-txt-m2" class="sim-m-val">0% • 0.0g</span></div>
+              <div class="bar-track"><div id="sim-bar-m2" class="bar-fill ccw"></div></div>
+            </div>
+            <div class="sim-m-row">
+              <div class="sim-m-meta"><span class="m-tag ccw">M3</span><span id="sim-txt-m3" class="sim-m-val">0% • 0.0g</span></div>
+              <div class="bar-track"><div id="sim-bar-m3" class="bar-fill ccw"></div></div>
+            </div>
+            <div class="sim-m-row">
+              <div class="sim-m-meta"><span class="m-tag cw">M4</span><span id="sim-txt-m4" class="sim-m-val">0% • 0.0g</span></div>
+              <div class="bar-track"><div id="sim-bar-m4" class="bar-fill cw"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 60fps Engineering Oscilloscope Card -->
+        <section class="control-block sim-block">
+          <div class="segmented sim-scope-tabs">
+            <button class="seg-btn sim-chart-tab active" data-chart="attitude">PID & มุมเอียง</button>
+            <button class="seg-btn sim-chart-tab" data-chart="battery">ไฟแบตตก VBAT</button>
+            <button class="seg-btn sim-chart-tab" data-chart="sensors">เซนเซอร์ระยะ</button>
+          </div>
+          <canvas id="sim-chart-canvas" class="sim-chart-canvas" width="300" height="128"></canvas>
+          <div id="sim-step-summary" class="sim-micro-note">กราฟ 8 วินาที (30Hz) • กด ⚡ ยิง Step +10° เพื่อวัด Overshoot & Settling Time</div>
+          <div class="toggle-grid">
+            <button id="sim-tog-vectors" class="chip active">เวกเตอร์แรงยก 3D</button>
+            <button id="sim-tog-osd" class="chip">OSD บนจอ</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Bottom Mode-2 Dual-Stick & Camera Flight Deck (Zero-Overlap Center Lane) -->
+    <footer id="sim-flight-deck" class="sim-flight-deck" style="display:none;">
+      <div class="sim-stick-col">
+        <div class="sim-stick-head">
+          <span>THR + YAW</span>
+          <button id="sim-btn-cut-thr" class="sim-cut-btn" title="ตัดคันเร่ง 0% ทันที (ปุ่ม X)">0%</button>
+        </div>
+        <div id="sim-stick-left" class="sim-stick-pad"></div>
+      </div>
+
+      <div class="sim-deck-center">
+        <div class="sim-deck-toprow">
+          <span id="sim-deck-mode-pill" class="sim-deck-pill">MANUAL MODE-2</span>
+          <button id="sim-btn-resume-auto" class="mini-pill-btn" style="display:none;">🤖 คืน Autopilot</button>
+        </div>
+        <div class="sim-cam-group">
+          <button class="sim-cam-btn active" data-sim-cam="chase" title="กล้องไล่ตามหลังโดรน (C)">Chase</button>
+          <button class="sim-cam-btn" data-sim-cam="fpv" title="กล้องมุมมองนักบิน FPV 72° + OSD (C)">FPV</button>
+          <button class="sim-cam-btn" data-sim-cam="tripod" title="กล้องขาตั้งผู้สังเกตการณ์ (C)">Tripod</button>
+          <button class="sim-cam-btn" data-sim-cam="orbit" title="หมุน/ซูมกล้องรอบโดรนอิสระ (C)">Orbit</button>
+        </div>
+        <div id="sim-gamepad-hint" class="sim-deck-hint">
+          W/S คันเร่ง • X ตัด 0% • A/D หมุน • ลูกศร เอียงลำ • Space Arm • R รีเซ็ต • C กล้อง
+        </div>
+      </div>
+
+      <div class="sim-stick-col">
+        <div class="sim-stick-head">
+          <span>PITCH + ROLL</span>
+          <span class="sim-stick-cap">±22°</span>
+        </div>
+        <div id="sim-stick-right" class="sim-stick-pad"></div>
+      </div>
     </footer>
 
     <!-- Hover Tooltip -->
