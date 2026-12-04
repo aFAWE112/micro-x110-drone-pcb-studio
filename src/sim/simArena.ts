@@ -9,9 +9,10 @@ import type {
 // ---------------------------------------------------------------------------
 // Physical & Geometric Constants (1 Three.js unit = 1 mm, Y-Up)
 // ---------------------------------------------------------------------------
-const LAB_FLOOR_SIZE_MM = 6000;
-const ROOM_HALF_BOUND_MM = 2850;
-const ROOM_WALL_HEIGHT_MM = 2400;
+const LAB_FLOOR_SIZE_MM = 20000; // 20m × 20m primary outdoor flight field
+const OUTER_TERRAIN_SIZE_MM = 56000; // 56m × 56m surrounding twilight horizon apron
+const ROOM_HALF_BOUND_MM = 9800; // ±9.8m flyable geofence perimeter (19.6m × 19.6m)
+const ROOM_WALL_HEIGHT_MM = 8000; // 8.0m open-sky airspace ceiling
 
 // Raised Terrain Step Platform: 800 × 400 × 900 mm centered at (0, 200, -1100)
 const STEP_HALF_X_MM = 400;
@@ -30,7 +31,7 @@ const WALL_HALF_Z_MM = WALL_THICKNESS_MM / 2; // 60
 const WALL_DEFAULT_FRONT_Z_MM = -2190; // Center Z = -2250, Front face = -2190
 const WALL_CLOSE_FRONT_Z_MM = -1150;   // Center Z = -1210, Front face = -1150
 
-// 2 Glowing Neon FPV Race Gates / Hoops (Ø 620 mm -> R = 310 mm)
+// 6 Glowing Neon FPV Race Gates / Hoops spread across the 20m × 20m outdoor field
 interface RaceGateSpec {
   id: string;
   x: number;
@@ -46,25 +47,69 @@ interface RaceGateSpec {
 const RACE_GATES: readonly RaceGateSpec[] = [
   {
     id: 'GATE 01',
-    x: -950,
-    y: 650,
-    z: -900,
-    radiusMm: 310,
-    tubeRadiusMm: 16,
-    standRadiusMm: 22,
+    x: -1450,
+    y: 780,
+    z: -1350,
+    radiusMm: 380,
+    tubeRadiusMm: 18,
+    standRadiusMm: 24,
     colorHex: 0x06b6d4,
     accentCss: '#22d3ee',
   },
   {
     id: 'GATE 02',
-    x: 950,
-    y: 750,
-    z: -1400,
-    radiusMm: 310,
-    tubeRadiusMm: 16,
-    standRadiusMm: 22,
+    x: 1550,
+    y: 920,
+    z: -2100,
+    radiusMm: 380,
+    tubeRadiusMm: 18,
+    standRadiusMm: 24,
     colorHex: 0xf97316,
     accentCss: '#fb923c',
+  },
+  {
+    id: 'GATE 03',
+    x: 3800,
+    y: 1450,
+    z: -4200,
+    radiusMm: 480,
+    tubeRadiusMm: 22,
+    standRadiusMm: 28,
+    colorHex: 0x10b981,
+    accentCss: '#34d399',
+  },
+  {
+    id: 'GATE 04',
+    x: -2400,
+    y: 1800,
+    z: -5600,
+    radiusMm: 520,
+    tubeRadiusMm: 24,
+    standRadiusMm: 28,
+    colorHex: 0xa855f7,
+    accentCss: '#c084fc',
+  },
+  {
+    id: 'GATE 05',
+    x: -5200,
+    y: 1150,
+    z: -1400,
+    radiusMm: 460,
+    tubeRadiusMm: 20,
+    standRadiusMm: 26,
+    colorHex: 0x38bdf8,
+    accentCss: '#7dd3fc',
+  },
+  {
+    id: 'GATE 06',
+    x: 4600,
+    y: 1100,
+    z: 2800,
+    radiusMm: 460,
+    tubeRadiusMm: 20,
+    standRadiusMm: 26,
+    colorHex: 0xf59e0b,
+    accentCss: '#fbbf24',
   },
 ];
 
@@ -87,16 +132,16 @@ const FPV_PIVOT_Z_MM = -2.6;
 const FPV_LENS_OFFSET_MM = 11.4;
 const FPV_TILT_RAD = THREE.MathUtils.degToRad(DEFAULT_FPV_TILT_DEG); // Default +12° nose-up camera tilt
 
-const TRAIL_CAPACITY = 320;
-const WIND_STREAMER_COUNT = 48;
+const TRAIL_CAPACITY = 600;
+const WIND_STREAMER_COUNT = 96;
 
-const DEFAULT_FOV_DEG = 38;
+const DEFAULT_FOV_DEG = 44; // Wide spacious outdoor field view in Chase / Tripod / Orbit
 const FPV_FOV_DEG = 72;
 const DEFAULT_NEAR_MM = 0.5;
 const FPV_NEAR_MM = 2.2;
-const SIM_FAR_MM = 10000;
+const SIM_FAR_MM = 42000;
 
-const TRIPOD_POS = new THREE.Vector3(0, 950, 1150);
+const TRIPOD_POS = new THREE.Vector3(0, 1450, 2200);
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 
@@ -347,6 +392,7 @@ export class SimArena {
   readonly worldQuery: ArenaWorldQuery;
   showVectors: boolean;
   closeWallMode: boolean;
+  openFieldMode: boolean;
 
   private readonly _ownedGeometries: THREE.BufferGeometry[] = [];
   private readonly _ownedMaterials: THREE.Material[] = [];
@@ -441,6 +487,7 @@ export class SimArena {
 
     this.showVectors = true;
     this.closeWallMode = false;
+    this.openFieldMode = false;
 
     // 1. Build Static Indoor Flight Test Lab Environment
     this._buildLabFloorAndPerimeter();
@@ -551,13 +598,32 @@ export class SimArena {
   /**
    * Moves the LiDAR Obstacle Test Wall closer (`z = -1150 mm` front face) and hides the
    * raised Step Platform when running the dedicated `tfluna_wall_brake` scenario, or restores
-   * normal arena layout (`z = -2190 mm` wall front face + active `400 mm` Step Platform).
+   * center-lane lab layout (`z = -2190 mm` wall front face + active `400 mm` Step Platform).
    */
   setCloseWallMode(close: boolean): void {
     this.closeWallMode = close;
+    this.openFieldMode = false;
     const frontZ = close ? WALL_CLOSE_FRONT_Z_MM : WALL_DEFAULT_FRONT_Z_MM;
     this._wallAssemblyGroup.position.set(0, 0, frontZ);
+    this._stepPlatformGroup.position.set(0, 0, 0);
     this._stepPlatformGroup.visible = !close;
+  }
+
+  /**
+   * Opens up the central North (-Z) runway across the 20m × 20m outdoor field by shifting the
+   * +40cm Step Platform & TF-Luna Obstacle Wall off to dedicated side test bays so Free Flight,
+   * PID Step, Battery Shootout, and Wind labs enjoy an unobstructed horizon & FPV gate course.
+   */
+  setOpenFieldLayout(open: boolean): void {
+    this.openFieldMode = open;
+    if (open) {
+      this.closeWallMode = false;
+      this._stepPlatformGroup.visible = true;
+      this._stepPlatformGroup.position.set(2800, 0, -2400);
+      this._wallAssemblyGroup.position.set(-3400, 0, -4200);
+    } else {
+      this.setCloseWallMode(this.closeWallMode);
+    }
   }
 
   setShowVectors(show: boolean): void {
@@ -621,28 +687,117 @@ export class SimArena {
   }
 
   // -------------------------------------------------------------------------
-  // Section 1: 3D Indoor Flight Test Lab Construction
+  // Section 1: 3D Outdoor Flight Field Construction
   // -------------------------------------------------------------------------
-  private _getActiveWallMinMaxZ(): [number, number] {
-    const frontZ = this.closeWallMode ? WALL_CLOSE_FRONT_Z_MM : WALL_DEFAULT_FRONT_Z_MM;
-    return [frontZ - WALL_THICKNESS_MM, frontZ];
+  private _getActiveWallBounds(): [number, number, number, number] {
+    const wx = this.openFieldMode ? -3400 : 0;
+    const frontZ = this.openFieldMode
+      ? -4200
+      : this.closeWallMode
+        ? WALL_CLOSE_FRONT_Z_MM
+        : WALL_DEFAULT_FRONT_Z_MM;
+    return [wx - WALL_HALF_X_MM, wx + WALL_HALF_X_MM, frontZ - WALL_THICKNESS_MM, frontZ];
+  }
+
+  private _getActiveStepBounds(): [number, number, number, number] {
+    const ox = this.openFieldMode ? 2800 : 0;
+    const oz = this.openFieldMode ? -2400 : 0;
+    return [ox - STEP_HALF_X_MM, ox + STEP_HALF_X_MM, STEP_MIN_Z_MM + oz, STEP_MAX_Z_MM + oz];
   }
 
   private _buildLabFloorAndPerimeter(): void {
     const floorRoot = new THREE.Group();
-    floorRoot.name = 'ArenaLabFloor';
+    floorRoot.name = 'ArenaOutdoorFlightField';
 
-    // Procedural dark anti-static engineering mat tile texture (repeats 12×12 = 500mm tiles)
+    // 1. Outdoor Twilight-Dusk Sky Dome (32m radius) for open-air spatial depth
+    const skyTex = this._trackTex(
+      createCanvasTex(512, 256, (ctx, w, h) => {
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0.0, '#040812');
+        grad.addColorStop(0.32, '#0a162b');
+        grad.addColorStop(0.47, '#162f52');
+        grad.addColorStop(0.51, '#1e4266');
+        grad.addColorStop(0.55, '#0d1a2e');
+        grad.addColorStop(1.0, '#070d18');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle horizon glow band
+        const hzGrad = ctx.createLinearGradient(0, h * 0.44, 0, h * 0.54);
+        hzGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        hzGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.16)');
+        hzGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = hzGrad;
+        ctx.fillRect(0, h * 0.44, w, h * 0.1);
+
+        // Soft upper-hemisphere star specks
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+        for (let i = 0; i < 65; i++) {
+          const sx = ((Math.sin(i * 127.1 + 1.3) * 43758.5453) % 1 + 1) % 1;
+          const sy = ((Math.sin(i * 311.7 + 4.9) * 29432.1731) % 1 + 1) % 1;
+          const r = 0.7 + (i % 3) * 0.4;
+          ctx.beginPath();
+          ctx.arc(sx * w, sy * h * 0.38, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      })
+    );
+    const skyGeo = this._trackGeo(new THREE.SphereGeometry(32000, 32, 16));
+    const skyMat = this._trackMat(
+      new THREE.MeshBasicMaterial({
+        map: skyTex,
+        color: skyTex ? 0xffffff : 0x0d1b30,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+      })
+    );
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    skyDome.position.y = 0;
+    floorRoot.add(skyDome);
+
+    // 2. Surrounding 56m × 56m Open-Field Outer Apron (blends into distance fog)
+    const apronTex = this._trackTex(
+      createCanvasTex(
+        256,
+        256,
+        (ctx, w, h) => {
+          ctx.fillStyle = '#091418';
+          ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.09)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(1, 1, w - 2, h - 2);
+        },
+        [28, 28]
+      )
+    );
+    const apronGeo = this._trackGeo(
+      new THREE.PlaneGeometry(OUTER_TERRAIN_SIZE_MM, OUTER_TERRAIN_SIZE_MM)
+    );
+    apronGeo.rotateX(-Math.PI / 2);
+    const apronMat = this._trackMat(
+      new THREE.MeshStandardMaterial({
+        color: apronTex ? 0xffffff : 0x091418,
+        map: apronTex,
+        roughness: 0.96,
+        metalness: 0.04,
+      })
+    );
+    const apronMesh = new THREE.Mesh(apronGeo, apronMat);
+    apronMesh.position.y = -3.0;
+    floorRoot.add(apronMesh);
+
+    // 3. Primary 20m × 20m Outdoor Flight Field Surface (20×20 = 1.0m major tiles, 200mm sub-grid)
     const matTex = this._trackTex(
       createCanvasTex(
         256,
         256,
         (ctx, w, h) => {
-          ctx.fillStyle = '#0a101d';
+          ctx.fillStyle = '#0b1521';
           ctx.fillRect(0, 0, w, h);
 
-          // Subtle micro-grid inside each 500mm tile (5×5 = 100mm sub-divisions)
-          ctx.strokeStyle = 'rgba(30, 58, 95, 0.28)';
+          // Subtle outdoor turf/tarmac micro-grid inside each 1.0m tile (5×5 = 200mm sub-divisions)
+          ctx.strokeStyle = 'rgba(20, 83, 95, 0.25)';
           ctx.lineWidth = 1;
           const step = w / 5;
           for (let i = 1; i < 5; i++) {
@@ -657,13 +812,13 @@ export class SimArena {
             ctx.stroke();
           }
 
-          // Crisp 500mm major tile border
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+          // Crisp 1.0m major field tile border
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
           ctx.lineWidth = 2;
           ctx.strokeRect(1, 1, w - 2, h - 2);
 
           // Corner calibration crosshair ticks
-          ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.36)';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(0, 12);
@@ -671,7 +826,7 @@ export class SimArena {
           ctx.lineTo(12, 0);
           ctx.stroke();
         },
-        [12, 12]
+        [20, 20]
       )
     );
 
@@ -681,10 +836,10 @@ export class SimArena {
     floorGeo.rotateX(-Math.PI / 2);
     const floorMat = this._trackMat(
       new THREE.MeshStandardMaterial({
-        color: matTex ? 0xffffff : 0x0b1220,
+        color: matTex ? 0xffffff : 0x0b1521,
         map: matTex,
-        roughness: 0.86,
-        metalness: 0.14,
+        roughness: 0.88,
+        metalness: 0.1,
       })
     );
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
@@ -692,16 +847,16 @@ export class SimArena {
     floorMesh.receiveShadow = true;
     floorRoot.add(floorMesh);
 
-    // 500 mm (0.5m) Major Engineering Grid across 6000 × 6000 mm
-    const majorGrid = new THREE.GridHelper(6000, 12, 0x0ea5e9, 0x1e3a5f);
+    // 1.0 m Major Outdoor Field Grid across 20000 × 20000 mm
+    const majorGrid = new THREE.GridHelper(LAB_FLOOR_SIZE_MM, 20, 0x0ea5e9, 0x16324f);
     majorGrid.position.y = 0.4;
-    this._styleGridHelper(majorGrid, 0.52);
+    this._styleGridHelper(majorGrid, 0.46);
     floorRoot.add(majorGrid);
 
-    // 100 mm Center Precision Grid (2000 × 2000 mm around Launch Pad)
-    const centerGrid = new THREE.GridHelper(2000, 20, 0x38bdf8, 0x172e4d);
+    // 200 mm Center Precision Grid (4000 × 4000 mm around Launch Pad)
+    const centerGrid = new THREE.GridHelper(4000, 20, 0x38bdf8, 0x172e4d);
     centerGrid.position.y = 0.7;
-    this._styleGridHelper(centerGrid, 0.42);
+    this._styleGridHelper(centerGrid, 0.36);
     floorRoot.add(centerGrid);
 
     // Glowing Cyan/Orange MICRO-X110 Launch H-Pad at (0, 0, 0)
@@ -773,7 +928,7 @@ export class SimArena {
         ctx.fillText('MICRO-X110', cx, 412);
         ctx.fillStyle = '#fb923c';
         ctx.font = 'bold 17px monospace';
-        ctx.fillText('SITL LAUNCH PAD (0,0)', cx, 438);
+        ctx.fillText('20m FIELD PAD (0,0)', cx, 438);
       })
     );
 
@@ -794,21 +949,49 @@ export class SimArena {
     hpadMesh.position.set(0, 1.2, 0);
     floorRoot.add(hpadMesh);
 
-    // Radial Range Rings: 500mm, 1000mm, 2000mm
-    const rangeConfigs: readonly { r: number; color: number; label: string }[] = [
-      { r: 500, color: 0x38bdf8, label: 'R 0.5m' },
-      { r: 1000, color: 0x0ea5e9, label: 'R 1.0m' },
-      { r: 2000, color: 0xf97316, label: 'R 2.0m' },
+    // 2 Secondary Remote Outdoor Landing Helipads for navigation & long-range flights
+    const remotePads: readonly { x: number; z: number; label: string; color: string; hex: number }[] = [
+      { x: 4500, z: -4500, label: 'PAD B • NE', color: '#34d399', hex: 0x10b981 },
+      { x: -4500, z: 3500, label: 'PAD C • SW', color: '#c084fc', hex: 0xa855f7 },
+    ];
+    for (const pad of remotePads) {
+      const padRingGeo = this._trackGeo(new THREE.RingGeometry(240, 265, 48));
+      padRingGeo.rotateX(-Math.PI / 2);
+      const padRingMat = this._trackMat(
+        new THREE.MeshBasicMaterial({
+          color: pad.hex,
+          transparent: true,
+          opacity: 0.72,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      );
+      const padRing = new THREE.Mesh(padRingGeo, padRingMat);
+      padRing.position.set(pad.x, 1.2, pad.z);
+      floorRoot.add(padRing);
+
+      const padTag = this._createFloorDecalMesh(pad.label, pad.color, 340, 80);
+      padTag.position.set(pad.x, 1.4, pad.z);
+      floorRoot.add(padTag);
+    }
+
+    // Radial Range Rings: 1.0m, 2.0m, 5.0m, 8.0m
+    const rangeConfigs: readonly { r: number; color: number; label: string; tagW: number }[] = [
+      { r: 1000, color: 0x38bdf8, label: 'R 1.0m', tagW: 165 },
+      { r: 2000, color: 0x0ea5e9, label: 'R 2.0m', tagW: 185 },
+      { r: 5000, color: 0x10b981, label: 'R 5.0m', tagW: 260 },
+      { r: 8000, color: 0xf97316, label: 'R 8.0m', tagW: 310 },
     ];
 
     for (const rc of rangeConfigs) {
-      const ringGeo = this._trackGeo(new THREE.RingGeometry(rc.r - 4, rc.r + 4, 96));
+      const halfW = rc.r >= 5000 ? 10 : 5;
+      const ringGeo = this._trackGeo(new THREE.RingGeometry(rc.r - halfW, rc.r + halfW, 128));
       ringGeo.rotateX(-Math.PI / 2);
       const ringMat = this._trackMat(
         new THREE.MeshBasicMaterial({
           color: rc.color,
           transparent: true,
-          opacity: 0.36,
+          opacity: rc.r >= 5000 ? 0.32 : 0.38,
           side: THREE.DoubleSide,
           depthWrite: false,
         })
@@ -817,32 +1000,46 @@ export class SimArena {
       ringMesh.position.y = 1.0;
       floorRoot.add(ringMesh);
 
-      const tag = this._createFloorDecalMesh(
-        rc.label,
-        rc.color === 0xf97316 ? '#fb923c' : '#38bdf8',
-        150,
-        46
-      );
+      const tagColor =
+        rc.color === 0xf97316 ? '#fb923c' : rc.color === 0x10b981 ? '#34d399' : '#38bdf8';
+      const tag = this._createFloorDecalMesh(rc.label, tagColor, rc.tagW, Math.round(rc.tagW * 0.3));
       tag.position.set(rc.r, 1.3, 0);
       floorRoot.add(tag);
     }
 
-    // North (-Z) Flight Corridor Centerline Guide
-    const corridorGeo = this._trackGeo(new THREE.PlaneGeometry(10, 2600));
-    corridorGeo.rotateX(-Math.PI / 2);
+    // North-South & East-West Runway Centerline Guides across the 20m field
+    const nsCorridorGeo = this._trackGeo(new THREE.PlaneGeometry(18, 18400));
+    nsCorridorGeo.rotateX(-Math.PI / 2);
     const corridorMat = this._trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.16,
         depthWrite: false,
       })
     );
-    const corridorLine = new THREE.Mesh(corridorGeo, corridorMat);
-    corridorLine.position.set(0, 0.85, -1490);
-    floorRoot.add(corridorLine);
+    const nsLine = new THREE.Mesh(nsCorridorGeo, corridorMat);
+    nsLine.position.set(0, 0.85, 0);
+    floorRoot.add(nsLine);
 
-    // Safety Perimeter Curbs & Posts at ±2850 mm
+    const ewLine = new THREE.Mesh(nsCorridorGeo, corridorMat);
+    ewLine.rotation.y = Math.PI / 2;
+    ewLine.position.set(0, 0.85, 0);
+    floorRoot.add(ewLine);
+
+    // Cardinal Compass Markers at ±8.6m
+    for (const cm of [
+      { x: 0, z: -8700, label: 'N (-Z) • 20m FIELD', css: '#34d399' },
+      { x: 0, z: 8700, label: 'S (+Z)', css: '#94a3b8' },
+      { x: 8700, z: 0, label: 'E (+X)', css: '#38bdf8' },
+      { x: -8700, z: 0, label: 'W (-X)', css: '#38bdf8' },
+    ]) {
+      const m = this._createFloorDecalMesh(cm.label, cm.css, 460, 100);
+      m.position.set(cm.x, 1.35, cm.z);
+      floorRoot.add(m);
+    }
+
+    // Outdoor Geofence Safety Curbs & Beacon Posts at ±9800 mm (19.6m × 19.6m perimeter)
     const curbMat = this._trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x1e293b,
@@ -868,7 +1065,7 @@ export class SimArena {
             ctx.fill();
           }
         },
-        [24, 1]
+        [72, 1]
       )
     );
     const curbStripeMat = this._trackMat(
@@ -880,9 +1077,9 @@ export class SimArena {
       })
     );
 
-    const span = ROOM_HALF_BOUND_MM * 2; // 5700 mm
-    const curbLenGeo = this._trackGeo(new THREE.BoxGeometry(span + 60, 42, 56));
-    const curbTopGeo = this._trackGeo(new THREE.BoxGeometry(span + 62, 6, 40));
+    const span = ROOM_HALF_BOUND_MM * 2; // 19600 mm
+    const curbLenGeo = this._trackGeo(new THREE.BoxGeometry(span + 120, 64, 96));
+    const curbTopGeo = this._trackGeo(new THREE.BoxGeometry(span + 122, 8, 68));
 
     for (const side of [
       { x: 0, z: -ROOM_HALF_BOUND_MM, rotY: 0 },
@@ -891,72 +1088,80 @@ export class SimArena {
       { x: ROOM_HALF_BOUND_MM, z: 0, rotY: Math.PI / 2 },
     ]) {
       const curb = new THREE.Mesh(curbLenGeo, curbMat);
-      curb.position.set(side.x, 21, side.z);
+      curb.position.set(side.x, 32, side.z);
       curb.rotation.y = side.rotY;
       curb.receiveShadow = true;
       floorRoot.add(curb);
 
       const topStripe = new THREE.Mesh(curbTopGeo, curbStripeMat);
-      topStripe.position.set(side.x, 43, side.z);
+      topStripe.position.set(side.x, 66, side.z);
       topStripe.rotation.y = side.rotY;
       floorRoot.add(topStripe);
     }
 
-    // Perimeter Safety Bollard Posts + Subtle Laser Barrier Rails at ±2850 mm
-    const postGeo = this._trackGeo(new THREE.CylinderGeometry(20, 24, 920, 16));
-    const postCapGeo = this._trackGeo(new THREE.CylinderGeometry(22, 22, 26, 16));
+    // 16 Perimeter Safety Bollard Posts around the 19.6m square + Tall Corner Airspace Pylons
+    const postGeo = this._trackGeo(new THREE.CylinderGeometry(36, 44, 1800, 14));
+    const postCapGeo = this._trackGeo(new THREE.CylinderGeometry(42, 42, 46, 14));
     const postCapMat = this._trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x0ea5e9,
         emissive: 0x38bdf8,
-        emissiveIntensity: 0.85,
+        emissiveIntensity: 0.9,
         roughness: 0.25,
       })
     );
 
+    const B = ROOM_HALF_BOUND_MM;
+    const H = B * 0.5;
     const postCoords: [number, number][] = [
-      [-ROOM_HALF_BOUND_MM, -ROOM_HALF_BOUND_MM],
-      [0, -ROOM_HALF_BOUND_MM],
-      [ROOM_HALF_BOUND_MM, -ROOM_HALF_BOUND_MM],
-      [-ROOM_HALF_BOUND_MM, 0],
-      [ROOM_HALF_BOUND_MM, 0],
-      [-ROOM_HALF_BOUND_MM, ROOM_HALF_BOUND_MM],
-      [0, ROOM_HALF_BOUND_MM],
-      [ROOM_HALF_BOUND_MM, ROOM_HALF_BOUND_MM],
+      [-B, -B], [-H, -B], [0, -B], [H, -B], [B, -B],
+      [-B, -H], [B, -H],
+      [-B, 0], [B, 0],
+      [-B, H], [B, H],
+      [-B, B], [-H, B], [0, B], [H, B], [B, B],
     ];
 
     for (const [px, pz] of postCoords) {
       const post = new THREE.Mesh(postGeo, curbMat);
-      post.position.set(px, 460, pz);
+      post.position.set(px, 900, pz);
       floorRoot.add(post);
 
       const cap = new THREE.Mesh(postCapGeo, postCapMat);
-      cap.position.set(px, 920, pz);
+      cap.position.set(px, 1800, pz);
       floorRoot.add(cap);
     }
 
-    // Subtle translucent perimeter laser-fence lines at y = 450mm and y = 850mm
+    // Translucent Outdoor Geofence Perimeter Rails (y = 1.0m, y = 2.4m) + Corner 8.0m Ceiling Markers
     const fencePts: THREE.Vector3[] = [];
-    const B = ROOM_HALF_BOUND_MM;
-    for (const fy of [450, 850]) {
-      const corners: [number, number][] = [
-        [-B, -B],
-        [B, -B],
-        [B, B],
-        [-B, B],
-      ];
+    const corners: [number, number][] = [
+      [-B, -B],
+      [B, -B],
+      [B, B],
+      [-B, B],
+    ];
+    for (const fy of [1000, 2400]) {
       for (let i = 0; i < 4; i++) {
         const [x0, z0] = corners[i];
         const [x1, z1] = corners[(i + 1) % 4];
         fencePts.push(new THREE.Vector3(x0, fy, z0), new THREE.Vector3(x1, fy, z1));
       }
     }
+    // Subtle corner vertical airspace guides up to the 8.0m ceiling + high ceiling ring
+    for (let i = 0; i < 4; i++) {
+      const [x0, z0] = corners[i];
+      const [x1, z1] = corners[(i + 1) % 4];
+      fencePts.push(new THREE.Vector3(x0, 1800, z0), new THREE.Vector3(x0, ROOM_WALL_HEIGHT_MM, z0));
+      fencePts.push(
+        new THREE.Vector3(x0, ROOM_WALL_HEIGHT_MM, z0),
+        new THREE.Vector3(x1, ROOM_WALL_HEIGHT_MM, z1)
+      );
+    }
     const fenceGeo = this._trackGeo(new THREE.BufferGeometry().setFromPoints(fencePts));
     const fenceMat = this._trackMat(
       new THREE.LineBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.2,
       })
     );
     floorRoot.add(new THREE.LineSegments(fenceGeo, fenceMat));
@@ -1063,7 +1268,7 @@ export class SimArena {
   private _buildAltitudeRulerPole(): void {
     const rulerGroup = new THREE.Group();
     rulerGroup.name = 'AltitudeRulerPole';
-    rulerGroup.position.set(-380, 0, -380);
+    rulerGroup.position.set(-680, 0, -560);
 
     const poleMat = this._trackMat(
       new THREE.MeshStandardMaterial({
@@ -1074,32 +1279,32 @@ export class SimArena {
     );
 
     // Weighted base disc
-    const baseGeo = this._trackGeo(new THREE.CylinderGeometry(58, 66, 14, 24));
+    const baseGeo = this._trackGeo(new THREE.CylinderGeometry(72, 84, 18, 24));
     const baseMesh = new THREE.Mesh(baseGeo, poleMat);
-    baseMesh.position.y = 7;
+    baseMesh.position.y = 9;
     baseMesh.receiveShadow = true;
     rulerGroup.add(baseMesh);
 
-    // Vertical graduated mast (0 .. 1620 mm)
-    const mastGeo = this._trackGeo(new THREE.CylinderGeometry(7, 9, 1620, 16));
+    // Vertical graduated outdoor altitude tower (0 .. 6200 mm)
+    const mastGeo = this._trackGeo(new THREE.CylinderGeometry(10, 14, 6200, 16));
     const mastMesh = new THREE.Mesh(mastGeo, poleMat);
-    mastMesh.position.y = 810;
+    mastMesh.position.y = 3100;
     mastMesh.castShadow = true;
     rulerGroup.add(mastMesh);
 
-    // Minor 10cm graduation rings every 100mm
-    const minorTickGeo = this._trackGeo(new THREE.BoxGeometry(24, 3, 6));
+    // Minor 50cm graduation ticks every 500mm up to 6.0m
+    const minorTickGeo = this._trackGeo(new THREE.BoxGeometry(34, 5, 8));
     const minorTickMat = this._trackMat(
       new THREE.MeshBasicMaterial({ color: 0x475569 })
     );
-    for (let yMm = 100; yMm <= 1600; yMm += 100) {
-      if (yMm === 250 || yMm === 500 || yMm === 1000 || yMm === 1500) continue;
+    for (let yMm = 500; yMm <= 6000; yMm += 500) {
+      if (yMm === 500 || yMm === 1000 || yMm === 2000 || yMm === 4000 || yMm === 6000) continue;
       const tick = new THREE.Mesh(minorTickGeo, minorTickMat);
-      tick.position.set(14, yMm, 0);
+      tick.position.set(18, yMm, 0);
       rulerGroup.add(tick);
     }
 
-    // Glowing Major Altitude Marks: 25cm, 50cm (Hover Target), 100cm, 150cm
+    // Glowing Major Altitude Marks: 25cm, 50cm (Hover Target), 1m, 2m, 4m, 6m
     const majorTicks: readonly {
       yMm: number;
       title: string;
@@ -1115,20 +1320,22 @@ export class SimArena {
         sub: 'HOVER TARGET',
         hex: 0x10b981,
         css: '#10b981',
-        armLen: 105,
+        armLen: 108,
       },
-      { yMm: 1000, title: '100 cm', sub: '1.0 m AGL', hex: 0x60a5fa, css: '#60a5fa', armLen: 74 },
-      { yMm: 1500, title: '150 cm', sub: '1.5 m AGL', hex: 0xf59e0b, css: '#f59e0b', armLen: 74 },
+      { yMm: 1000, title: '1.0 m', sub: '100 cm AGL', hex: 0x60a5fa, css: '#60a5fa', armLen: 82 },
+      { yMm: 2000, title: '2.0 m', sub: '200 cm AGL', hex: 0x38bdf8, css: '#38bdf8', armLen: 96 },
+      { yMm: 4000, title: '4.0 m', sub: 'MID ALTITUDE', hex: 0xf59e0b, css: '#f59e0b', armLen: 110 },
+      { yMm: 6000, title: '6.0 m', sub: 'CEILING 8.0m', hex: 0xf97316, css: '#fb923c', armLen: 120 },
     ];
 
-    const collarGeo = this._trackGeo(new THREE.CylinderGeometry(13, 13, 10, 16));
+    const collarGeo = this._trackGeo(new THREE.CylinderGeometry(18, 18, 14, 16));
 
     for (const mt of majorTicks) {
       const glowMat = this._trackMat(
         new THREE.MeshStandardMaterial({
           color: mt.hex,
           emissive: mt.hex,
-          emissiveIntensity: mt.yMm === 500 ? 1.35 : 0.9,
+          emissiveIntensity: mt.yMm === 500 || mt.yMm >= 4000 ? 1.35 : 0.9,
           roughness: 0.25,
         })
       );
@@ -1137,19 +1344,20 @@ export class SimArena {
       collar.position.y = mt.yMm;
       rulerGroup.add(collar);
 
-      const barGeo = this._trackGeo(new THREE.BoxGeometry(mt.armLen, 6, 8));
+      const barGeo = this._trackGeo(new THREE.BoxGeometry(mt.armLen, 7, 9));
       const bar = new THREE.Mesh(barGeo, glowMat);
       bar.position.set(mt.armLen / 2, mt.yMm, 0);
       rulerGroup.add(bar);
 
+      const isHigh = mt.yMm >= 2000;
       const badge = this._createBillboardPanel(
         mt.title,
         mt.sub,
         mt.css,
-        mt.yMm === 500 ? 195 : 165,
-        mt.yMm === 500 ? 52 : 44
+        isHigh ? 250 : mt.yMm === 500 ? 195 : 165,
+        isHigh ? 64 : mt.yMm === 500 ? 52 : 44
       );
-      badge.position.set(-105, mt.yMm + 4, 0);
+      badge.position.set(isHigh ? -145 : -105, mt.yMm + 4, 0);
       rulerGroup.add(badge);
     }
 
@@ -1638,14 +1846,15 @@ export class SimArena {
       gateGroup.add(innerRim);
 
       // Top Gate Callout Badge
+      const diaCm = Math.round((gate.radiusMm * 2) / 10);
       const badge = this._createBillboardPanel(
         gate.id,
-        'FPV Ø62cm',
+        `FPV Ø${diaCm}cm`,
         gate.accentCss,
-        175,
-        46
+        210,
+        54
       );
-      badge.position.set(0, gate.y + gate.radiusMm + 54, 0);
+      badge.position.set(0, gate.y + gate.radiusMm + 64, 0);
       gateGroup.add(badge);
 
       gatesRoot.add(gateGroup);
@@ -1937,7 +2146,7 @@ export class SimArena {
     const linePositions = new Float32Array(WIND_STREAMER_COUNT * 2 * 3);
     const particlePositions = new Float32Array(WIND_STREAMER_COUNT * 3);
 
-    // Deterministic pseudo-random spatial distribution across the flight arena
+    // Deterministic pseudo-random spatial distribution across a 9m × 9m × 4.6m local wind box
     for (let i = 0; i < WIND_STREAMER_COUNT; i++) {
       const h1 = Math.sin(i * 12.9898 + 1.23) * 43758.5453;
       const h2 = Math.sin(i * 78.233 + 4.56) * 29432.1731;
@@ -1947,9 +2156,9 @@ export class SimArena {
       const rz = h3 - Math.floor(h3);
 
       this._windSeeds.push({
-        x: (rx - 0.5) * 3800,
-        y: 120 + ry * 1450,
-        z: -950 + (rz - 0.5) * 3800,
+        x: (rx - 0.5) * 9000,
+        y: 120 + ry * 4600,
+        z: (rz - 0.5) * 9000,
         phase: i * 0.73,
         speedScale: 0.78 + (i % 5) * 0.11,
       });
@@ -2005,25 +2214,17 @@ export class SimArena {
   // Section 3: Exact Analytical ArenaWorldQuery Methods
   // -------------------------------------------------------------------------
   private _getFloorHeightMm(xMm: number, zMm: number): number {
-    // Active Step Platform: X ∈ [-400, 400], Z ∈ [-1550, -650] -> top at 400 mm
-    if (
-      !this.closeWallMode &&
-      xMm >= -STEP_HALF_X_MM &&
-      xMm <= STEP_HALF_X_MM &&
-      zMm >= STEP_MIN_Z_MM &&
-      zMm <= STEP_MAX_Z_MM
-    ) {
-      return STEP_HEIGHT_MM;
+    // Active Step Platform -> top at 400 mm
+    if (!this.closeWallMode) {
+      const [sMinX, sMaxX, sMinZ, sMaxZ] = this._getActiveStepBounds();
+      if (xMm >= sMinX && xMm <= sMaxX && zMm >= sMinZ && zMm <= sMaxZ) {
+        return STEP_HEIGHT_MM;
+      }
     }
 
     // Active Obstacle Test Wall top surface (1500 mm) if directly above wall
-    const [wallMinZ, wallMaxZ] = this._getActiveWallMinMaxZ();
-    if (
-      xMm >= -WALL_HALF_X_MM &&
-      xMm <= WALL_HALF_X_MM &&
-      zMm >= wallMinZ &&
-      zMm <= wallMaxZ
-    ) {
+    const [wMinX, wMaxX, wMinZ, wMaxZ] = this._getActiveWallBounds();
+    if (xMm >= wMinX && xMm <= wMaxX && zMm >= wMinZ && zMm <= wMaxZ) {
       return WALL_HEIGHT_MM;
     }
 
@@ -2047,7 +2248,7 @@ export class SimArena {
 
     let bestT = Infinity;
 
-    // 1. Main Lab Floor plane (y = 0)
+    // 1. Main Field Floor plane (y = 0)
     if (dy < -1e-6) {
       if (oy >= 0) {
         const tFloor = -oy / dy;
@@ -2059,6 +2260,7 @@ export class SimArena {
 
     // 2. Active Raised Step Platform AABB
     if (!this.closeWallMode) {
+      const [sMinX, sMaxX, sMinZ, sMaxZ] = this._getActiveStepBounds();
       const tStep = intersectRayAABB(
         ox,
         oy,
@@ -2066,12 +2268,12 @@ export class SimArena {
         dx,
         dy,
         dz,
-        -STEP_HALF_X_MM,
+        sMinX,
         0,
-        STEP_MIN_Z_MM,
-        STEP_HALF_X_MM,
+        sMinZ,
+        sMaxX,
         STEP_HEIGHT_MM,
-        STEP_MAX_Z_MM
+        sMaxZ
       );
       if (tStep !== null && tStep < bestT) {
         bestT = tStep;
@@ -2079,7 +2281,7 @@ export class SimArena {
     }
 
     // 3. Active Obstacle Test Wall AABB (accurate ToF reading if flying above wall)
-    const [wallMinZ, wallMaxZ] = this._getActiveWallMinMaxZ();
+    const [wMinX, wMaxX, wMinZ, wMaxZ] = this._getActiveWallBounds();
     const tWall = intersectRayAABB(
       ox,
       oy,
@@ -2087,12 +2289,12 @@ export class SimArena {
       dx,
       dy,
       dz,
-      -WALL_HALF_X_MM,
+      wMinX,
       0,
-      wallMinZ,
-      WALL_HALF_X_MM,
+      wMinZ,
+      wMaxX,
       WALL_HEIGHT_MM,
-      wallMaxZ
+      wMaxZ
     );
     if (tWall !== null && tWall < bestT) {
       bestT = tWall;
@@ -2123,7 +2325,7 @@ export class SimArena {
     let bestT = Infinity;
 
     // 1. Active LiDAR Obstacle Test Wall AABB
-    const [wallMinZ, wallMaxZ] = this._getActiveWallMinMaxZ();
+    const [wMinX, wMaxX, wMinZ, wMaxZ] = this._getActiveWallBounds();
     const tWall = intersectRayAABB(
       ox,
       oy,
@@ -2131,12 +2333,12 @@ export class SimArena {
       dx,
       dy,
       dz,
-      -WALL_HALF_X_MM,
+      wMinX,
       0,
-      wallMinZ,
-      WALL_HALF_X_MM,
+      wMinZ,
+      wMaxX,
       WALL_HEIGHT_MM,
-      wallMaxZ
+      wMaxZ
     );
     if (tWall !== null && tWall < bestT) {
       bestT = tWall;
@@ -2144,6 +2346,7 @@ export class SimArena {
 
     // 2. Active Raised Step Platform AABB (sides & front face when flying low)
     if (!this.closeWallMode) {
+      const [sMinX, sMaxX, sMinZ, sMaxZ] = this._getActiveStepBounds();
       const tStep = intersectRayAABB(
         ox,
         oy,
@@ -2151,19 +2354,19 @@ export class SimArena {
         dx,
         dy,
         dz,
-        -STEP_HALF_X_MM,
+        sMinX,
         0,
-        STEP_MIN_Z_MM,
-        STEP_HALF_X_MM,
+        sMinZ,
+        sMaxX,
         STEP_HEIGHT_MM,
-        STEP_MAX_Z_MM
+        sMaxZ
       );
       if (tStep !== null && tStep < bestT) {
         bestT = tStep;
       }
     }
 
-    // 3. ±2850 mm Perimeter Boundary Walls (y ∈ [0, ROOM_WALL_HEIGHT_MM])
+    // 3. ±9800 mm Outdoor Geofence Perimeter Bounds (y ∈ [0, ROOM_WALL_HEIGHT_MM])
     const B = ROOM_HALF_BOUND_MM;
     if (Math.abs(dx) > 1e-7) {
       const targetX = dx > 0 ? B : -B;
@@ -2208,15 +2411,15 @@ export class SimArena {
 
     // 1. Active LiDAR Obstacle Test Wall (height 1500 mm)
     if (posMm[1] < WALL_HEIGHT_MM - 4) {
-      const [wallMinZ, wallMaxZ] = this._getActiveWallMinMaxZ();
+      const [wMinX, wMaxX, wMinZ, wMaxZ] = this._getActiveWallBounds();
       const resWall = resolveCircleVsBoxXZ(
         posMm,
         velMmS,
         radiusMm,
-        -WALL_HALF_X_MM,
-        WALL_HALF_X_MM,
-        wallMinZ,
-        wallMaxZ
+        wMinX,
+        wMaxX,
+        wMinZ,
+        wMaxZ
       );
       if (resWall.hit) {
         collided = true;
@@ -2226,22 +2429,23 @@ export class SimArena {
 
     // 2. Active Step Platform Vertical Side Faces (when posMm[1] < 400 mm; guard against top-deck landing)
     if (!this.closeWallMode && posMm[1] < STEP_HEIGHT_MM - 4) {
+      const [sMinX, sMaxX, sMinZ, sMaxZ] = this._getActiveStepBounds();
       const deepOnTopDeck =
         posMm[1] > STEP_HEIGHT_MM - 32 &&
-        posMm[0] > -STEP_HALF_X_MM + 12 &&
-        posMm[0] < STEP_HALF_X_MM - 12 &&
-        posMm[2] > STEP_MIN_Z_MM + 12 &&
-        posMm[2] < STEP_MAX_Z_MM - 12;
+        posMm[0] > sMinX + 12 &&
+        posMm[0] < sMaxX - 12 &&
+        posMm[2] > sMinZ + 12 &&
+        posMm[2] < sMaxZ - 12;
 
       if (!deepOnTopDeck) {
         const resStep = resolveCircleVsBoxXZ(
           posMm,
           velMmS,
           radiusMm,
-          -STEP_HALF_X_MM,
-          STEP_HALF_X_MM,
-          STEP_MIN_Z_MM,
-          STEP_MAX_Z_MM
+          sMinX,
+          sMaxX,
+          sMinZ,
+          sMaxZ
         );
         if (resStep.hit) {
           collided = true;
@@ -2269,7 +2473,7 @@ export class SimArena {
       }
     }
 
-    // 4. ±2850 mm Indoor Test Room Perimeter Bounds
+    // 4. ±9800 mm Outdoor Test Field Perimeter Bounds
     const limit = ROOM_HALF_BOUND_MM - radiusMm;
     const restitution = 0.28;
     const friction = 0.85;
@@ -2359,7 +2563,7 @@ export class SimArena {
     // 1. Ground Shadow Blob directly beneath (posMm[0], groundHeightMm + 1, posMm[2])
     const agl = Math.max(0, state.altitudeAglMm);
     const wbRatio = wheelbaseMm / DEFAULT_WHEELBASE_MM;
-    const shadowScale = 138 * wbRatio + Math.min(agl, 2200) * 0.13;
+    const shadowScale = 138 * wbRatio + Math.min(agl, 6500) * 0.11;
     this._shadowBlobMesh.position.set(
       state.positionMm[0],
       state.groundHeightMm + 1.1,
@@ -2367,8 +2571,8 @@ export class SimArena {
     );
     this._shadowBlobMesh.scale.set(shadowScale, 1, shadowScale);
     this._shadowBlobMat.opacity = THREE.MathUtils.clamp(
-      0.68 / (1 + agl / 680),
-      0.12,
+      0.68 / (1 + agl / 1100),
+      0.08,
       0.68
     );
 
@@ -2554,11 +2758,11 @@ export class SimArena {
       }
     }
 
-    // 5. 320-Point 3D Flight Trajectory Trail
+    // 5. 600-Point 3D Flight Trajectory Trail
     this._updateTrajectoryTrail(state);
 
-    // 6. 3D Wind Streamer Lines & Drifting Particles
-    this._updateWindStreamers(config, clampedDt);
+    // 6. 3D Wind Streamer Lines & Drifting Particles (tracks drone across the 20m × 20m × 8m field)
+    this._updateWindStreamers(state, config, clampedDt);
   }
 
   private _orientBeamSegment(
@@ -2737,7 +2941,7 @@ export class SimArena {
     out[offset + 2] = this._tmpColor.b * brightness;
   }
 
-  private _updateWindStreamers(config: SimConfig, dt: number): void {
+  private _updateWindStreamers(state: SimState, config: SimConfig, dt: number): void {
     const [wx, wy, wz] = config.windWorldMmS;
     const windSpeed = Math.hypot(wx, wy, wz);
     const gust = config.windGustLevel;
@@ -2758,7 +2962,7 @@ export class SimArena {
         : Math.sin(this._animTime * 1.4) * gust * 900;
 
     const effSpeed = Math.max(180, Math.hypot(effWx, effWy, effWz));
-    const streakLen = THREE.MathUtils.clamp(effSpeed * 0.11, 75, 340);
+    const streakLen = THREE.MathUtils.clamp(effSpeed * 0.13, 90, 420);
     const invLen = 1 / effSpeed;
     const dirX = effWx * invLen;
     const dirY = effWy * invLen;
@@ -2766,8 +2970,13 @@ export class SimArena {
 
     const lineArr = this._windPosAttr.array as Float32Array;
     const partArr = this._windParticleAttr.array as Float32Array;
-    const spanXZ = 4200;
+    const spanXZ = 9000;
     const halfXZ = spanXZ / 2;
+    const centerX = state.positionMm[0];
+    const centerZ = state.positionMm[2];
+    const minY = Math.max(100, state.positionMm[1] - 2000);
+    const maxY = Math.min(ROOM_WALL_HEIGHT_MM - 200, minY + 4600);
+    const spanY = Math.max(1200, maxY - minY);
 
     for (let i = 0; i < WIND_STREAMER_COUNT; i++) {
       const s = this._windSeeds[i];
@@ -2775,15 +2984,17 @@ export class SimArena {
       s.y += (effWy * 0.4 + Math.sin(this._animTime * 2.7 + s.phase) * gust * 180) * dt;
       s.z += effWz * s.speedScale * dt;
 
-      // Seamless toroidal wrap within active flight arena
-      if (s.x > halfXZ) s.x -= spanXZ;
-      else if (s.x < -halfXZ) s.x += spanXZ;
+      // Seamless toroidal wrap centered around the drone anywhere in the 20m × 20m × 8m field
+      const dx = s.x - centerX;
+      if (dx > halfXZ) s.x -= spanXZ * Math.ceil((dx - halfXZ) / spanXZ);
+      else if (dx < -halfXZ) s.x += spanXZ * Math.ceil((-dx - halfXZ) / spanXZ);
 
-      if (s.z > halfXZ - 950) s.z -= spanXZ;
-      else if (s.z < -halfXZ - 950) s.z += spanXZ;
+      const dz = s.z - centerZ;
+      if (dz > halfXZ) s.z -= spanXZ * Math.ceil((dz - halfXZ) / spanXZ);
+      else if (dz < -halfXZ) s.z += spanXZ * Math.ceil((-dz - halfXZ) / spanXZ);
 
-      if (s.y > 1750) s.y = 110;
-      else if (s.y < 90) s.y = 1720;
+      if (s.y > maxY) s.y = minY + ((s.y - maxY) % spanY);
+      else if (s.y < minY) s.y = maxY - ((minY - s.y) % spanY);
 
       const i6 = i * 6;
       lineArr[i6] = s.x;
@@ -2920,25 +3131,29 @@ export class SimArena {
       const hx = Math.sin(this._chaseYawRad);
       const hz = -Math.cos(this._chaseYawRad);
 
-      // ~420mm behind yaw heading, ~210mm up; looking ~80mm ahead of drone
-      const boundLimit = ROOM_HALF_BOUND_MM - 55;
+      // ~560mm behind yaw heading, ~245mm up; looking ~260mm ahead toward horizon & gates
+      const boundLimit = ROOM_HALF_BOUND_MM - 80;
       const desiredX = THREE.MathUtils.clamp(
-        dronePos.x - hx * 420,
+        dronePos.x - hx * 560,
         -boundLimit,
         boundLimit
       );
       const desiredZ = THREE.MathUtils.clamp(
-        dronePos.z - hz * 420,
+        dronePos.z - hz * 560,
         -boundLimit,
         boundLimit
       );
       const minFloorY = this._getFloorHeightMm(desiredX, desiredZ) + 45;
-      const desiredY = Math.max(minFloorY, dronePos.y + 210);
+      const desiredY = THREE.MathUtils.clamp(
+        dronePos.y + 245,
+        minFloorY,
+        ROOM_WALL_HEIGHT_MM - 100
+      );
 
       const desiredLook = this._tmpVecB.set(
-        dronePos.x + hx * 80,
-        dronePos.y + 28,
-        dronePos.z + hz * 80
+        dronePos.x + hx * 260,
+        dronePos.y + 52,
+        dronePos.z + hz * 260
       );
 
       if (modeChanged) {
@@ -2995,9 +3210,9 @@ export class SimArena {
       this._orbitTrackedPos.copy(dronePos);
       // If coming directly out of 0-distance FPV lens or far tripod, frame drone cleanly
       const distToTarget = camera.position.distanceTo(dronePos);
-      if (prevMode === 'fpv' || prevMode === 'tripod' || distToTarget < 65 || distToTarget > 2400) {
-        orbitTarget.set(dronePos.x, dronePos.y + 20, dronePos.z);
-        camera.position.set(dronePos.x + 250, dronePos.y + 185, dronePos.z + 275);
+      if (prevMode === 'fpv' || prevMode === 'tripod' || distToTarget < 65 || distToTarget > 9500) {
+        orbitTarget.set(dronePos.x, dronePos.y + 24, dronePos.z);
+        camera.position.set(dronePos.x + 340, dronePos.y + 235, dronePos.z + 370);
         camera.lookAt(orbitTarget);
       } else {
         const shift = this._tmpVecA

@@ -20,6 +20,7 @@ export interface SimInputControllerOptions {
   onCycleCamera?: () => void;
   onPauseToggle?: () => void;
   onImpulsePoke?: () => void;
+  onToggleFocus?: () => void;
 }
 
 const THROTTLE_RAMP_PER_SEC = 0.55;
@@ -771,6 +772,10 @@ export class SimInputController {
       case 'KeyG':
         e.preventDefault();
         this.options.onImpulsePoke?.();
+        break;
+      case 'KeyH':
+        e.preventDefault();
+        this.options.onToggleFocus?.();
         break;
       default:
         break;
