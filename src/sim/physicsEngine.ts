@@ -1932,8 +1932,9 @@ export class DronePhysicsEngine {
       }
     }
 
-    if (this.posMm[1] > 2600) {
-      this.posMm[1] = 2600;
+    // Outdoor 20m×20m test field airspace ceiling (8.0m AGL)
+    if (this.posMm[1] > 8000) {
+      this.posMm[1] = 8000;
       if (this.velMmS[1] > 0) this.velMmS[1] = -this.velMmS[1] * 0.2;
     }
 

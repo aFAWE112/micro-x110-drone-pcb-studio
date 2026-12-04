@@ -42,7 +42,7 @@ export const SCENARIO_CATALOG: ScenarioSpec[] = [
     subtitleEn: 'Manual Mode-2 Stabilize & FPV Gate Park',
     badgeTh: 'ฝึกบินจริง',
     descTh:
-      'ทดลองบินโดรน MICRO-X110 แบบ Manual Angle-Mode ด้วยแบต 1S 550mAh 30C บินลอดห่วงนีออนและทดสอบมุมกล้อง Chase / FPV ได้อิสระ',
+      'ทดลองบินโดรน MICRO-X110 ในสนามกลางแจ้ง 20×20 ม. (เพดาน 8 ม.) ลอดห่วงนีออน 6 จุด ลงจอดลานสำรอง และสลับมุมกล้อง Chase / FPV ได้อิสระ',
     learningGoalTh:
       'เข้าใจการตอบสนองคันบังคับ Mode-2 (ซ้าย: คันเร่งค้าง + Yaw, ขวา: Roll + Pitch กดหน้า = ก้มหัวพุ่งไปข้างหน้าสูงสุด 22°)',
     comparisonNoteTh:

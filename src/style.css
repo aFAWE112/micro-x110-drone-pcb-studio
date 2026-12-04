@@ -1330,22 +1330,38 @@ input[type="range"]::-webkit-slider-thumb {
   top: calc(12px + var(--hud-h) + 8px);
   bottom: 12px;
   z-index: 19;
+  background: rgba(12, 18, 32, 0.8);
 }
 
 .sim-panel-left {
-  left: 12px;
-  width: 300px;
+  left: 10px;
+  width: 264px;
 }
 
 .sim-panel-right {
-  right: 12px;
-  width: 304px;
+  right: 10px;
+  width: 276px;
 }
 
 .sim-panel.collapsed {
-  width: 42px;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  bottom: auto;
+  border-radius: 10px;
 }
 
+.sim-panel.collapsed .panel-header {
+  border-bottom: none;
+  padding: 6px 8px;
+  gap: 0;
+}
+
+.sim-panel.collapsed .panel-header span {
+  display: none;
+}
+
+.sim-panel.collapsed .panel-body,
 .sim-panel.collapsed .sim-wb-tabs {
   display: none;
 }
@@ -1922,19 +1938,50 @@ input[type="range"]::-webkit-slider-thumb {
   transform: translateX(-50%);
   bottom: 10px;
   width: max-content;
-  max-width: calc(100vw - 650px);
+  max-width: calc(100vw - 564px);
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 8px 11px;
-  background: var(--surface-strong);
+  gap: 8px;
+  padding: 6px 9px;
+  background: rgba(10, 15, 28, 0.84);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border-hi);
   border-radius: 13px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  transition: padding 0.18s ease, gap 0.18s ease;
+}
+
+.sim-flight-deck.compact-deck {
+  max-width: calc(100vw - 120px);
+  padding: 5px 10px;
+  gap: 6px;
+}
+
+.sim-flight-deck.compact-deck .sim-stick-col,
+.sim-flight-deck.compact-deck .sim-deck-hint {
+  display: none;
+}
+
+.sim-flight-deck.compact-deck .sim-deck-center {
+  flex-direction: row;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+  gap: 8px;
+}
+
+.sim-flight-deck.compact-deck .sim-cam-group {
+  width: auto;
+  min-width: 210px;
+}
+
+.sim-focus-btn.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #e0f2fe;
 }
 
 .sim-stick-col {
@@ -1978,8 +2025,8 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .sim-stick-pad {
-  width: 118px;
-  height: 118px;
+  width: 104px;
+  height: 104px;
   border-radius: 10px;
   background: radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.92), rgba(7, 11, 20, 0.98));
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -1990,14 +2037,14 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .sim-deck-center {
-  width: 304px;
-  max-width: calc(100vw - 912px);
-  min-width: 220px;
+  width: 288px;
+  max-width: calc(100vw - 796px);
+  min-width: 210px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 5px;
 }
 
 .sim-deck-toprow {

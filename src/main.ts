@@ -835,6 +835,8 @@ async function initStudio() {
 
   let simModeActive = false;
   let simPaused = false;
+  let simFocusMode = false;
+  let simSticksHidden = false;
   let simCamMode: SimCameraMode = 'chase';
   let osdManualChase = false;
   let osdFpvHidden = false;
@@ -967,6 +969,8 @@ async function initStudio() {
   const btnSimCutThr = $('sim-btn-cut-thr');
   const elSimDeckModePill = $('sim-deck-mode-pill');
   const btnSimResumeAuto = $('sim-btn-resume-auto');
+  const btnSimToggleSticks = $('sim-btn-toggle-sticks');
+  const btnSimFocus = $('sim-btn-focus');
   const simCamBtns = document.querySelectorAll<HTMLElement>('.sim-cam-btn');
   const elSimGamepadHint = $('sim-gamepad-hint');
 
@@ -1009,6 +1013,7 @@ async function initStudio() {
     if (elSimPanelLeft.classList.contains('collapsed')) {
       elSimPanelLeft.classList.remove('collapsed');
       $('toggle-sim-left').textContent = '◀';
+      syncFocusButtonState();
     }
   }
 
@@ -1377,10 +1382,10 @@ async function initStudio() {
 
     // 9. Gamepad / Keyboard Hint
     if (simControls.gamepadName) {
-      elSimGamepadHint.textContent = `🎮 จอยเชื่อมต่อ: ${simControls.gamepadName} (Mode-2 • A=Arm, B=รีเซ็ต, Y=กล้อง)`;
+      elSimGamepadHint.textContent = `🎮 จอยเชื่อมต่อ: ${simControls.gamepadName} (Mode-2 • A=Arm, B=รีเซ็ต, Y=กล้อง • H เต็มจอ)`;
     } else {
       elSimGamepadHint.textContent =
-        'W/S คันเร่ง • X ตัด 0% • A/D หมุน • ลูกศร เอียงลำ • Space Arm • R รีเซ็ต • C กล้อง';
+        'W/S คันเร่ง • X ตัด 0% • A/D หมุน • ลูกศร เอียง • Space Arm • R รีเซ็ต • C กล้อง • H เต็มจอ 3D';
     }
   }
 
@@ -1391,7 +1396,12 @@ async function initStudio() {
 
     const preserveHardware = allowPreserveHw && chkSimPreserveHw.checked;
     const spec = scenarioRunner.loadScenario(id, physicsEngine, { preserveHardware });
-    simArena.setCloseWallMode(spec.closeWallMode);
+    const useOpenField = id !== 'vl53l0x_terrain' && id !== 'tfluna_wall_brake';
+    if (useOpenField) {
+      simArena.setOpenFieldLayout(true);
+    } else {
+      simArena.setCloseWallMode(spec.closeWallMode);
+    }
     simArena.clearTrail();
     simOscilloscope.clear();
     scopeSampleAccum = 0;
@@ -1496,6 +1506,48 @@ async function initStudio() {
     );
   }
 
+  function setSimSticksHidden(hidden: boolean) {
+    simSticksHidden = hidden;
+    elSimFlightDeck.classList.toggle('compact-deck', hidden);
+    btnSimToggleSticks.classList.toggle('active', hidden);
+    btnSimToggleSticks.textContent = hidden ? '🕹 แสดงจอย' : '🕹 ซ่อนจอย';
+  }
+
+  function syncFocusButtonState() {
+    const bothCollapsed =
+      elSimPanelLeft.classList.contains('collapsed') &&
+      elSimPanelRight.classList.contains('collapsed');
+    simFocusMode = bothCollapsed && simSticksHidden;
+    btnSimFocus.classList.toggle('active', simFocusMode);
+    btnSimFocus.textContent = simFocusMode ? '⛶ แสดงแผง (H)' : '⛶ เต็มจอ 3D (H)';
+  }
+
+  function setSimFocusMode(focused: boolean, notify = false) {
+    simFocusMode = focused;
+    elSimPanelLeft.classList.toggle('collapsed', focused);
+    $('toggle-sim-left').textContent = focused ? '▶' : '◀';
+    elSimPanelRight.classList.toggle('collapsed', focused);
+    $('toggle-sim-right').textContent = focused ? '◀' : '▶';
+    setSimSticksHidden(focused);
+    btnSimFocus.classList.toggle('active', focused);
+    btnSimFocus.textContent = focused ? '⛶ แสดงแผง (H)' : '⛶ เต็มจอ 3D (H)';
+    if (!focused) {
+      requestAnimationFrame(() => simOscilloscope.resize());
+    }
+    if (notify) {
+      showToast(
+        focused
+          ? '⛶ โหมดเต็มจอ 3D — ซ่อนแผงข้างและจอย (กด H เพื่อเปิดกลับ)'
+          : 'แสดงแผงควบคุมและเทเลเมทรีครบชุด'
+      );
+    }
+  }
+
+  function handleSimToggleFocus() {
+    if (!simModeActive) return;
+    setSimFocusMode(!simFocusMode, true);
+  }
+
   const simControls = new SimInputController({
     leftPadEl: $('sim-stick-left'),
     rightPadEl: $('sim-stick-right'),
@@ -1504,6 +1556,7 @@ async function initStudio() {
     onCycleCamera: handleSimCycleCamera,
     onPauseToggle: handleSimTogglePause,
     onImpulsePoke: handleSimPoke,
+    onToggleFocus: handleSimToggleFocus,
   });
   simControls.setEnabled(false);
 
@@ -1552,7 +1605,7 @@ async function initStudio() {
       drone.setLedsEnabled(true);
       $('hover-tooltip').style.display = 'none';
 
-      // 3. Switch DOM Panels & 3D Environment to 6m Indoor Flight Lab
+      // 3. Switch DOM Panels & 3D Environment to 20m × 20m Outdoor Flight Field (8m ceiling)
       simModeActive = true;
       btnSimMode.classList.add('active');
       btnSimMode.textContent = '🛠 กลับโหมด CAD 3D';
@@ -1569,15 +1622,15 @@ async function initStudio() {
       simArena.setVisible(true);
 
       camTransition = null;
-      camera.far = 16000;
+      camera.far = 42000;
       camera.updateProjectionMatrix();
-      scene.fog = new THREE.Fog(0x0b101b, 2600, 11000);
-      controls.maxDistance = 3400;
+      scene.fog = new THREE.Fog(0x0c1628, 9500, 30000);
+      controls.maxDistance = 12000;
 
-      // Expand shadow frustum so drone casts crisp shadows onto lab floor at any altitude
+      // Expand shadow frustum so drone casts crisp shadows onto the 20m field across 0..8m altitude
       keyLight.shadow.camera.near = 25;
-      keyLight.shadow.camera.far = 2800;
-      const simShadowD = 260;
+      keyLight.shadow.camera.far = 9200;
+      const simShadowD = 420;
       keyLight.shadow.camera.left = -simShadowD;
       keyLight.shadow.camera.right = simShadowD;
       keyLight.shadow.camera.top = simShadowD;
@@ -1592,11 +1645,14 @@ async function initStudio() {
         simFpvHud.resize();
       });
 
-      showToast('🎮 เข้าสู่ห้องทดลองบิน 3D SITL (250Hz) — กด Space เพื่อ Arm หรือเลือก 6 การทดลองด้านซ้าย!');
+      showToast('🎮 เข้าสู่สนามบิน 3D กว้าง 20×20ม. (เพดาน 8ม.) — กด Space เพื่อ Arm หรือ H เพื่อโหมดเต็มจอ 3D!');
     } else {
       // Exit Simulator Mode -> Restore CAD Studio cleanly
       physicsEngine.disarm();
       setSimPaused(false);
+      if (simFocusMode || simSticksHidden) {
+        setSimFocusMode(false, false);
+      }
       manualStepPulseSec = 0;
       simControls.setEnabled(false);
       simControls.resetSticks();
@@ -1667,6 +1723,7 @@ async function initStudio() {
   $('toggle-sim-left').addEventListener('click', (e) => {
     const col = elSimPanelLeft.classList.toggle('collapsed');
     (e.currentTarget as HTMLElement).textContent = col ? '▶' : '◀';
+    syncFocusButtonState();
   });
 
   $('toggle-sim-right').addEventListener('click', (e) => {
@@ -1675,6 +1732,7 @@ async function initStudio() {
     if (!col) {
       requestAnimationFrame(() => simOscilloscope.resize());
     }
+    syncFocusButtonState();
   });
 
   // Tab 1: Scenario Buttons, Restart & 1-Click Battery Shootout Swap
@@ -2025,6 +2083,20 @@ async function initStudio() {
     showToast('🤖 คืนการควบคุมให้ระบบทดลองอัตโนมัติ (Autopilot)');
   });
 
+  btnSimToggleSticks.addEventListener('click', () => {
+    setSimSticksHidden(!simSticksHidden);
+    syncFocusButtonState();
+    showToast(
+      simSticksHidden
+        ? '🕹 ซ่อนจอยสติ๊กบนจอแล้ว — บังคับด้วยคีย์บอร์ด / Gamepad ได้เต็มพื้นที่ 3D'
+        : '🕹 แสดงจอยสติ๊กคู่ Mode-2 บนหน้าจอ'
+    );
+  });
+
+  btnSimFocus.addEventListener('click', () => {
+    handleSimToggleFocus();
+  });
+
   simCamBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = btn.dataset.simCam as SimCameraMode | undefined;
@@ -2200,7 +2272,7 @@ async function initStudio() {
       simArena.updateVisuals(latestSimState, latestSimConfig, simPaused ? 0 : dt);
 
       const [px, py, pz] = latestSimState.positionMm;
-      keyLight.position.set(px + 140, py + 260, pz + 150);
+      keyLight.position.set(px + 260, py + 520, pz + 280);
       keyLight.target.position.set(px, py, pz);
 
       controls.enabled = simCamMode === 'orbit';
