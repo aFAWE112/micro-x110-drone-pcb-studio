@@ -37,6 +37,7 @@ const PRINTED_PART_IDS = [
   'camPod',
   'lidarPod',
   'universalDeck',
+  'omniLidarPod',
 ] as const;
 
 export class DroneAssembly {
@@ -55,6 +56,9 @@ export class DroneAssembly {
   camUnit: THREE.Group;
   lidarPayloadGroup: THREE.Group;
   deckPayloadGroup: THREE.Group;
+  omniLidarPayloadGroup: THREE.Group;
+  omniLidarRotor: THREE.Group;
+  omniCadScanHalo: THREE.Group;
   payloadMode: PayloadMode;
   currentCadFilamentId: string;
   activeWheelbaseScale: number;
@@ -154,12 +158,15 @@ export class DroneAssembly {
     this.rearLedMat = printed.rearLedMat;
     this.cadEdgeOverlays = [...printed.allEdgeOverlays];
 
-    // Build all 3 Swappable Modular Top Payload Assemblies (Camera / Forward LiDAR / Universal Sled)
+    // Build all 4 Swappable Modular Top Payload Assemblies (Camera / Forward LiDAR / Universal Sled / 360° Omni LiDAR)
     const payloads = buildModularPayloads(suite, getFilamentMat, this.cadEdgeMat);
     this.camPayloadGroup = payloads.camPayloadGroup;
     this.camUnit = payloads.camUnit;
     this.lidarPayloadGroup = payloads.lidarPayloadGroup;
     this.deckPayloadGroup = payloads.deckPayloadGroup;
+    this.omniLidarPayloadGroup = payloads.omniLidarPayloadGroup;
+    this.omniLidarRotor = payloads.omniLidarRotor;
+    this.omniCadScanHalo = payloads.omniCadScanHalo;
     this.cadEdgeOverlays.push(...payloads.edgeOverlays);
     this.payloadMode = 'none';
     this.currentCadFilamentId = FILAMENT_COLORS[0].id;
@@ -224,6 +231,7 @@ export class DroneAssembly {
       this.camPayloadGroup,
       this.lidarPayloadGroup,
       this.deckPayloadGroup,
+      this.omniLidarPayloadGroup,
       this.guardsGroup,
       this.perfboardGroup,
       this.esp32Group,
@@ -245,6 +253,7 @@ export class DroneAssembly {
       camPod: this.camPayloadGroup,
       lidarPod: this.lidarPayloadGroup,
       universalDeck: this.deckPayloadGroup,
+      omniLidarPod: this.omniLidarPayloadGroup,
       guards: this.guardsGroup,
       perfboard: this.perfboardGroup,
       esp32: this.esp32Group,
@@ -320,8 +329,8 @@ export class DroneAssembly {
       group.add(line);
     };
 
-    // Extended up to y=160 to cleanly span Part 5A/5B/5C modular payloads when exploded!
-    addLine([0, -42, 0], [0, 160, 0]);
+    // Extended up to y=180 to cleanly span Part 5A/5B/5C/5D (LD19 turret) modular payloads when exploded!
+    addLine([0, -42, 0], [0, 180, 0]);
     for (const m of MOTOR_LAYOUT) {
       addLine([m.x, -18, m.z], [m.x, 84, m.z]);
     }
@@ -465,6 +474,7 @@ export class DroneAssembly {
     this.camPayloadGroup.visible = mode === 'camera';
     this.lidarPayloadGroup.visible = mode === 'lidar';
     this.deckPayloadGroup.visible = mode === 'deck';
+    this.omniLidarPayloadGroup.visible = mode === 'omniLidar';
   }
 
   setPrintBedMode(enabled: boolean): void {
@@ -582,6 +592,12 @@ export class DroneAssembly {
     this.camPayloadGroup.position.set(0, e * 92, 0);
     this.lidarPayloadGroup.position.set(0, e * 92, 0);
     this.deckPayloadGroup.position.set(0, e * 92, 0);
+    this.omniLidarPayloadGroup.position.set(0, e * 92, 0);
+    this.omniCadScanHalo.visible = this.payloadMode === 'omniLidar' && e < 0.15;
+    if (this.omniLidarPayloadGroup.visible) {
+      // Smooth CAD preview rotation (~2.2 rev/s so the dual-lens optical turret & sweep wedge are readable!)
+      this.omniLidarRotor.rotation.y -= dt * Math.PI * 4.4;
+    }
     this.guardsGroup.position.set(0, e * 22, 0);
     this.wiringGroup.position.set(0, e * 4, 0);
     this.wiringGroup.visible = e < 0.25;
@@ -692,6 +708,13 @@ export class DroneAssembly {
     this.camPayloadGroup.position.set(0, 0, 0);
     this.lidarPayloadGroup.position.set(0, 0, 0);
     this.deckPayloadGroup.position.set(0, 0, 0);
+    this.omniLidarPayloadGroup.position.set(0, 0, 0);
+    // In Simulator Mode, SimArena draws the real 36-ray 360° obstacle scan — hide the static CAD preview halo!
+    this.omniCadScanHalo.visible = false;
+    if (this.omniLidarPayloadGroup.visible) {
+      // LDROBOT LD19 spins clockwise at 10 Hz (~62.8 rad/s); animate visibly at ~6.5 rev/s in 60fps WebGL
+      this.omniLidarRotor.rotation.y -= dt * Math.PI * 13.0;
+    }
     this.guardsGroup.position.set(0, 0, 0);
     this.wiringGroup.position.set(0, 0, 0);
     this.wiringGroup.visible = true;

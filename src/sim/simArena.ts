@@ -126,6 +126,12 @@ const MOTOR_QUADRANT_SIGNS: readonly [number, number][] = [
 
 const VL53L0X_LOCAL_ORIGIN = new THREE.Vector3(0, 15.9, -23.2);
 const TFLUNA_LOCAL_ORIGIN = new THREE.Vector3(0, 47.5, -12.8);
+const OMNI_LOCAL_ORIGIN = new THREE.Vector3(0, 63.4, 0);
+const OMNI_RAY_COUNT = 36;
+const ALTITUDE_TOWER_X_MM = -680;
+const ALTITUDE_TOWER_Z_MM = -560;
+const ALTITUDE_TOWER_R_MM = 26;
+const ALTITUDE_TOWER_H_MM = 6200;
 // Part 5A Camera Pod M2 tilt hinge at [0, 50.0, -2.6] with lens element 11.4mm forward (~[0, 50, -14])
 const FPV_PIVOT_Y_MM = 50.0;
 const FPV_PIVOT_Z_MM = -2.6;
@@ -218,6 +224,41 @@ function intersectRayAABB(
 
   if (tMax < 0 || tMin > tMax) return null;
   return tMin;
+}
+
+function intersectRayCylinderXZ(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  cx: number,
+  cz: number,
+  radius: number,
+  minY: number,
+  maxY: number
+): number | null {
+  const rx = ox - cx;
+  const rz = oz - cz;
+  const a = dx * dx + dz * dz;
+  if (a < 1e-9) return null;
+  const b = rx * dx + rz * dz;
+  const c = rx * rx + rz * rz - radius * radius;
+  const disc = b * b - a * c;
+  if (disc < 0) return null;
+  const sqrtD = Math.sqrt(disc);
+  const t0 = (-b - sqrtD) / a;
+  if (t0 >= 0) {
+    const hy = oy + dy * t0;
+    if (hy >= minY && hy <= maxY) return t0;
+  }
+  const t1 = (-b + sqrtD) / a;
+  if (t1 >= 0) {
+    const hy = oy + dy * t1;
+    if (hy >= minY && hy <= maxY) return t1;
+  }
+  return null;
 }
 
 function resolveCircleVsBoxXZ(
@@ -425,6 +466,17 @@ export class SimArena {
   private readonly _tfLunaReticleOuterMesh: THREE.Mesh;
   private readonly _tfLunaReticleOuterMat: THREE.MeshBasicMaterial;
 
+  // LDROBOT LD19 / D300 360° Omni LiDAR live 36-ray laser ring, hit dots & safety bubble
+  private readonly _omniGroup: THREE.Group;
+  private readonly _omniRaysLines: THREE.LineSegments;
+  private readonly _omniRaysPosAttr: THREE.BufferAttribute;
+  private readonly _omniRaysColAttr: THREE.BufferAttribute;
+  private readonly _omniHitPoints: THREE.Points;
+  private readonly _omniHitPosAttr: THREE.BufferAttribute;
+  private readonly _omniHitColAttr: THREE.BufferAttribute;
+  private readonly _omniBubbleLoop: THREE.LineLoop;
+  private readonly _omniBubbleMat: THREE.LineBasicMaterial;
+
   private readonly _altGhostGroup: THREE.Group;
   private readonly _altGhostMat: THREE.LineDashedMaterial;
   private readonly _altGhostDiscMat: THREE.MeshBasicMaterial;
@@ -526,6 +578,18 @@ export class SimArena {
     this._tfLunaReticleOuterMesh = tfLuna.reticleOuterMesh;
     this._tfLunaReticleOuterMat = tfLuna.reticleOuterMat;
     this.group.add(this._tfLunaGroup);
+
+    const omni = this._buildOmniLidarVisuals();
+    this._omniGroup = omni.group;
+    this._omniRaysLines = omni.raysLines;
+    this._omniRaysPosAttr = omni.raysPosAttr;
+    this._omniRaysColAttr = omni.raysColAttr;
+    this._omniHitPoints = omni.hitPoints;
+    this._omniHitPosAttr = omni.hitPosAttr;
+    this._omniHitColAttr = omni.hitColAttr;
+    this._omniBubbleLoop = omni.bubbleLoop;
+    this._omniBubbleMat = omni.bubbleMat;
+    this.group.add(this._omniGroup);
 
     const altGhost = this._buildAltitudeGhostRing();
     this._altGhostGroup = altGhost.group;
@@ -2002,6 +2066,86 @@ export class SimArena {
     };
   }
 
+  private _buildOmniLidarVisuals() {
+    const group = new THREE.Group();
+    group.name = 'Omni360Lidar_Visuals';
+    group.visible = false;
+
+    // 36 radial 360° laser rays (72 vertices with per-vertex RGB proximity coloring)
+    const raysPos = new Float32Array(OMNI_RAY_COUNT * 2 * 3);
+    const raysCol = new Float32Array(OMNI_RAY_COUNT * 2 * 3);
+    const raysGeo = this._trackGeo(new THREE.BufferGeometry());
+    const raysPosAttr = new THREE.BufferAttribute(raysPos, 3);
+    const raysColAttr = new THREE.BufferAttribute(raysCol, 3);
+    raysGeo.setAttribute('position', raysPosAttr);
+    raysGeo.setAttribute('color', raysColAttr);
+    const raysMat = this._trackMat(
+      new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+      })
+    );
+    const raysLines = new THREE.LineSegments(raysGeo, raysMat);
+    raysLines.frustumCulled = false;
+    group.add(raysLines);
+
+    // 36 glowing obstacle contact dots placed at each ray's real hit point
+    const hitPos = new Float32Array(OMNI_RAY_COUNT * 3);
+    const hitCol = new Float32Array(OMNI_RAY_COUNT * 3);
+    const hitGeo = this._trackGeo(new THREE.BufferGeometry());
+    const hitPosAttr = new THREE.BufferAttribute(hitPos, 3);
+    const hitColAttr = new THREE.BufferAttribute(hitCol, 3);
+    hitGeo.setAttribute('position', hitPosAttr);
+    hitGeo.setAttribute('color', hitColAttr);
+    const hitMat = this._trackMat(
+      new THREE.PointsMaterial({
+        size: 32,
+        sizeAttenuation: true,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+      })
+    );
+    const hitPoints = new THREE.Points(hitGeo, hitMat);
+    hitPoints.frustumCulled = false;
+    group.add(hitPoints);
+
+    // Unit-radius horizontal safety-bubble ring (scaled live to config.omniBrakeCm * 10 mm)
+    const bubbleSegs = 72;
+    const bubblePts: THREE.Vector3[] = [];
+    for (let i = 0; i < bubbleSegs; i++) {
+      const a = (i / bubbleSegs) * Math.PI * 2;
+      bubblePts.push(new THREE.Vector3(Math.sin(a), 0, -Math.cos(a)));
+    }
+    const bubbleGeo = this._trackGeo(new THREE.BufferGeometry().setFromPoints(bubblePts));
+    const bubbleMat = this._trackMat(
+      new THREE.LineBasicMaterial({
+        color: 0x06b6d4,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      })
+    );
+    const bubbleLoop = new THREE.LineLoop(bubbleGeo, bubbleMat);
+    bubbleLoop.frustumCulled = false;
+    group.add(bubbleLoop);
+
+    return {
+      group,
+      raysLines,
+      raysPosAttr,
+      raysColAttr,
+      hitPoints,
+      hitPosAttr,
+      hitColAttr,
+      bubbleLoop,
+      bubbleMat,
+    };
+  }
+
   private _buildAltitudeGhostRing() {
     const group = new THREE.Group();
     group.name = 'TargetAltitudeGhostRing';
@@ -2366,7 +2510,80 @@ export class SimArena {
       }
     }
 
-    // 3. ±9800 mm Outdoor Geofence Perimeter Bounds (y ∈ [0, ROOM_WALL_HEIGHT_MM])
+    // 3. Graduated Outdoor Altitude Tower Pole
+    const tTower = intersectRayCylinderXZ(
+      ox,
+      oy,
+      oz,
+      dx,
+      dy,
+      dz,
+      ALTITUDE_TOWER_X_MM,
+      ALTITUDE_TOWER_Z_MM,
+      ALTITUDE_TOWER_R_MM,
+      0,
+      ALTITUDE_TOWER_H_MM
+    );
+    if (tTower !== null && tTower < bestT) {
+      bestT = tTower;
+    }
+
+    // 4. All 6 FPV Race Gate Pedestal Stands & Glowing Hoop Annuli
+    for (const gate of RACE_GATES) {
+      const standTopY = gate.y - gate.radiusMm + 18;
+      const tStand = intersectRayCylinderXZ(
+        ox,
+        oy,
+        oz,
+        dx,
+        dy,
+        dz,
+        gate.x,
+        gate.z,
+        gate.standRadiusMm + 4,
+        0,
+        standTopY
+      );
+      if (tStand !== null && tStand < bestT) {
+        bestT = tStand;
+      }
+
+      // Gate hoop rim cylinders on left/right edges (catches side-on grazing rays)
+      const rimPad = gate.tubeRadiusMm + 10;
+      for (const sx of [-1, 1]) {
+        const tRim = intersectRayCylinderXZ(
+          ox,
+          oy,
+          oz,
+          dx,
+          dy,
+          dz,
+          gate.x + sx * gate.radiusMm,
+          gate.z,
+          rimPad,
+          gate.y - gate.radiusMm,
+          gate.y + gate.radiusMm
+        );
+        if (tRim !== null && tRim < bestT) {
+          bestT = tRim;
+        }
+      }
+
+      // Plane intersection with torus face (z = gate.z) catches direct front/back rays hitting the ring!
+      if (Math.abs(dz) > 1e-6) {
+        const tPlane = (gate.z - oz) / dz;
+        if (tPlane >= 0 && tPlane < bestT) {
+          const hx = ox + dx * tPlane;
+          const hy = oy + dy * tPlane;
+          const distFromRingCenter = Math.hypot(hx - gate.x, hy - gate.y);
+          if (Math.abs(distFromRingCenter - gate.radiusMm) <= gate.tubeRadiusMm + 14) {
+            bestT = tPlane;
+          }
+        }
+      }
+    }
+
+    // 5. ±9800 mm Outdoor Geofence Perimeter Bounds (y ∈ [0, ROOM_WALL_HEIGHT_MM])
     const B = ROOM_HALF_BOUND_MM;
     if (Math.abs(dx) > 1e-7) {
       const targetX = dx > 0 ? B : -B;
@@ -2715,6 +2932,118 @@ export class SimArena {
       }
     } else {
       this._tfLunaGroup.visible = false;
+    }
+
+    // 3B. LDROBOT LD19 / D300 360° Omni LiDAR Laser Scan Ring, Hit Dots & Safety Bubble
+    if (config.enableOmniLidar) {
+      this._omniGroup.visible = true;
+
+      const origin = this._tmpVecA
+        .copy(OMNI_LOCAL_ORIGIN)
+        .applyQuaternion(this._tmpQuat)
+        .add(this._tmpPos);
+
+      const brakeCm = Math.max(30, config.omniBrakeCm || 85);
+      const warnCm = brakeCm * 1.45;
+      const visualMaxMm = 3200; // Render clean 3.2m scan ring for long clear rays
+      const rayPosArr = this._omniRaysPosAttr.array as Float32Array;
+      const rayColArr = this._omniRaysColAttr.array as Float32Array;
+      const hitPosArr = this._omniHitPosAttr.array as Float32Array;
+      const hitColArr = this._omniHitColAttr.array as Float32Array;
+
+      const scan = state.omniScanCm;
+      const stepRad = (Math.PI * 2) / OMNI_RAY_COUNT;
+
+      for (let k = 0; k < OMNI_RAY_COUNT; k++) {
+        const rad = k * stepRad;
+        const dir = this._tmpVecB
+          .set(Math.sin(rad), 0, -Math.cos(rad))
+          .applyQuaternion(this._tmpQuat)
+          .normalize();
+
+        const distCm = scan && k < scan.length ? scan[k] : 1200;
+        const isHit = distCm < 1180;
+        const drawMm = Math.min(distCm * 10, visualMaxMm);
+
+        const ex = origin.x + dir.x * drawMm;
+        const ey = origin.y + dir.y * drawMm;
+        const ez = origin.z + dir.z * drawMm;
+
+        // Per-ray proximity color: Red (< brakeCm), Amber (< 1.45*brakeCm), Cyan (hit), Dim Teal (clear)
+        let r = 0.06;
+        let g = 0.56;
+        let b = 0.68;
+        if (distCm < brakeCm) {
+          r = 1.0;
+          g = 0.22;
+          b = 0.22;
+        } else if (distCm < warnCm) {
+          r = 0.98;
+          g = 0.62;
+          b = 0.08;
+        } else if (isHit) {
+          r = 0.14;
+          g = 0.85;
+          b = 0.95;
+        }
+
+        const i6 = k * 6;
+        rayPosArr[i6] = origin.x;
+        rayPosArr[i6 + 1] = origin.y;
+        rayPosArr[i6 + 2] = origin.z;
+        rayPosArr[i6 + 3] = ex;
+        rayPosArr[i6 + 4] = ey;
+        rayPosArr[i6 + 5] = ez;
+
+        // Brighter at origin/hit, slightly softer mid-ray
+        rayColArr[i6] = r * 0.55;
+        rayColArr[i6 + 1] = g * 0.55;
+        rayColArr[i6 + 2] = b * 0.55;
+        rayColArr[i6 + 3] = r;
+        rayColArr[i6 + 4] = g;
+        rayColArr[i6 + 5] = b;
+
+        const i3 = k * 3;
+        if (isHit && distCm * 10 <= visualMaxMm + 200) {
+          hitPosArr[i3] = origin.x + dir.x * (distCm * 10);
+          hitPosArr[i3 + 1] = origin.y + dir.y * (distCm * 10);
+          hitPosArr[i3 + 2] = origin.z + dir.z * (distCm * 10);
+          hitColArr[i3] = r;
+          hitColArr[i3 + 1] = g;
+          hitColArr[i3 + 2] = b;
+        } else {
+          // Hide non-hit dots far below floor
+          hitPosArr[i3] = origin.x;
+          hitPosArr[i3 + 1] = -9999;
+          hitPosArr[i3 + 2] = origin.z;
+          hitColArr[i3] = 0;
+          hitColArr[i3 + 1] = 0;
+          hitColArr[i3 + 2] = 0;
+        }
+      }
+
+      this._omniRaysPosAttr.needsUpdate = true;
+      this._omniRaysColAttr.needsUpdate = true;
+      this._omniHitPosAttr.needsUpdate = true;
+      this._omniHitColAttr.needsUpdate = true;
+      this._omniRaysLines.geometry.computeBoundingSphere();
+      this._omniHitPoints.geometry.computeBoundingSphere();
+
+      // Safety bubble ring at LD19 optical plane radius = omniBrakeCm * 10 mm
+      const bubbleR = brakeCm * 10;
+      this._omniBubbleLoop.position.copy(origin);
+      this._omniBubbleLoop.quaternion.copy(this._tmpQuat);
+      this._omniBubbleLoop.scale.set(bubbleR, 1, bubbleR);
+      if (state.omniBraking) {
+        const pulse = 0.5 + 0.5 * Math.sin(this._animTime * 20);
+        this._omniBubbleMat.color.setHex(0xff3b3b);
+        this._omniBubbleMat.opacity = 0.55 + pulse * 0.35;
+      } else {
+        this._omniBubbleMat.color.setHex(0x06b6d4);
+        this._omniBubbleMat.opacity = 0.36;
+      }
+    } else {
+      this._omniGroup.visible = false;
     }
 
     // 4. 4 Per-Motor Thrust Vector Arrows (dynamically scaled by parametric wheelbaseMm)

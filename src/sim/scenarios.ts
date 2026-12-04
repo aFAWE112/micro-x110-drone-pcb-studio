@@ -205,6 +205,39 @@ export const SCENARIO_CATALOG: ScenarioSpec[] = [
       windGustLevel: 0.55,
     }),
   },
+  {
+    id: 'omni_360_avoidance',
+    titleTh: '7. โล่กันชนรอบทิศทาง 360° (LD19 Omni LiDAR + 1103 Brushless)',
+    subtitleEn: 'LDROBOT LD19 360° DToF Turret + 2D Potential-Field Repulsion & Polar Radar',
+    badgeTh: '360° LD19 LiDAR',
+    descTh:
+      'ติดตั้ง Part 5D + LDROBOT LD19 360° (47g) คู่กับมอเตอร์บรัชเลส 1103 8000KV และแบต 650mAh LiHV (TWR ~2.05:1) บินเข้าทดสอบชนกำแพงด้านหน้าและเสาห่วง GATE ซ้าย-ขวาเพื่อดูโล่กันชน 360° ผลักลำหลบอัตโนมัติ!',
+    learningGoalTh:
+      'สังเกตลำแสงเลเซอร์สแกน 360° รอบตัวโดรนและจอเรดาร์ 2 มิติ (Polar Radar) ด้านขวา: เมื่อวัตถุเข้าใกล้กว่า 85 cm จากทิศใดก็ตาม ระบบจะคำนวณแรงผลัก 2 แกน (Roll+Pitch) สะท้อนออกทันที!',
+    comparisonNoteTh:
+      'หมายเหตุวิศวกรรม: โมดูล LD19 หนัก 47g เกินพิกัด MTOW ของมอเตอร์แปรงถ่าน 8520 สถานการณ์นี้จึงอัปเกรดเป็น 1103 Brushless ให้อัตโนมัติ (ลองสลับเป็น 8520 ในแท็บแต่งชิ้นส่วนเพื่อพิสูจน์ข้อจำกัด TWR ได้เลย)',
+    recommendedChart: 'radar',
+    recommendedCamera: 'chase',
+    closeWallMode: true,
+    autoArm: true,
+    hasAutopilot: true,
+    spawnPosMm: [0, 0, 0],
+    spawnYawDeg: 0,
+    buildConfig: () => ({
+      ...createDefaultSimConfig(),
+      motorId: '1103_brushless',
+      propId: '55mm_2blade',
+      batteryId: 'lihv_650mah_45c',
+      initialSocPct: 95,
+      hasPropGuards: false,
+      payloadMode: 'omniLidar',
+      enableOmniLidar: true,
+      omniBrakeCm: 85,
+      enableVl53l0x: true,
+      altTargetMm: 650,
+      enableTfLuna: false,
+    }),
+  },
 ];
 
 export const SCENARIO_MAP: Record<ScenarioId, ScenarioSpec> = {
@@ -214,6 +247,7 @@ export const SCENARIO_MAP: Record<ScenarioId, ScenarioSpec> = {
   tfluna_wall_brake: SCENARIO_CATALOG[3],
   battery_shootout: SCENARIO_CATALOG[4],
   wind_and_faults: SCENARIO_CATALOG[5],
+  omni_360_avoidance: SCENARIO_CATALOG[6],
 };
 
 export function getScenarioSpec(id: ScenarioId): ScenarioSpec {
@@ -397,6 +431,8 @@ export class ScenarioRunner {
         return this.runBatteryShootoutAutopilot(state, engine);
       case 'wind_and_faults':
         return this.runWindAndFaultsAutopilot(state, engine);
+      case 'omni_360_avoidance':
+        return this.runOmni360AvoidanceAutopilot(state);
       default:
         return manualSticks;
     }
@@ -644,5 +680,60 @@ export class ScenarioRunner {
       pitch: pitchHold,
       yaw: yawHold,
     };
+  }
+
+  private runOmni360AvoidanceAutopilot(state: SimState): SimStickInputs {
+    const t = this.elapsedSec;
+    const thr = this.computePilotAltitudeThrottle(state, 650);
+    const yawHold = clamp(-0.018 * state.yawDeg, -0.25, 0.25);
+
+    if (t < 2.0) {
+      this.phaseLabelTh = 'LD19 360° หมุนสแกน 10Hz — กำลังยกตัว 1103 Brushless สู่ 650 mm...';
+      const rollCenter = clamp(-0.0004 * state.positionMm[0] - 0.00028 * state.velocityMmS[0], -0.25, 0.25);
+      const pitchCenter = clamp(0.0004 * state.positionMm[2] + 0.00028 * state.velocityMmS[2], -0.25, 0.25);
+      return { throttle: thr, roll: rollCenter, pitch: pitchCenter, yaw: yawHold };
+    }
+
+    // 14.0s multi-directional 360° obstacle probe cycle around Wall (z=-1150) & Altitude Tower (-680,-560):
+    //   0.0 .. 4.0s -> Probe FORWARD toward Wall (-Z) => Front sector (<85cm) repels +Pitch cleanly!
+    //   4.0 .. 7.8s -> Probe LEFT toward Altitude Tower (-680, -560) & GATE 01 => Left sector repels +Roll!
+    //   7.8 .. 11.4s -> Cruise RIGHT past wall edge & back toward open east side
+    //  11.4 .. 14.0s -> Return smoothly over H-Pad (0, 0)
+    const cycleT = (t - 2.0) % 14.0;
+    const minStr =
+      state.omniMinDistCm !== null && state.omniMinAngleDeg !== null
+        ? `${Math.round(state.omniMinDistCm)} cm @ ${Math.round(state.omniMinAngleDeg)}°`
+        : 'โล่ง';
+
+    if (cycleT < 4.0) {
+      const rollCenter = clamp(-0.00045 * state.positionMm[0] - 0.0003 * state.velocityMmS[0], -0.28, 0.28);
+      this.phaseLabelTh = state.omniBraking
+        ? `◎ 360° โล่กันชนทำงาน! ใกล้สุด ${minStr} — ผลักเบรกอัตโนมัติ!`
+        : `ทดสอบพุ่งหน้าเข้าหากำแพง (ใกล้สุด ${minStr})...`;
+      return { throttle: thr, roll: rollCenter, pitch: 8.5 / 22.0, yaw: yawHold };
+    }
+
+    if (cycleT < 7.8) {
+      const errZ = -560 - state.positionMm[2];
+      const pitchHold = clamp(-0.00045 * errZ + 0.00032 * state.velocityMmS[2], -0.28, 0.28);
+      this.phaseLabelTh = state.omniBraking
+        ? `◎ 360° ตรวจจับเสาด้านซ้าย (${minStr}) — ผลัก Roll ขวาอัตโนมัติ!`
+        : `ทดสอบสไลด์ซ้ายเข้าหาเสาหอคอย / GATE 01 (ใกล้สุด ${minStr})...`;
+      return { throttle: thr, roll: -8.5 / 22.0, pitch: pitchHold, yaw: yawHold };
+    }
+
+    if (cycleT < 11.4) {
+      const errZ = -400 - state.positionMm[2];
+      const pitchHold = clamp(-0.00045 * errZ + 0.00032 * state.velocityMmS[2], -0.28, 0.28);
+      this.phaseLabelTh = state.omniBraking
+        ? `◎ 360° ตรวจจับสิ่งกีดขวางรอบตัว (${minStr}) — ผลักหลบอัตโนมัติ!`
+        : `ทดสอบสไลด์ขวาสำรวจรอบสนาม (ใกล้สุด ${minStr})...`;
+      return { throttle: thr, roll: 7.5 / 22.0, pitch: pitchHold, yaw: yawHold };
+    }
+
+    this.phaseLabelTh = `บินกลับจุดศูนย์กลาง H-Pad เพื่อเริ่มรอบสแกน 360° ใหม่ (${minStr})`;
+    const rollHome = clamp(-0.0005 * state.positionMm[0] - 0.00034 * state.velocityMmS[0], -0.36, 0.36);
+    const pitchHome = clamp(0.0005 * state.positionMm[2] + 0.00034 * state.velocityMmS[2], -0.36, 0.36);
+    return { throttle: thr, roll: rollHome, pitch: pitchHome, yaw: yawHold };
   }
 }

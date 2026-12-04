@@ -163,10 +163,28 @@ export const CAD_LAYOUT = {
     m2GridX: [-5.0, 0.0, 5.0] as readonly [number, number, number],
     m2GridY: [-4.6, 0.4, 5.4] as readonly [number, number, number],
   },
+  part5D: {
+    zBase: 39.40,
+    roofScrewSeatZ: 41.30, // Recessed 42.4° conical seat -> exact same M2×4mm screws!
+    deckBottomZ: 42.45,    // Clears roof U.FL patch & coax by 3.05 mm!
+    deckTopZ: 44.40,       // 1.95 mm stiffened pedestal deck for 47g LDROBOT LD19 / D300 turret
+    ld19BaseWidthMm: 38.60,
+    ld19MountSpanMm: 30.00, // 4× M2.5×5mm upward bolts into LD19 base inserts at (±15.0, ±15.0)
+    ld19MountHoles: [
+      [-15.0, 15.0],
+      [15.0, 15.0],
+      [-15.0, -15.0],
+      [15.0, -15.0],
+    ] as readonly (readonly [number, number])[],
+    ld19HeightMm: 33.40,
+    ld19OpticalPlaneZ: 63.40, // 44.40 + 19.00 mm (360° laser plane well above canopy & props!)
+    topZ: 77.80,              // 44.40 + 33.40 mm dome cap top
+    ld19MassG: 47.0,
+  },
 
-  // Non-overlapping Single-Source-of-Truth Slicer Plate Coordinates (fits 220×220mm & 256×256mm beds!)
+  // Non-overlapping Single-Source-of-Truth Slicer Plate Coordinates (11 parts fit 220×220mm & 256×256mm beds!)
   plateBedCenterMm: [128, 128] as readonly [number, number],
-  plateLayout10: [
+  plateLayout11: [
     { key: 'frame', name: 'Part1_MainFrame_VL53L0X_02mm', x: -55, y: 54, flip: false, core: true },
     { key: 'skidCradle', name: 'Part2_SkidCradle_02mm', x: -76, y: -24, flip: true, core: true },
     { key: 'canopy', name: 'Part3_ModularCanopy_UFL_02mm', x: -76, y: -76, flip: true, core: true },
@@ -177,11 +195,22 @@ export const CAD_LAYOUT = {
     { key: 'camPod', name: 'Part5A_CameraPod_14mm', x: -34, y: -96, flip: false, core: false },
     { key: 'lidarPod', name: 'Part5B_LidarPod_TFLuna_VL53L5CX', x: 10, y: -99, flip: false, core: false },
     { key: 'universalDeck', name: 'Part5C_UniversalPayloadDeck', x: 58, y: -102, flip: true, core: false },
+    { key: 'omniLidarPod', name: 'Part5D_Omni360LidarPod_LD19', x: 80, y: 79, flip: true, core: false },
   ] as const,
 } as const;
 
 export interface CadPartMetrics {
-  id: 'frame' | 'skidCradle' | 'canopy' | 'guards' | 'plate' | 'camPod' | 'lidarPod' | 'universalDeck' | 'payloadKit';
+  id:
+    | 'frame'
+    | 'skidCradle'
+    | 'canopy'
+    | 'guards'
+    | 'plate'
+    | 'camPod'
+    | 'lidarPod'
+    | 'universalDeck'
+    | 'omniLidarPod'
+    | 'payloadKit';
   name: string;
   triangles: number;
   vertices: number;
@@ -206,6 +235,7 @@ export interface GeneratedCadSuite {
     camPod: Manifold;
     lidarPod: Manifold;
     universalDeck: Manifold;
+    omniLidarPod: Manifold;
   };
   /** Slicer-oriented solids resting flat on Z = 0 (100% Support-Free) */
   printSolids: {
@@ -214,10 +244,11 @@ export interface GeneratedCadSuite {
     canopy: Manifold;
     guards4x: Manifold;
     fullPlate: Manifold;
-    fullPlate10: Manifold;
+    fullPlate11: Manifold;
     camPod: Manifold;
     lidarPod: Manifold;
     universalDeck: Manifold;
+    omniLidarPod: Manifold;
     payloadKit: Manifold;
   };
   metrics: Record<string, CadPartMetrics>;
@@ -1287,6 +1318,92 @@ function buildUniversalDeckSolid(wasm: ManifoldToplevel): Manifold {
 }
 
 /**
+ * PART 5D: 360° Omnidirectional LiDAR Pedestal Mount (Real LDROBOT LD19 / D300 • 38.6 × 38.6 mm • 4× M2.5 @ ±15mm)
+ * Assembly z = 39.40 .. 44.40 mm (LD19 optical scan plane @ z = 63.40 mm — 100% unobstructed 360° above canopy & props!)
+ * Prints FLIPPED 180° UPSIDE-DOWN flat on Z = 0 with 0.00 mm² overhangs > 46°, 3.05 mm U.FL RF air-gap,
+ * recessed 42.4° conical M2×4mm roof bolt seats, underside H-frame/gusset stiffening ribs, and rear JST-GH UART notch!
+ */
+function buildOmniLidarPodSolid(wasm: ManifoldToplevel): Manifold {
+  const { Manifold, CrossSection } = wasm;
+  const sc = createWasmScope();
+  const zBase = CAD_LAYOUT.part5D.zBase;           // 39.40
+  const deckBotZ = CAD_LAYOUT.part5D.deckBottomZ;  // 42.45 (3.05 mm RF + coax clearance above canopy!)
+  const deckTopZ = CAD_LAYOUT.part5D.deckTopZ;     // 44.40 (1.95 mm rigid pedestal deck)
+  const ribBotZ = 41.25;                           // 1.85 mm clear of canopy roof, vertical upward in flipped print!
+
+  // 1. 38.6 × 38.6 mm Rounded-Square Pedestal Deck matching LDROBOT LD19 / D300 base housing
+  const deckOuter = sc.track(
+    sc.track(CrossSection.square([32.6, 32.6], true)).offset(3.0, 'Round', 2, 24)
+  ); // X, Y ∈ [-19.3, +19.3] -> 38.6 × 38.6 mm
+  const deckSolid = sc.track(sc.track(deckOuter.extrude(deckTopZ - deckBotZ)).translate([0, 0, deckBotZ]));
+
+  const adds: Manifold[] = [deckSolid];
+
+  // 2. 4× Canopy Roof Riser Standoffs at (±10.8, +7.0/-6.2), z = 39.40 .. 44.40 mm (matches Canopy roof boss R=2.75mm!)
+  for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    adds.push(
+      sc.track(sc.track(Manifold.cylinder(deckTopZ - zBase, 2.75, 2.75, 28)).translate([hx, hy, zBase]))
+    );
+  }
+
+  // 3. Underside Anti-Vibration H-Frame + 4× Corner Gusset Stiffening Ribs (z = 41.25 .. 42.65 -> vertical 0° overhang when flipped!)
+  const ribH = deckBotZ + 0.25 - ribBotZ; // 1.45 mm overlapping cleanly into deckBottomZ
+  const addUndersideRib = (x0: number, y0: number, x1: number, y1: number, r = 0.85) => {
+    const a = sc.track(sc.track(Manifold.cylinder(ribH, r, r, 16)).translate([x0, y0, ribBotZ]));
+    const b = sc.track(sc.track(Manifold.cylinder(ribH, r, r, 16)).translate([x1, y1, ribBotZ]));
+    adds.push(sc.track(Manifold.hull([a, b])));
+  };
+  // Transverse front & rear tie-bars connecting roof standoffs (clear of U.FL patch & center cutout!)
+  addUndersideRib(-10.8, 7.0, 10.8, 7.0, 0.85);
+  addUndersideRib(-10.8, -6.2, 10.8, -6.2, 0.85);
+  // 4× diagonal corner gussets bracing toward LD19 M2.5 corners (ending at ±12.6, ±12.2 -> clear of M2.5 bolt heads!)
+  addUndersideRib(-10.8, 7.0, -12.6, 12.2, 0.85);
+  addUndersideRib(10.8, 7.0, 12.6, 12.2, 0.85);
+  addUndersideRib(-10.8, -6.2, -12.6, -12.2, 0.85);
+  addUndersideRib(10.8, -6.2, 12.6, -12.2, 0.85);
+
+  const rawUnion = sc.track(Manifold.union(adds));
+  const trimBot = sc.track(rawUnion.trimByPlane([0, 0, 1], zBase));
+  const raw = sc.track(trimBot.trimByPlane([0, 0, -1], -deckTopZ));
+
+  // 4. Subtract Cutouts: Center U.FL RF Window, 3× Weight-Relief Slots, Rear JST-GH UART Cable Notch, 4× M2.5 LD19 Bores, & 4× Conical M2×4mm Seats!
+  const cuts: Manifold[] = [];
+  const cut2D: CrossSection[] = [
+    // Center RF / cooling window directly over Canopy U.FL patch (13.2 × 8.2 mm)
+    sc.track(sc.track(sc.track(CrossSection.square([12.0, 7.0], true)).offset(0.6, 'Round', 2, 16)).translate([0, 0.4])),
+    // 3× perimeter weight-relief slots (front, left, right)
+    roundedSlot2D(wasm, sc, 0.0, 14.2, 10.0, 3.2),
+    roundedSlot2D(wasm, sc, -15.5, 0.4, 3.0, 10.0),
+    roundedSlot2D(wasm, sc, 15.5, 0.4, 3.0, 10.0),
+    // Rear JST-GH 4-pin UART cable exit notch (opens cleanly through rear edge Y = -19.3 mm)
+    roundedSlot2D(wasm, sc, 0.0, -17.8, 7.2, 5.2),
+  ];
+
+  // 4× M2.5 clearance holes (Ø 2.76 mm, R = 1.38 mm) for LDROBOT LD19 / D300 bottom brass inserts at (±15.0, ±15.0)
+  const m25R = 1.38;
+  for (const [lx, ly] of CAD_LAYOUT.part5D.ld19MountHoles) {
+    cut2D.push(sc.track(sc.track(CrossSection.circle(m25R, 28)).translate([lx, ly])));
+  }
+
+  cuts.push(sc.track(sc.track(sc.track(CrossSection.union(cut2D)).extrude(8.0)).translate([0, 0, zBase - 1.0])));
+
+  // 4× Recessed 42.4° Conical M2×4mm Roof Screw Seats at (±10.8, +7.0/-6.2)
+  // In flipped print orientation (Z_p = 44.40 - z_cad): R=2.15 bore from Z_p=0..1.95 -> 42.4° cone to R=1.10 @ Z_p=3.10 -> R=1.10 shank to Z_p=5.00!
+  const m2R = CAD_LAYOUT.m2ClearanceDiaMm / 2;
+  const seatZ = CAD_LAYOUT.part5D.roofScrewSeatZ; // 41.30
+  for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    cuts.push(sc.track(sc.track(Manifold.cylinder(6.0, m2R, m2R, 28)).translate([hx, hy, zBase - 0.5])));
+    cuts.push(sc.track(sc.track(Manifold.cylinder(1.15, m2R, 2.15, 28)).translate([hx, hy, seatZ])));
+    cuts.push(sc.track(sc.track(Manifold.cylinder(2.50, 2.15, 2.15, 28)).translate([hx, hy, seatZ + 1.15])));
+  }
+
+  const cutUnion = sc.track(Manifold.union(cuts));
+  const diff = sc.track(raw.subtract(cutUnion));
+  const result = diff.calculateNormals(0, 38);
+  return sc.finish(result);
+}
+
+/**
  * Places a CAD solid flat on Z = 0 at target [x, y] on the slicer build plate (disposing intermediate rotated solid).
  */
 export function placeOnBuildPlate(solid: Manifold, targetX: number, targetY: number, flipUpsideDown = false): Manifold {
@@ -1300,9 +1417,9 @@ export function placeOnBuildPlate(solid: Manifold, targetX: number, targetY: num
 }
 
 /**
- * Builds the 10 named individual slicer-ready objects matching `CAD_LAYOUT.plateLayout10` (caller owns & should `.delete()`).
+ * Builds the 11 named individual slicer-ready objects matching `CAD_LAYOUT.plateLayout11` (caller owns & should `.delete()`).
  */
-export function buildNamedPlateObjects10(assemblySolids: GeneratedCadSuite['assemblySolids']): { name: string; solid: Manifold }[] {
+export function buildNamedPlateObjects11(assemblySolids: GeneratedCadSuite['assemblySolids']): { name: string; solid: Manifold }[] {
   const lookup: Record<string, Manifold> = {
     frame: assemblySolids.frame,
     skidCradle: assemblySolids.skidCradle,
@@ -1314,8 +1431,9 @@ export function buildNamedPlateObjects10(assemblySolids: GeneratedCadSuite['asse
     camPod: assemblySolids.camPod,
     lidarPod: assemblySolids.lidarPod,
     universalDeck: assemblySolids.universalDeck,
+    omniLidarPod: assemblySolids.omniLidarPod,
   };
-  return CAD_LAYOUT.plateLayout10.map((item) => ({
+  return CAD_LAYOUT.plateLayout11.map((item) => ({
     name: item.name,
     solid: placeOnBuildPlate(lookup[item.key], item.x, item.y, item.flip),
   }));
@@ -1339,6 +1457,7 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
       const camPod = buildCameraPodSolid(wasm);
       const lidarPod = buildLidarPodSolid(wasm);
       const universalDeck = buildUniversalDeckSolid(wasm);
+      const omniLidarPod = buildOmniLidarPodSolid(wasm);
 
       // Rotate single guard to all 4 arms in assembly space (disposing temporary rotated copies)
       const rotatedGuards = CAD_LAYOUT.armAnglesDeg.map((deg) => singleGuard.rotate([0, 0, deg]));
@@ -1347,16 +1466,19 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
 
       // Slicer Z=0 Support-Free Print Solids
       const printFrame = placeOnBuildPlate(frame, 0, 0, false);
-      const printSkid = placeOnBuildPlate(skidCradle, 0, 0, true); // Flipped upside-down on flat top flange
-      const printCanopy = placeOnBuildPlate(canopy, 0, 0, true);   // Flipped upside-down on flat modular roof!
-      const printCamPod = placeOnBuildPlate(camPod, 0, 0, false);  // Upright flat on Z=0
-      const printLidarPod = placeOnBuildPlate(lidarPod, 0, 0, false); // Upright flat on Z=0
+      const printSkid = placeOnBuildPlate(skidCradle, 0, 0, true);          // Flipped upside-down on flat top flange
+      const printCanopy = placeOnBuildPlate(canopy, 0, 0, true);            // Flipped upside-down on flat modular roof!
+      const printCamPod = placeOnBuildPlate(camPod, 0, 0, false);           // Upright flat on Z=0
+      const printLidarPod = placeOnBuildPlate(lidarPod, 0, 0, false);       // Upright flat on Z=0
       const printUniversalDeck = placeOnBuildPlate(universalDeck, 0, 0, true); // Flipped upside-down on flat deck!
+      const printOmniLidarPod = placeOnBuildPlate(omniLidarPod, 0, 0, true);   // Flipped upside-down on flat LD19 deck!
 
+      // Part 5: 4-in-1 Modular Payload Kit (5A Cam + 5B TF-Luna + 5C Deck + 5D LD19 360° Omni Pod)
       const kitParts = [
-        placeOnBuildPlate(camPod, -42, 0, false),
-        placeOnBuildPlate(lidarPod, 2, 0, false),
-        placeOnBuildPlate(universalDeck, 48, 0, true),
+        placeOnBuildPlate(camPod, -66, 0, false),
+        placeOnBuildPlate(lidarPod, -24, 0, false),
+        placeOnBuildPlate(universalDeck, 18, 0, true),
+        placeOnBuildPlate(omniLidarPod, 60, 0, true),
       ];
       const printPayloadKit = Manifold.union(kitParts);
       for (const kp of kitParts) kp.delete();
@@ -1372,8 +1494,8 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
       const printGuards4x = Manifold.union(guardGridSolids);
       for (const gs of guardGridSolids) gs.delete();
 
-      // Single-Source-of-Truth Plate Layouts (7-part core flight set + 10-part full drone & payload kit)
-      const named10 = buildNamedPlateObjects10({
+      // Single-Source-of-Truth Plate Layouts (7-part core flight set + 11-part full drone & 4-in-1 payload kit)
+      const named11 = buildNamedPlateObjects11({
         frame,
         skidCradle,
         canopy,
@@ -1382,12 +1504,13 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
         camPod,
         lidarPod,
         universalDeck,
+        omniLidarPod,
       });
       const fullPlate = Manifold.union(
-        named10.filter((_, idx) => CAD_LAYOUT.plateLayout10[idx].core).map((o) => o.solid)
+        named11.filter((_, idx) => CAD_LAYOUT.plateLayout11[idx].core).map((o) => o.solid)
       );
-      const fullPlate10 = Manifold.union(named10.map((o) => o.solid));
-      for (const o of named10) o.solid.delete();
+      const fullPlate11 = Manifold.union(named11.map((o) => o.solid));
+      for (const o of named11) o.solid.delete();
 
       const metrics: Record<string, CadPartMetrics> = {
         frame: measureManifold('frame', 'Part 1 • Main Frame + VL53L0X Bay', printFrame),
@@ -1398,7 +1521,8 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
         camPod: measureManifold('camPod', 'Part 5A • 14×14mm Nano FPV / AI Camera Pod', printCamPod),
         lidarPod: measureManifold('lidarPod', 'Part 5B • Forward LiDAR Pod (TF-Luna / VL53L5CX)', printLidarPod),
         universalDeck: measureManifold('universalDeck', 'Part 5C • Universal Modular Payload Sled', printUniversalDeck),
-        payloadKit: measureManifold('payloadKit', 'Part 5 • 3-in-1 Modular Payload Kit (Cam+LiDAR+Deck)', printPayloadKit),
+        omniLidarPod: measureManifold('omniLidarPod', 'Part 5D • 360° Omni LiDAR Pedestal (LDROBOT LD19 / D300)', printOmniLidarPod),
+        payloadKit: measureManifold('payloadKit', 'Part 5 • 4-in-1 Modular Payload Kit (5A+5B+5C+5D)', printPayloadKit),
       };
 
       return {
@@ -1412,6 +1536,7 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
           camPod,
           lidarPod,
           universalDeck,
+          omniLidarPod,
         },
         printSolids: {
           frame: printFrame,
@@ -1419,10 +1544,11 @@ export function generateDroneCadSuite(): Promise<GeneratedCadSuite> {
           canopy: printCanopy,
           guards4x: printGuards4x,
           fullPlate,
-          fullPlate10,
+          fullPlate11,
           camPod: printCamPod,
           lidarPod: printLidarPod,
           universalDeck: printUniversalDeck,
+          omniLidarPod: printOmniLidarPod,
           payloadKit: printPayloadKit,
         },
         metrics,

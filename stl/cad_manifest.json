@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-02T17:27:51.838Z",
+  "generatedAt": "2026-12-04T19:15:19.827Z",
   "nozzleMm": 0.2,
   "material": "Hyper PLA",
-  "threemfPlate10": {
+  "threemfPlate11": {
     "file": "MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf",
-    "objects": 10,
-    "triangles": 44032,
-    "sizeKB": 441,
+    "objects": 11,
+    "triangles": 46756,
+    "sizeKB": 466,
     "footprintMm": {
       "sizeX": 200.22,
       "sizeY": 212.5
@@ -171,20 +171,39 @@
         "maxZ": 3.9
       }
     },
+    "omniLidarPod": {
+      "id": "omniLidarPod",
+      "name": "Part 5D • 360° Omni LiDAR Pedestal (LDROBOT LD19 / D300)",
+      "triangles": 2724,
+      "vertices": 2690,
+      "volumeMm3": 2619.1,
+      "volumeCm3": 2.619,
+      "surfaceAreaMm2": 3532.6,
+      "estimatedMassG": 2.93,
+      "status": "NoError",
+      "genus": 12,
+      "bboxMm": {
+        "sizeX": 38.6,
+        "sizeY": 38.6,
+        "sizeZ": 5,
+        "minZ": 0,
+        "maxZ": 5
+      }
+    },
     "payloadKit": {
       "id": "payloadKit",
-      "name": "Part 5 • 3-in-1 Modular Payload Kit (Cam+LiDAR+Deck)",
-      "triangles": 5126,
-      "vertices": 5125,
-      "volumeMm3": 4792.1,
-      "volumeCm3": 4.792,
-      "surfaceAreaMm2": 8353.3,
-      "estimatedMassG": 5.37,
+      "name": "Part 5 • 4-in-1 Modular Payload Kit (5A+5B+5C+5D)",
+      "triangles": 7850,
+      "vertices": 7815,
+      "volumeMm3": 7411.3,
+      "volumeCm3": 7.411,
+      "surfaceAreaMm2": 11885.9,
+      "estimatedMassG": 8.3,
       "status": "NoError",
-      "genus": 33,
+      "genus": 44,
       "bboxMm": {
-        "sizeX": 117.6,
-        "sizeY": 24.4,
+        "sizeX": 158.7,
+        "sizeY": 38.6,
         "sizeZ": 21.4,
         "minZ": 0,
         "maxZ": 21.4

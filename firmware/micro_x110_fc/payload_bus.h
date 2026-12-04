@@ -8,21 +8,32 @@
 // Supports plug-and-play expansion on Seeed Studio XIAO ESP32-C3:
 //  1. Live I2C Bus Auto-Scanner (D0=SDA / D5=SCL: MPU6050, VL53L0X/L5CX, BMP280, OLED)
 //  2. Non-blocking TF-Luna / TFmini-S 8m UART LiDAR Parser + Stale Timeout + Pitch Brake
-//  3. 50 Hz Aux Servo / Camera Tilt / Payload Dropper PWM on D6 (GPIO 21, LEDC ch 4 / Timer 2)
+//  3. Non-blocking LDROBOT LD19 / D300 360° Spinning DToF LiDAR (230400 bps, 47-byte CRC-8, 8 sectors)
+//  4. 50 Hz Aux Servo / Camera Tilt / Payload Dropper PWM on D6 (GPIO 21, LEDC ch 4 / Timer 2)
 // ============================================================================
 
 class ModularPayloadBus {
 public:
   static constexpr uint32_t LIDAR_TIMEOUT_MS = 350;
+  static constexpr uint32_t OMNI_TIMEOUT_MS  = 500;
+  static constexpr int16_t  OMNI_MAX_CM      = 1200;
 
-  int16_t frontLidarCm = -1; // -1 = not attached/timed out; 11..800 cm when TF-Luna active
-  uint8_t auxServoDeg  = 90; // 0..180 deg for Camera Tilt / Payload Dropper
-  String  i2cSummary   = "Not scanned";
+  int16_t frontLidarCm     = -1;    // -1 = not attached/timed out; 11..800 cm when TF-Luna active
+  int16_t omniSectorCm[8]  = {1200, 1200, 1200, 1200, 1200, 1200, 1200, 1200}; // 0=Front,2=Right,4=Rear,6=Left
+  int16_t omniMinCm        = -1;    // -1 = not attached/timed out; else closest 360° obstacle in cm
+  int16_t omniMinAngleDeg  = 0;     // Sector center angle (0..315 deg) of closest obstacle
+  bool    omniBraking      = false; // True when 360° safety bubble is actively repelling Roll/Pitch
+  uint8_t auxServoDeg      = 90;    // 0..180 deg for Camera Tilt / Payload Dropper
+  String  i2cSummary       = "Not scanned";
 
   void begin() {
 #ifdef ENABLE_TFLUNA_LIDAR
     Serial1.begin(115200, SERIAL_8N1, PIN_EXP_RX, PIN_EXP_TX);
     Serial.println("[EXP] TF-Luna / TFmini-S UART LiDAR listening on D6(TX)/D7(RX) @ 115200");
+#elif defined(ENABLE_OMNI_LIDAR)
+    Serial1.setRxBufferSize(512);
+    Serial1.begin(230400, SERIAL_8N1, PIN_EXP_RX, -1); // RX-only on D7 (leaves D6 free!)
+    Serial.println("[EXP] LDROBOT LD19 / D300 360° Omni LiDAR listening on D7(RX) @ 230400 bps");
 #endif
 
 #if defined(ENABLE_AUX_SERVO) && !defined(ENABLE_TFLUNA_LIDAR)
@@ -97,6 +108,42 @@ public:
     if (frontLidarCm >= 0 && (nowMs - lastLidarMs_) > LIDAR_TIMEOUT_MS) {
       frontLidarCm = -1;
     }
+#elif defined(ENABLE_OMNI_LIDAR)
+    // Non-blocking LDROBOT LD19 / D300 47-byte packet parser (Header=0x54, VerLen=0x2C, CRC-8 poly 0x4D)
+    uint32_t nowMs = millis();
+    int budget = 192; // Bound per-loop byte budget to preserve deterministic 250 Hz control loop!
+    while (Serial1.available() > 0 && budget-- > 0) {
+      uint8_t b = (uint8_t)Serial1.read();
+      if (omniIdx_ == 0) {
+        if (b != 0x54) continue;
+        omniBuf_[omniIdx_++] = b;
+      } else if (omniIdx_ == 1) {
+        if (b == 0x2C) {
+          omniBuf_[omniIdx_++] = b;
+        } else {
+          omniIdx_ = (b == 0x54) ? 1 : 0;
+          if (omniIdx_ == 1) omniBuf_[0] = 0x54;
+        }
+      } else {
+        omniBuf_[omniIdx_++] = b;
+        if (omniIdx_ >= 47) {
+          if (computeLd19Crc8(omniBuf_, 46) == omniBuf_[46]) {
+            parseLd19Packet(nowMs);
+          }
+          omniIdx_ = 0;
+        }
+      }
+    }
+
+    // Clear stale 360° scan if LD19 UART stream goes silent (>500ms)
+    if (omniMinCm >= 0 && (nowMs - lastOmniMs_) > OMNI_TIMEOUT_MS) {
+      omniMinCm = -1;
+      omniBraking = false;
+      for (int s = 0; s < 8; s++) {
+        omniSectorCm[s] = OMNI_MAX_CM;
+        omniAccumCm_[s] = OMNI_MAX_CM;
+      }
+    }
 #endif
   }
 
@@ -138,6 +185,66 @@ public:
   }
 
   /**
+   * 360° Omnidirectional 2D Potential-Field Obstacle Avoidance (LDROBOT LD19 / D300).
+   * Aggregates all 8 horizontal sectors closer than OMNI_BRAKE_CM, cancels pilot stick push
+   * directed into the obstacle, and applies smooth repulsive Roll/Pitch tilt up to ±16.0°.
+   */
+  void applyOmniAvoidance(float& targetRollDeg, float& targetPitchDeg) {
+#ifdef ENABLE_OMNI_LIDAR
+    if (omniMinCm > 12 && omniMinCm < (int16_t)OMNI_BRAKE_CM) {
+      static constexpr float COS_SEC[8] = {
+        1.0f, 0.70710678f, 0.0f, -0.70710678f, -1.0f, -0.70710678f, 0.0f, 0.70710678f
+      };
+      static constexpr float SIN_SEC[8] = {
+        0.0f, 0.70710678f, 1.0f, 0.70710678f, 0.0f, -0.70710678f, -1.0f, -0.70710678f
+      };
+
+      float sumRoll   = 0.0f;
+      float sumPitch  = 0.0f;
+      float sumWeight = 0.0f;
+      float maxProx   = 0.0f;
+
+      for (int s = 0; s < 8; s++) {
+        int16_t d = omniSectorCm[s];
+        if (d >= 12 && d < (int16_t)OMNI_BRAKE_CM) {
+          float prox = constrain((OMNI_BRAKE_CM - (float)d) / OMNI_BRAKE_CM, 0.0f, 1.0f);
+          float w    = prox * prox + 0.35f * prox;
+          // Sector 0 (0° Front) -> +Pitch (nose-up retreat); Sector 2 (90° Right) -> -Roll (left retreat)
+          sumPitch  += w * COS_SEC[s];
+          sumRoll   += -w * SIN_SEC[s];
+          sumWeight += w;
+          if (prox > maxProx) maxProx = prox;
+        }
+      }
+
+      float vecLen = hypotf(sumRoll, sumPitch);
+      if (sumWeight > 1e-4f && vecLen > 1e-5f) {
+        float uRoll  = sumRoll / vecLen;
+        float uPitch = sumPitch / vecLen;
+        float magDeg = constrain(maxProx * 14.0f + sqrtf(maxProx) * 3.5f, 2.0f, 16.0f);
+
+        // Cancel pilot stick component pushing directly into the obstacle
+        float intoDot = -(targetRollDeg * uRoll + targetPitchDeg * uPitch);
+        if (intoDot > 0.0f) {
+          targetRollDeg  += intoDot * uRoll;
+          targetPitchDeg += intoDot * uPitch;
+        }
+
+        targetRollDeg  = constrain(targetRollDeg  + uRoll  * magDeg, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG);
+        targetPitchDeg = constrain(targetPitchDeg + uPitch * magDeg, -MAX_TILT_ANGLE_DEG, MAX_TILT_ANGLE_DEG);
+        omniBraking    = true;
+        return;
+      }
+    }
+    omniBraking = false;
+#else
+    (void)targetRollDeg;
+    (void)targetPitchDeg;
+    omniBraking = false;
+#endif
+  }
+
+  /**
    * Commands 50 Hz Aux Servo (1000..2000 us pulse width) for Camera Tilt or Payload Dropper.
    * Accepts signed int to prevent negative-to-uint8_t wraparound bugs.
    */
@@ -161,6 +268,67 @@ private:
   uint8_t  rxBuf_[9]    = {0};
   uint8_t  rxIdx_       = 0;
   uint32_t lastLidarMs_ = 0;
+#elif defined(ENABLE_OMNI_LIDAR)
+  uint8_t  omniBuf_[47]     = {0};
+  uint8_t  omniIdx_         = 0;
+  uint32_t lastOmniMs_      = 0;
+  uint32_t lastSweepCommit_ = 0;
+  uint16_t prevEndAngle_    = 0;
+  int16_t  omniAccumCm_[8]  = {1200, 1200, 1200, 1200, 1200, 1200, 1200, 1200};
+
+  // Official LDROBOT LD19 / D300 CRC-8 (MSB-first, polynomial 0x4D, init 0x00)
+  static uint8_t computeLd19Crc8(const uint8_t* data, size_t len) {
+    uint8_t crc = 0x00;
+    for (size_t i = 0; i < len; i++) {
+      crc ^= data[i];
+      for (uint8_t bit = 0; bit < 8; bit++) {
+        crc = (crc & 0x80) ? (uint8_t)((crc << 1) ^ 0x4D) : (uint8_t)(crc << 1);
+      }
+    }
+    return crc;
+  }
+
+  void parseLd19Packet(uint32_t nowMs) {
+    lastOmniMs_ = nowMs;
+    uint16_t startAng = (uint16_t)omniBuf_[4] | ((uint16_t)omniBuf_[5] << 8);
+    uint16_t endAng   = (uint16_t)omniBuf_[42] | ((uint16_t)omniBuf_[43] << 8);
+    uint16_t diff     = (endAng >= startAng) ? (endAng - startAng) : (uint16_t)(endAng + 36000U - startAng);
+    float    step     = (float)diff / 11.0f;
+
+    for (int i = 0; i < 12; i++) {
+      int base = 6 + i * 3;
+      uint16_t distMm    = (uint16_t)omniBuf_[base] | ((uint16_t)omniBuf_[base + 1] << 8);
+      uint8_t  intensity = omniBuf_[base + 2];
+      if (intensity < 15 || distMm < 120 || distMm > 12000) continue;
+
+      float deg = fmodf(((float)startAng + step * (float)i) * 0.01f, 360.0f);
+      if (deg < 0.0f) deg += 360.0f;
+      int sec = ((int)floorf((deg + 22.5f) / 45.0f)) & 7;
+      int16_t distCm = (int16_t)(distMm / 10U);
+      if (distCm < omniAccumCm_[sec]) {
+        omniAccumCm_[sec] = distCm;
+      }
+    }
+
+    // Commit full 360° scan snapshot once per revolution (angle wrap or 120ms safety cadence)
+    if (endAng < prevEndAngle_ || (nowMs - lastSweepCommit_) >= 120) {
+      int16_t bestCm  = OMNI_MAX_CM;
+      int16_t bestDeg = 0;
+      for (int s = 0; s < 8; s++) {
+        omniSectorCm[s] = omniAccumCm_[s];
+        if (omniSectorCm[s] < bestCm) {
+          bestCm  = omniSectorCm[s];
+          bestDeg = (int16_t)(s * 45);
+        }
+        omniAccumCm_[s] = OMNI_MAX_CM;
+      }
+      omniMinCm        = bestCm;
+      omniMinAngleDeg  = bestDeg;
+      frontLidarCm     = (omniSectorCm[0] < OMNI_MAX_CM) ? omniSectorCm[0] : OMNI_MAX_CM;
+      lastSweepCommit_ = nowMs;
+    }
+    prevEndAngle_ = endAng;
+  }
 #endif
 
 #if defined(ENABLE_AUX_SERVO) && !defined(ENABLE_TFLUNA_LIDAR)

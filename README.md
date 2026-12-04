@@ -20,7 +20,7 @@
   - **ยึดโครง 4 ชั้นด้วยน็อตฝังจริง (`Captive DIN 934 M2 Hex Nuts`):** ใช้สกรูหัวกลม **`4× M2 × 10 mm`** ร้อยทะลุ `Canopy → Perfboard → MainFrame` ลงขันจับกับ **น็อตหกเหลี่ยม M2 ฝังในเบ้าหกเหลี่ยมของ `SkidCradle`** ไม่ต้องขันต๊าปเกลียวลงเนื้อพลาสติกและปลายสกรูไม่โผล่ชนแบต!
   - **ช่องใส่แบตเตอรี่ `SkidCradle` กว้าง `26.6 mm` × สูง `8.0 mm`** พร้อมผนังกันชนหน้า `Y = +20 mm` รองรับแบต LiPo 1S `500–600mAh 30C` + สายรัดได้พอดี
   - **เบ้ามอเตอร์ผ่าบีบ `Ø 8.60 mm`** + กรวยนำร่องด้านบน `45°` + ลบคมกันตีนช้างด้านล่าง + Fillet โค้งรับแรง `R = 3.8 mm` เชื่อมทุกโคนแขน + ร่องฝังสายมอเตอร์กลางแขนกว้าง `1.26 mm` ขนาบคานคู่ `Twin T-Ribs`
-  - **การ์ดใบพัดทรงโค้ง `12-Arch Gothic-Truss 360°`** เว้นระยะห่างปลายใบพัด `55 mm` รอบด้าน **`2.0 mm`** วางฐานเรียบบน `Z = 0` ไม่มีคานลอย พิมพ์แผ่นหลัก 7 ชิ้นขนาด **`200.2 × 193.1 mm`** หรือไฟล์ `.3MF` ครบ 10 ชิ้นขนาด **`200.2 × 212.5 mm`** (จัดกึ่งกลางฐาน `256×256 mm` และพอดีฐาน `220×220 mm` ด้วย!)
+  - **การ์ดใบพัดทรงโค้ง `12-Arch Gothic-Truss 360°`** เว้นระยะห่างปลายใบพัด `55 mm` รอบด้าน **`2.0 mm`** วางฐานเรียบบน `Z = 0` ไม่มีคานลอย พิมพ์แผ่นหลัก 7 ชิ้นขนาด **`200.2 × 193.1 mm`** หรือไฟล์ `.3MF` ครบ 11 ชิ้น (รวมแท่น **LD19 360° LiDAR `Part 5D`**) ขนาด **`200.2 × 212.5 mm`** (จัดกึ่งกลางฐาน `256×256 mm` และพอดีฐาน `220×220 mm` ด้วย!)
 - **Firmware XIAO ESP32-C3 ครบฟีเจอร์และปลอดภัยสูงสุด:**
   - **Pinout แบบ Boot-Safe 100%:** ย้าย I2C SDA ไปไว้ `D0 (GPIO 2)` ซึ่งมี R Pull-up `4.7kΩ` บน GY-521 คอยดึง HIGH ทุกครั้งที่บูต, เว้นขา Strapping `D8/D9` ว่างสนิท, และวางมอเตอร์ 4 ช่อง (`D4`, `D2`, `D3`, `D10`) + VBAT (`D1`) บนขาที่ไม่ใช่ Strapping ทั้งหมด
   - **วัดแรงดันแบต LiPo 1S แบบ Real-Time (`D1 / GPIO 3` ผ่าน R `100kΩ + 100kΩ` + Cap `0.1µF`):** แสดง `%` และโวลต์บนมือถือ ปรับละเอียดด้วย `VBAT_CAL_FACTOR` ใน [`config.h`](firmware/micro_x110_fc/config.h) พร้อมระบบป้องกัน **เตือนแบตอ่อน + ห้าม Arm เมื่อ `< 3.45V`**, ไฟท้ายกระพริบถี่ 3 จังหวะ และ **ตัดมอเตอร์อัตโนมัติ (Critical Cutoff) เมื่อ `< 3.15V` ต่อเนื่อง `2` วินาที**
@@ -33,13 +33,14 @@
 
 บนหน้าเว็บ Interactive Studio มีปุ่ม **`🎮 ห้องทดลองบิน`** สำหรับสลับเข้าสู่สนามทดสอบการบินกลางแจ้ง 3 มิติขนาด **`20 × 20 เมตร` (เพดานบินสูง `8 เมตร` + ท้องฟ้า Twilight Sky Dome)** พร้อมห่วง FPV นีออน `6` จุด, ลานจอดสำรอง 2 จุด, เสาวัดความสูง `6 เมตร`, โหมด **`⛶ เต็มจอ 3D (ปุ่ม H)`** / ซ่อนจอยสติ๊ก และจำลองสมการฟิสิกส์ 6-DOF + ลูปควบคุม **`250 Hz` (4,000 µs)** ตรงตามเฟิร์มแวร์จริงของ **Seeed Studio XIAO ESP32-C3** แบบ 1:1 ก่อนประกอบหรือแฟลชลงลำจริง:
 
-- **6 การทดลองสำเร็จรูปพร้อมระบบบินอัตโนมัติ (Preset Engineering Labs):**
+- **7 การทดลองสำเร็จรูปพร้อมระบบบินอัตโนมัติ (Preset Engineering Labs):**
   1. **บินอิสระ Mode-2 (`Free Flight Lab`):** ฝึกบังคับ Angle-Mode ในสนามกว้าง `20 × 20 ม.` (เพดาน `8 ม.`) ลอดห่วงนีออน `6` จุด (`Ø 76–104 cm`), ฝึกบินไปลงจอด `PAD B / PAD C` และสลับมุมกล้อง `Chase` / `FPV 72° + Fighter OSD` / `Tripod` / `Orbit`
   2. **จูน PID ด้วยสัญญาณขั้นบันได `+10°` (`Step Response`):** นำเครื่องลอยนิ่งที่ `60 cm` แล้วป้อนคำสั่งเอียง `Roll +10°` ซ้ำอัตโนมัติ พร้อมคำนวณ **`Overshoot %`**, **`Rise Time (ms)`** และ **`Settling Time (ms)`** สดบนกราฟออสซิลโลสโคป `60fps`
   3. **เลเซอร์ไต่ระดับพื้นต่างระดับ (`VL53L0X Terrain Hold`):** ยิงลำแสงเลเซอร์ชี้พื้น `30Hz` (พร้อมชดเชยมุมเอียง `cos(roll)·cos(pitch)`) บินข้ามแท่นทดสอบสูง `+40 cm` โดยไต่ระดับรักษาระยะห่างพื้น `50 cm` อัตโนมัติ
   4. **ระบบเบรกกันชนกำแพงอัตโนมัติ (`TF-Luna LiDAR Brake`):** ทดสอบไดรเวอร์ `Part 5B` ยิงเรย์แคสต์ไปข้างหน้า `100Hz` สั่งตัดคำสั่งก้มหัวและเชิดหัวเบรกอัตโนมัติทันทีที่เข้าใกล้กำแพง `< 65 cm`
   5. **พิสูจน์ไฟตกแบตจิ๋ว `402030` vs `1S 550mAh 30C` (`Battery Shootout`):** จำลองความต้านทานภายในแบตเตอรี่ (`0.58 Ω` vs `0.095 Ω`) แสดงให้เห็นจริงบนกราฟว่าทำไมแบต `402030` ถึงแรงดันร่วงทะลุ `< 3.15V` จนระบบตัดไฟฉุกเฉินภายใน `2.0 วินาที` พร้อมปุ่มสลับแบตเปรียบเทียบในคลิกเดียว
   6. **ต้านลมกระโชก น้ำหนักเกิน & จำลองอาการเสีย (`Wind & Fault Lab`):** ทดสอบลมข้าง `0–4.0 m/s` + ลมกรรโชก (`Gust`), ทดสอบบรรทุกน้ำหนักเกิน `MTOW 80g`, ลดประสิทธิภาพมอเตอร์ `M1`, ดีดกระแทกแรงกวน `80ms` (`ปุ่ม G`), และจำลองสาย `I2C MPU6050` หลุดกลางอากาศ (`40ms Failsafe`)
+  7. **โล่กันชนรอบทิศทาง 360° (`LD19 Omni LiDAR + 1103 Brushless`):** ติดตั้ง **`Part 5D + LDROBOT LD19 / D300 360°`** (`47 g` + `2.93 g` Pod) คู่กับมอเตอร์บรัชเลส **`1103 8000KV`** + แบต **`1S 650mAh LiHV`** (`TWR ~2.05:1`) ยิงเลเซอร์สแกนรอบทิศทาง **`36` ลำแสง @ `10 Hz`** พร้อมวงแหวนโล่กันชน 3D (`< 85 cm`), แรงผลักหลบ 2 แกน (`Roll + Pitch`) และจอ **2D Polar Radar (`เรดาร์ 360°`)** สดบนออสซิลโลสโคป!
 - **ควบคุมได้ 3 ช่องทางพร้อมกัน (Mode-2 Multi-Modal Controls):**
   - **จอยสติ๊กคู่บนหน้าจอ (Touch / Mouse Mode-2):** ซ้าย `Throttle` (ค้างระดับ) + `Yaw`, ขวา `Pitch + Roll` (`±22°`)
   - **คีย์บอร์ด:** `W/S` เร่ง/ลดคันเร่ง • `X` ตัดคันเร่ง `0%` • `A/D` หมุน Yaw • `ปุ่มลูกศร` Pitch/Roll • `Space` Arm/Disarm • `R` รีเซ็ต • `C` สลับกล้อง • `P` พักเกม • `G` ดีดทดสอบแรงกวน • `H` สลับโหมดเต็มจอ 3D (ย่อแผงข้าง & จอย)
@@ -62,16 +63,17 @@
 
 | ชิ้นส่วน | ไฟล์ `.STL` / `.3MF` ใน Repo | การวางบนฐานพิมพ์ | Triangles | ปริมาตร | น้ำหนัก Hyper PLA | Topology |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: |
-| **โปรเจกต์รวม 10 ชิ้นอิสระ (.3MF)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf) | ครบ 10 ชิ้น (`200.2×212.5 mm` • กึ่งกลางฐาน 256 / ใส่ฐาน 220 ได้) | 44,032 | — | **23.67 g** | Lossless 3MF |
+| **โปรเจกต์รวม 11 ชิ้นอิสระ (.3MF)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf) | ครบ 11 ชิ้น (`200.2×212.5 mm` • กึ่งกลางฐาน 256 / ใส่ฐาน 220 ได้) | 46,756 | — | **26.60 g** | Lossless 3MF |
 | **แผ่นพิมพ์หลักทั้งลำ (.STL)** | [`MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl`](stl/MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl) | 7 ชิ้นหลัก (`200.2×193.1 mm` • `Z = 0`) | 40,366 | 16.34 cm³ | **18.30 g** | `0 Open Edges` |
 | **Part 1 • โครงหลัก + ช่อง VL53L0X** | [`MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl`](stl/MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl) | วางหงายปกติ (`Support: OFF`) | 15,008 | 6.84 cm³ | **7.66 g** | `0 Open Edges` |
 | **Part 2 • ขาตั้ง A-Frame & เบ้าน็อต M2** | [`MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl`](stl/MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl) | พลิกคว่ำเรียบให้แล้ว (`Support: OFF`) | 4,302 | 2.23 cm³ | **2.50 g** | `0 Open Edges` |
 | **Part 3 • Modular Canopy + U.FL** | [`MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl`](stl/MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl) | พิมพ์คว่ำบนหลังคาเรียบ (`Flipped • Support: OFF`) | 8,562 | 1.53 cm³ | **1.72 g** | `0 Open Edges` |
 | **Part 4 • การ์ดใบพัด Gothic-Truss (4 วง)** | [`MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl`](stl/MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl) | 12-Arch วางหงายฐานติดพื้น (`Support: OFF`) | 12,496 | 5.74 cm³ | **6.42 g** | `0 Open Edges` |
-| **Part 5 • ชุดต่อยอด 3-in-1 (.STL)** | [`MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl`](stl/MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl) | รวม 5A+5B+5C วางเรียบ (`Support: OFF`) | 5,126 | 4.79 cm³ | **5.37 g** | `0 Open Edges` |
+| **Part 5 • ชุดต่อยอด 4-in-1 (.STL)** | [`MICRO-X110_Part5_ModularPayloadKit_4in1_02mm.stl`](stl/MICRO-X110_Part5_ModularPayloadKit_4in1_02mm.stl) | รวม 5A+5B+5C+5D วางเรียบ (`Support: OFF`) | 7,850 | 7.41 cm³ | **8.30 g** | `0 Open Edges` |
 | **Part 5A • เมาท์กล้อง 14×14mm** | [`MICRO-X110_Part5A_CameraPod_14mm_02mm.stl`](stl/MICRO-X110_Part5A_CameraPod_14mm_02mm.stl) | กล้อง Nano FPV / XIAO S3 Sense (`4× M2×4mm`) | 976 | 1.32 cm³ | **1.48 g** | `0 Open Edges` |
 | **Part 5B • เมาท์ LiDAR กันชนหน้า** | [`MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl`](stl/MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl) | `TF-Luna` 8m / `VL53L5CX` 8×8 (`4× M2×4mm`) | 1,318 | 2.55 cm³ | **2.85 g** | `0 Open Edges` |
 | **Part 5C • ฐานอเนกประสงค์ M2** | [`MICRO-X110_Part5C_UniversalDeck_02mm.stl`](stl/MICRO-X110_Part5C_UniversalDeck_02mm.stl) | ตาราง M2 3×3 (ระยะห่าง `5 mm` / กว้าง `10 mm`) + ช่องเคเบิลไทร์ | 2,832 | 0.93 cm³ | **1.04 g** | `0 Open Edges` |
+| **Part 5D • แท่น LiDAR หมุน 360° (`LD19`)** | [`MICRO-X110_Part5D_Omni360LidarPod_LD19_02mm.stl`](stl/MICRO-X110_Part5D_Omni360LidarPod_LD19_02mm.stl) | พลิกคว่ำเรียบ (`38.6×38.6×5.0 mm`, `4× M2.5` + `4× M2×4mm`, `Support: OFF`) | 2,724 | 2.62 cm³ | **2.93 g** | `0 Open Edges` |
 
 ---
 
@@ -101,7 +103,7 @@
 | **Mini LiDAR 8 เมตร (`TF-Luna` / `TFmini-S`)** | `~7.9 g` (`2.9g` Pod + `5.0g` TF-Luna) | `UART-EXP` (`TX→D7, RX→D6`) | **บินได้** (TWR `~1.71 : 1` / ถอดการ์ด `1.87 : 1`) | มีไดรเวอร์พร้อมเบรกอัตโนมัติใน `payload_bus.h` *(ปิด Nav LED บน D7)* |
 | **เลเซอร์ล็อกความสูง (`VL53L0X` / `VL53L1X`)** | `~1.1 g` | `I2C-EXP` (`D0/D5`) | **บินได้สบาย** (TWR `~1.88 : 1`) | ติดบนจมูก `Part 1` ชี้ลงช่อง `Ø 5.2 mm` ใช้ร่วมกับ Pod บนหลังคาได้! |
 | **`Optical Flow` (`MTF-01`) / Baro (`BMP280`) / Micro Servo** | `~2 – 6 g` (`1.0g` Deck + อุปกรณ์) | `I2C-EXP` / `D6 Servo` | **บินได้สบาย** (TWR `~1.75 – 1.86 : 1`) | ใช้ `Part 5C UniversalDeck` ตาราง M2 `5/10 mm` หรือรัดเคเบิลไทร์ |
-| **LiDAR หมุน 360° (`LD19` 47g / `RPLIDAR A1` 170g)** | `50 – 190 g` | `UART-EXP` | **เกินแรงยก `8520` (124g / MTOW 80g)** | **อัปเกรดชุดขับเป็น Brushless `1103–1404` 2S–3S + 4-in-1 ESC** (ใช้บอร์ด XIAO C3 + โค้ดเดิมต่อยอดได้ทันที!) |
+| **LiDAR หมุน 360° (`LDROBOT LD19 / D300` • `Part 5D`)** | **`49.9 g`** (`2.93g` Pod + `47.0g` LD19) | `UART-EXP` (`TX→D7 @ 230400`, `5V Boost`) | **ต้องอัปเกรดเป็น `1103 Brushless`** *(เกิน MTOW 80g ของ `8520`!)* | มี STL `Part 5D`, ไดรเวอร์ CRC-8 (`#define ENABLE_OMNI_LIDAR`), และ **Simulator สถานการณ์ที่ 7 (`TWR ~2.05 : 1`)** พร้อมใช้งานแล้ว! |
 
 ---
 
@@ -145,7 +147,7 @@
 ```bash
 npm install
 npm run dev          # เปิดหน้าเว็บ Interactive 3D CAD Studio (http://localhost:5173)
-npm run generate:stl # สังเคราะห์ไฟล์ .STL (9 ไฟล์) + .3MF (10 ชิ้น) + cad_manifest.json พร้อมรัน CI Gates (Topology / Overhang / Collisions)
+npm run generate:stl # สังเคราะห์ไฟล์ .STL (10 ไฟล์) + .3MF (11 ชิ้น) + cad_manifest.json พร้อมรัน CI Gates (Topology / Overhang / Collisions)
 npm run build        # Build สำหรับ Production
 ```
 

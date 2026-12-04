@@ -5,7 +5,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import type { Manifold } from 'manifold-3d';
 import {
   CAD_LAYOUT,
-  buildNamedPlateObjects10,
+  buildNamedPlateObjects11,
   generateDroneCadSuite,
 } from '../src/cad/manifoldParts.ts';
 import { manifoldToBinarySTL, manifoldsTo3MF } from '../src/cad/stlAnd3mfExporter.ts';
@@ -258,11 +258,19 @@ async function main() {
       checkOverhang: true,
     },
     {
+      key: 'omniLidarPod',
+      file: 'MICRO-X110_Part5D_Omni360LidarPod_LD19_02mm.stl',
+      solid: suite.printSolids.omniLidarPod,
+      header: 'MICRO-X110 Part5D Omni360LidarPod LD19 0.2mm SupportFree',
+      expectedIslands: 1,
+      checkOverhang: true,
+    },
+    {
       key: 'payloadKit',
-      file: 'MICRO-X110_Part5_ModularPayloadKit_3in1_02mm.stl',
+      file: 'MICRO-X110_Part5_ModularPayloadKit_4in1_02mm.stl',
       solid: suite.printSolids.payloadKit,
-      header: 'MICRO-X110 Part5 ModularPayloadKit 3in1 0.2mm SupportFree',
-      expectedIslands: 3,
+      header: 'MICRO-X110 Part5 ModularPayloadKit 4in1 0.2mm SupportFree',
+      expectedIslands: 4,
       checkOverhang: false,
     },
   ] as const;
@@ -319,10 +327,12 @@ async function main() {
     ['AeroCanopy', 'CamPod_5A', A.canopy, A.camPod],
     ['AeroCanopy', 'LidarPod_5B', A.canopy, A.lidarPod],
     ['AeroCanopy', 'UniversalDeck_5C', A.canopy, A.universalDeck],
+    ['AeroCanopy', 'OmniLidarPod_5D', A.canopy, A.omniLidarPod],
     ['PropGuardsAll4', 'AeroCanopy', A.guardsAll4, A.canopy],
     ['PropGuardsAll4', 'CamPod_5A', A.guardsAll4, A.camPod],
     ['PropGuardsAll4', 'LidarPod_5B', A.guardsAll4, A.lidarPod],
     ['PropGuardsAll4', 'UniversalDeck_5C', A.guardsAll4, A.universalDeck],
+    ['PropGuardsAll4', 'OmniLidarPod_5D', A.guardsAll4, A.omniLidarPod],
   ];
   for (const [na, nb, sa, sb] of assemblyPairs) {
     const inter = sa.intersect(sb);
@@ -334,10 +344,10 @@ async function main() {
   }
 
   // GATE 4: Multi-Object Lossless .3MF Project Plate (Zero Pairwise Overlaps, Fits <=220×220mm, Positive Centered Coords!)
-  const plateObjects10 = buildNamedPlateObjects10(A);
+  const plateObjects11 = buildNamedPlateObjects11(A);
 
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const obj of plateObjects10) {
+  for (const obj of plateObjects11) {
     const bb = obj.solid.boundingBox();
     if (Math.abs(bb.min[2]) > 0.01) {
       failures.push(`[3MF] ${obj.name}: MinZ=${bb.min[2].toFixed(4)}mm (must be 0.00mm!)`);
@@ -352,7 +362,7 @@ async function main() {
   const [bedCx, bedCy] = CAD_LAYOUT.plateBedCenterMm;
 
   if (plateSpanX > 220 || plateSpanY > 220) {
-    failures.push(`[3MF BED FIT] 10-part footprint ${plateSpanX}×${plateSpanY}mm exceeds 220×220mm bed!`);
+    failures.push(`[3MF BED FIT] 11-part footprint ${plateSpanX}×${plateSpanY}mm exceeds 220×220mm bed!`);
   }
   if (minX + bedCx < 0 || maxX + bedCx > 256 || minY + bedCy < 0 || maxY + bedCy > 256) {
     failures.push(
@@ -360,26 +370,26 @@ async function main() {
     );
   }
 
-  for (let i = 0; i < plateObjects10.length; i++) {
-    for (let j = i + 1; j < plateObjects10.length; j++) {
-      const inter = plateObjects10[i].solid.intersect(plateObjects10[j].solid);
+  for (let i = 0; i < plateObjects11.length; i++) {
+    for (let j = i + 1; j < plateObjects11.length; j++) {
+      const inter = plateObjects11[i].solid.intersect(plateObjects11[j].solid);
       const vol = inter.volume();
       inter.delete();
       if (vol > 0) {
-        failures.push(`[3MF OVERLAP] ${plateObjects10[i].name} <-> ${plateObjects10[j].name}: ${vol.toFixed(4)} mm³`);
+        failures.push(`[3MF OVERLAP] ${plateObjects11[i].name} <-> ${plateObjects11[j].name}: ${vol.toFixed(4)} mm³`);
       }
     }
   }
 
   const threemfBytes = manifoldsTo3MF(
-    plateObjects10,
-    'MICRO-X110 Full Drone + 3-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)',
+    plateObjects11,
+    'MICRO-X110 Full Drone + 4-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)',
     { bedCenterMm: CAD_LAYOUT.plateBedCenterMm }
   );
-  for (const obj of plateObjects10) obj.solid.delete();
+  for (const obj of plateObjects11) obj.solid.delete();
 
   const threemfCheck = verify3MFArchive(threemfBytes);
-  if (threemfCheck.objectCount !== 10) failures.push(`[3MF] objectCount=${threemfCheck.objectCount} (expected 10)`);
+  if (threemfCheck.objectCount !== 11) failures.push(`[3MF] objectCount=${threemfCheck.objectCount} (expected 11)`);
   if (threemfCheck.openEdges !== 0 || threemfCheck.nonManifoldEdges !== 0) {
     failures.push(`[3MF] openEdges=${threemfCheck.openEdges}, nonManifold=${threemfCheck.nonManifoldEdges}`);
   }
@@ -398,7 +408,7 @@ async function main() {
         generatedAt: new Date().toISOString(),
         nozzleMm: 0.2,
         material: 'Hyper PLA',
-        threemfPlate10: {
+        threemfPlate11: {
           file: 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf',
           objects: threemfCheck.objectCount,
           triangles: threemfCheck.totalTriangles,
@@ -417,7 +427,7 @@ async function main() {
 
   console.table(summaryRows);
   console.log(
-    `📐 CI Gate Summary: 10-Object .3MF = ${plateSpanX}×${plateSpanY}mm (${threemfCheck.totalTriangles} tris, ${Math.round(threemfBytes.byteLength / 1024)} KB, centered @[${bedCx},${bedCy}], 0 overlaps, 0 open edges)`
+    `📐 CI Gate Summary: 11-Object .3MF = ${plateSpanX}×${plateSpanY}mm (${threemfCheck.totalTriangles} tris, ${Math.round(threemfBytes.byteLength / 1024)} KB, centered @[${bedCx},${bedCy}], 0 overlaps, 0 open edges)`
   );
   console.log(`🔩 Assembly Collision Pairs Checked: ${assemblyPairs.length} (0 collisions)`);
 
@@ -428,7 +438,7 @@ async function main() {
   }
 
   console.log(
-    `\n✅ ALL CI GEOMETRY & PRINTABILITY GATES PASSED! Saved ${stlTargets.length} watertight Binary .STL files + 1 centered 10-part .3MF to ${outDir}`
+    `\n✅ ALL CI GEOMETRY & PRINTABILITY GATES PASSED! Saved ${stlTargets.length} watertight Binary .STL files + 1 centered 11-part .3MF to ${outDir}`
   );
 }
 

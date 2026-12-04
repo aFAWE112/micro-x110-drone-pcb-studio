@@ -165,15 +165,18 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(
     <input id="p-hov" type="range" min="25" max="75" step="1" value="48" oninput="schedulePID()">
   </div>
 
-  <!-- Modular Expansion Bus (Forward LiDAR, Aux Servo / Camera Tilt & Live I2C Scanner) -->
+  <!-- Modular Expansion Bus (Forward/360° LiDAR, Aux Servo / Camera Tilt & Live I2C Scanner) -->
   <div class="card">
     <div class="row">
-      <strong style="font-size:13px;">Modular Payload Bus (LiDAR / Servo / I2C)</strong>
+      <strong style="font-size:13px;">Modular Payload Bus (LiDAR 360° / Servo / I2C)</strong>
       <button class="btn-cy btn-sm" onclick="scanI2C()">Scan I2C</button>
     </div>
     <div class="grid2" style="margin-top:6px;">
-      <div class="stat">Front LiDAR<b id="t-obs">-- cm</b></div>
+      <div class="stat">LiDAR (Front / 360°)<b id="t-obs">-- cm</b></div>
       <div class="stat">Aux Servo (D6)<b id="v-aux">90°</b></div>
+    </div>
+    <div id="omni-radar-wrap" style="display:none;margin-top:6px;">
+      <canvas id="omni-radar" width="220" height="110" style="height:110px;"></canvas>
     </div>
     <label><span>Aux Servo / Camera Tilt / Dropper (0°–180°)</span></label>
     <input id="s-aux" type="range" min="0" max="180" value="90" oninput="scheduleAux(this.value)">
@@ -282,7 +285,16 @@ function applyState(d) {
   document.getElementById('t-roll').textContent = d.r.toFixed(1) + '°';
   document.getElementById('t-pitch').textContent = d.p.toFixed(1) + '°';
   document.getElementById('t-alt').textContent = (d.alt >= 0) ? (d.alt + 'mm') : '--';
-  document.getElementById('t-obs').textContent = (d.obs >= 0) ? (d.obs + ' cm') : '-- cm';
+  const obsEl = document.getElementById('t-obs');
+  if (typeof d.omini === 'number' && d.omini >= 0) {
+    obsEl.textContent = (d.obrk ? '⚠ ' : '◎ ') + d.omini + 'cm @' + (d.oang || 0) + '°';
+    obsEl.style.color = d.obrk ? '#ef4444' : '#38bdf8';
+    drawOmniRadar(d.osec || [], d.omini, d.oang || 0, !!d.obrk);
+  } else {
+    obsEl.textContent = (d.obs >= 0) ? (d.obs + ' cm') : '-- cm';
+    obsEl.style.color = '#38bdf8';
+    document.getElementById('omni-radar-wrap').style.display = 'none';
+  }
   document.getElementById('t-hz').textContent = d.hz + 'Hz';
   document.getElementById('t-hz').style.color = (d.hz < 180) ? '#ef4444' : '#38bdf8';
 
@@ -601,6 +613,47 @@ function drawScope() {
   };
   plot(histR, '#38bdf8');
   plot(histP, '#f97316');
+}
+
+function drawOmniRadar(secs, minCm, minAng, braking) {
+  const wrap = document.getElementById('omni-radar-wrap');
+  const cv = document.getElementById('omni-radar');
+  if (!wrap || !cv || !secs || secs.length < 8) return;
+  wrap.style.display = 'block';
+  const rctx = cv.getContext('2d');
+  const w = cv.width, h = cv.height, cx = 62, cy = h / 2, rad = 46, maxCm = 300;
+  rctx.clearRect(0, 0, w, h);
+  rctx.fillStyle = '#050912';
+  rctx.fillRect(0, 0, w, h);
+  rctx.strokeStyle = 'rgba(56,189,248,0.2)';
+  rctx.lineWidth = 1;
+  [100, 200, 300].forEach(d => {
+    rctx.beginPath(); rctx.arc(cx, cy, (d / maxCm) * rad, 0, Math.PI * 2); rctx.stroke();
+  });
+  rctx.strokeStyle = braking ? '#ef4444' : '#f59e0b';
+  rctx.setLineDash([3, 2]);
+  rctx.beginPath(); rctx.arc(cx, cy, (85 / maxCm) * rad, 0, Math.PI * 2); rctx.stroke();
+  rctx.setLineDash([]);
+  for (let s = 0; s < 8; s++) {
+    const d = Math.min(maxCm, Math.max(12, secs[s] || maxCm));
+    const a0 = (s * 45 - 20) * Math.PI / 180 - Math.PI / 2;
+    const a1 = (s * 45 + 20) * Math.PI / 180 - Math.PI / 2;
+    const rr = (d / maxCm) * rad;
+    rctx.strokeStyle = d < 85 ? '#ef4444' : d < 140 ? '#f59e0b' : '#22d3ee';
+    rctx.lineWidth = 4;
+    rctx.beginPath(); rctx.arc(cx, cy, rr, a0, a1); rctx.stroke();
+  }
+  rctx.fillStyle = '#e2e8f0';
+  rctx.beginPath(); rctx.arc(cx, cy, 3, 0, Math.PI * 2); rctx.fill();
+  rctx.font = 'bold 11px monospace';
+  rctx.fillStyle = braking ? '#f87171' : '#38bdf8';
+  rctx.fillText(braking ? '360° BRAKE!' : 'LD19 360° OK', 120, 34);
+  rctx.fillStyle = '#cbd5e1';
+  rctx.fillText('MIN: ' + minCm + ' cm', 120, 56);
+  rctx.fillText('ANG: ' + minAng + '°', 120, 74);
+  rctx.fillStyle = '#94a3b8';
+  rctx.font = '10px monospace';
+  rctx.fillText('8-SECTOR 3m', 120, 94);
 }
 
 // Initial UI setup + hydrate saved PID gains from ESP32 NVS Flash
