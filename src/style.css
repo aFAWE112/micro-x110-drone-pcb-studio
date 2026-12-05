@@ -1378,9 +1378,9 @@ input[type="range"]::-webkit-slider-thumb {
 
 .sim-wb-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
-  padding: 6px 8px;
+  padding: 6px 7px;
   border-bottom: 1px solid var(--border);
   background: rgba(9, 13, 22, 0.55);
   flex-shrink: 0;
@@ -1391,13 +1391,15 @@ input[type="range"]::-webkit-slider-thumb {
   background: rgba(15, 23, 42, 0.55);
   color: var(--text-muted);
   font-family: var(--font-ui);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
+  line-height: 1.25;
   padding: 5.5px 4px;
   border-radius: 7px;
   cursor: pointer;
   transition: all 0.14s ease;
-  white-space: nowrap;
+  text-align: center;
+  min-width: 0;
 }
 
 .sim-wb-tab:hover {
@@ -2307,9 +2309,9 @@ input[type="range"]::-webkit-slider-thumb {
  * ============================================================================ */
 .cad-left-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 0.92fr 1.08fr;
   gap: 4px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--border);
   background: rgba(9, 13, 22, 0.52);
   flex-shrink: 0;
@@ -2320,12 +2322,14 @@ input[type="range"]::-webkit-slider-thumb {
   background: transparent;
   color: var(--text-muted);
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: 10.2px;
   font-weight: 600;
-  padding: 6px 6px;
+  padding: 6px 4px;
   border-radius: 7px;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: all 0.16s ease;
 }
 
@@ -2553,4 +2557,40 @@ input[type="range"]::-webkit-slider-thumb {
   font-size: 11.5px;
   font-weight: 600;
   line-height: 1.4;
+}
+
+.cad-perf-card {
+  background: rgba(12, 22, 40, 0.72);
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+.sim-cad-build-card {
+  background: linear-gradient(180deg, rgba(22, 28, 46, 0.84), rgba(12, 18, 32, 0.82));
+  border-color: rgba(249, 115, 22, 0.42);
+}
+
+.sim-cad-spec-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.sim-cad-spec-grid .sim-sum-item {
+  min-width: 0;
+}
+
+.sim-cad-spec-grid .sim-sum-item strong {
+  font-size: 10px;
+  line-height: 1.28;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+}
+
+.sim-back-cad-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 6.5px 8px;
+  font-size: 11px;
 }

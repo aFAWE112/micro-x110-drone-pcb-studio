@@ -8,9 +8,41 @@
  *    maintains 100% coaxial alignment across Parts 1–5 & electronics, and keeps overhangs <= 45°.
  */
 
+import type {
+  BatteryPresetId,
+  CustomBatterySpec,
+  FilamentPresetId,
+  MotorPresetId,
+  PropPresetId,
+} from '../sim/types.ts';
+
 export type MotorMountType = 'coreless' | 'brushless';
 export type FrameStyle = 'honeycomb' | 'solid';
 export type GuardArchCount = 8 | 10 | 12 | 16;
+
+export interface CadHardwareParams {
+  motorId: MotorPresetId;
+  thrustTrimScale: number; // 0.70 .. 1.40
+  propId: PropPresetId;
+  filamentId: FilamentPresetId;
+  batteryId: BatteryPresetId;
+  customBattery: CustomBatterySpec;
+  extraPayloadGrams: number; // 0 .. 45
+}
+
+export const DEFAULT_CAD_HARDWARE: Readonly<CadHardwareParams> = {
+  motorId: '8520_coreless',
+  thrustTrimScale: 1.0,
+  propId: '55mm_2blade',
+  filamentId: 'hyper_pla',
+  batteryId: 'lipo_550mah_30c',
+  customBattery: {
+    capacityMah: 500,
+    cRating: 30,
+    fullVolts: 4.2,
+  },
+  extraPayloadGrams: 0,
+};
 
 export interface CadDesignParams {
   // Part 1: Main Frame & Motor Mounts
@@ -92,6 +124,7 @@ export interface CadPresetSpec {
   descTh: string;
   params: CadDesignParams;
   recommendedPayload?: 'none' | 'camera' | 'lidar' | 'deck' | 'omniLidar';
+  recommendedHardware?: Partial<CadHardwareParams>;
 }
 
 export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
@@ -102,6 +135,10 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
     descTh: 'สเปกโรงงาน MICRO-X110 ดั้งเดิมทุกมิลลิเมตร (8520 • ใบ 55mm • 18.3g PLA)',
     params: { ...DEFAULT_CAD_PARAMS },
     recommendedPayload: 'none',
+    recommendedHardware: {
+      ...DEFAULT_CAD_HARDWARE,
+      customBattery: { ...DEFAULT_CAD_HARDWARE.customBattery },
+    },
   },
   {
     id: 'brushless_ld19',
@@ -124,6 +161,11 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
       omniPedestalLiftMm: 6.0,
     },
     recommendedPayload: 'omniLidar',
+    recommendedHardware: {
+      motorId: '1103_brushless',
+      propId: '55mm_3blade',
+      batteryId: 'lihv_650mah_45c',
+    },
   },
   {
     id: 'whoop_95_716',
@@ -150,6 +192,11 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
       guardArchCount: 10,
     },
     recommendedPayload: 'camera',
+    recommendedHardware: {
+      motorId: '716_coreless',
+      propId: '45mm_2blade',
+      batteryId: 'lipo_380mah_25c',
+    },
   },
   {
     id: 'longrange_140',
@@ -176,6 +223,11 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
       guardArchCount: 16,
     },
     recommendedPayload: 'none',
+    recommendedHardware: {
+      motorId: '1020_coreless',
+      propId: '65mm_2blade',
+      batteryId: 'lihv_650mah_45c',
+    },
   },
 ];
 
@@ -238,6 +290,100 @@ export function isDefaultCadParams(p: CadDesignParams): boolean {
       return false;
     }
   }
+  return true;
+}
+
+const VALID_MOTOR_IDS: readonly MotorPresetId[] = [
+  '716_coreless',
+  '8520_coreless',
+  '8520_race_kv',
+  '1020_coreless',
+  '1103_brushless',
+];
+
+const VALID_PROP_IDS: readonly PropPresetId[] = [
+  '45mm_2blade',
+  '55mm_2blade',
+  '55mm_3blade',
+  '65mm_2blade',
+];
+
+const VALID_FILAMENT_IDS: readonly FilamentPresetId[] = [
+  'hyper_pla',
+  'lw_pla',
+  'petg',
+  'abs_asa',
+  'pa_cf',
+];
+
+const VALID_BATTERY_IDS: readonly BatteryPresetId[] = [
+  'lipo_550mah_30c',
+  'cell_402030_250mah',
+  'lipo_380mah_25c',
+  'lihv_650mah_45c',
+  'bench_4v0',
+  'custom_pack',
+];
+
+export function sanitizeCadHardware(input?: Partial<CadHardwareParams>): CadHardwareParams {
+  const h = { ...DEFAULT_CAD_HARDWARE, ...input };
+  const rawCb = {
+    ...DEFAULT_CAD_HARDWARE.customBattery,
+    ...(input?.customBattery ?? {}),
+  };
+
+  const motorId = VALID_MOTOR_IDS.includes(h.motorId)
+    ? h.motorId
+    : DEFAULT_CAD_HARDWARE.motorId;
+  const propId = VALID_PROP_IDS.includes(h.propId)
+    ? h.propId
+    : DEFAULT_CAD_HARDWARE.propId;
+  const filamentId = VALID_FILAMENT_IDS.includes(h.filamentId)
+    ? h.filamentId
+    : DEFAULT_CAD_HARDWARE.filamentId;
+  const batteryId = VALID_BATTERY_IDS.includes(h.batteryId)
+    ? h.batteryId
+    : DEFAULT_CAD_HARDWARE.batteryId;
+
+  const thrustTrimScale = Number.isFinite(h.thrustTrimScale)
+    ? round2(clampNum(h.thrustTrimScale, 0.7, 1.4))
+    : DEFAULT_CAD_HARDWARE.thrustTrimScale;
+
+  const extraPayloadGrams = Number.isFinite(h.extraPayloadGrams)
+    ? round2(clampNum(h.extraPayloadGrams, 0, 45))
+    : DEFAULT_CAD_HARDWARE.extraPayloadGrams;
+
+  const capacityMah = Number.isFinite(rawCb.capacityMah)
+    ? Math.round(clampNum(rawCb.capacityMah, 100, 2000))
+    : DEFAULT_CAD_HARDWARE.customBattery.capacityMah;
+  const cRating = Number.isFinite(rawCb.cRating)
+    ? Math.round(clampNum(rawCb.cRating, 1, 90))
+    : DEFAULT_CAD_HARDWARE.customBattery.cRating;
+  const fullVolts =
+    Number.isFinite(rawCb.fullVolts) && rawCb.fullVolts >= 4.3 ? 4.35 : 4.2;
+
+  return {
+    motorId,
+    thrustTrimScale,
+    propId,
+    filamentId,
+    batteryId,
+    customBattery: {
+      capacityMah,
+      cRating,
+      fullVolts,
+    },
+    extraPayloadGrams,
+  };
+}
+
+export function isDefaultCadHardware(h: CadHardwareParams): boolean {
+  if (h.motorId !== DEFAULT_CAD_HARDWARE.motorId) return false;
+  if (Math.abs(h.thrustTrimScale - DEFAULT_CAD_HARDWARE.thrustTrimScale) > 1e-3) return false;
+  if (h.propId !== DEFAULT_CAD_HARDWARE.propId) return false;
+  if (h.filamentId !== DEFAULT_CAD_HARDWARE.filamentId) return false;
+  if (h.batteryId !== DEFAULT_CAD_HARDWARE.batteryId) return false;
+  if (Math.abs(h.extraPayloadGrams - DEFAULT_CAD_HARDWARE.extraPayloadGrams) > 1e-3) return false;
   return true;
 }
 

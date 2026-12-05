@@ -301,8 +301,21 @@ export function computeParametricMassGrams(cfg: SimConfig): number {
   const dryTrimDeltaG = (cfg.dryMassGrams ?? REF_DRY_MASS_G) - REF_DRY_MASS_G;
   const motorsAndEscG = 4 * motor.massGramsEach + motor.escDeltaGrams;
   const propsG = 4 * prop.massGramsEach;
-  const printedAirframeG = PRINTED_CORE_AIRFRAME_G * filament.massScale * wheelbaseArmFactor;
-  const guardsG = cfg.hasPropGuards ? PRINTED_PROP_GUARDS_G * filament.massScale : 0;
+  const hasCustomCoreMass =
+    typeof cfg.customPrintedCoreMassGrams === 'number' &&
+    Number.isFinite(cfg.customPrintedCoreMassGrams) &&
+    cfg.customPrintedCoreMassGrams > 0;
+  const printedAirframeG = hasCustomCoreMass
+    ? (cfg.customPrintedCoreMassGrams as number) * filament.massScale
+    : PRINTED_CORE_AIRFRAME_G * filament.massScale * wheelbaseArmFactor;
+  const hasCustomGuardsMass =
+    typeof cfg.customPrintedGuardsMassGrams === 'number' &&
+    Number.isFinite(cfg.customPrintedGuardsMassGrams) &&
+    cfg.customPrintedGuardsMassGrams > 0;
+  const guardsBaseG = hasCustomGuardsMass
+    ? (cfg.customPrintedGuardsMassGrams as number)
+    : PRINTED_PROP_GUARDS_G;
+  const guardsG = cfg.hasPropGuards ? guardsBaseG * filament.massScale : 0;
 
   const effPayload = resolveEffectivePayloadMode(cfg);
   const payloadModG = computePayloadModuleMassGrams(effPayload, filament.massScale);
@@ -409,7 +422,15 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
   // Mechanical propeller clearance geometry
   const wbMm = clamp(cfg.wheelbaseMm || REF_WHEELBASE_MM, 70, 200);
   const propTipGapMm = Math.round((wbMm * Math.SQRT1_2 - prop.diameterMm) * 100) / 100;
-  const guardInterference = cfg.hasPropGuards && prop.diameterMm > 56;
+  const hasCustomGuardInnerDia =
+    typeof cfg.customGuardInnerDiaMm === 'number' &&
+    Number.isFinite(cfg.customGuardInnerDiaMm) &&
+    cfg.customGuardInnerDiaMm > 0;
+  const guardInterference =
+    cfg.hasPropGuards &&
+    (hasCustomGuardInnerDia
+      ? prop.diameterMm > (cfg.customGuardInnerDiaMm as number) - 1.0
+      : prop.diameterMm > 59);
   const propOverlap = propTipGapMm < 0;
 
   // Estimated DIY build cost (THB)
@@ -978,7 +999,7 @@ export class DronePhysicsEngine {
     Object.assign(this.config, scalarPatch);
 
     this.config.thrustTrimScale = clamp(this.config.thrustTrimScale ?? 1.0, 0.7, 1.4);
-    this.config.wheelbaseMm = clamp(this.config.wheelbaseMm ?? 110, 95, 140);
+    this.config.wheelbaseMm = clamp(this.config.wheelbaseMm ?? 110, 90, 160);
     this.config.fpvCameraTiltDeg = clamp(this.config.fpvCameraTiltDeg ?? 12, 0, 30);
 
     if (windWorldMmS) {

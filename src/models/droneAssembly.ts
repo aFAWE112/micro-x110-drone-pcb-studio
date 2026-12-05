@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { FILAMENT_COLORS } from '../data/partsData';
 import {
+  DEFAULT_CAD_HARDWARE,
   disposeCadSuite,
+  sanitizeCadHardware,
   type CadDesignParams,
+  type CadHardwareParams,
   type DerivedCadLayout,
   type GeneratedCadSuite,
 } from '../cad/manifoldParts';
@@ -65,7 +68,9 @@ export class DroneAssembly {
   omniLidarRotor: THREE.Group;
   omniCadScanHalo: THREE.Group;
   payloadMode: PayloadMode;
+  cadHardware: CadHardwareParams;
   currentCadFilamentId: string;
+  _cadFilamentColorSynced: boolean;
   activeWheelbaseScale: number;
   frontLedMat: THREE.MeshStandardMaterial;
   rearLedMat: THREE.MeshStandardMaterial;
@@ -184,7 +189,12 @@ export class DroneAssembly {
     this.omniCadScanHalo = payloads.omniCadScanHalo;
     this.cadEdgeOverlays.push(...payloads.edgeOverlays);
     this.payloadMode = 'none';
+    this.cadHardware = {
+      ...DEFAULT_CAD_HARDWARE,
+      customBattery: { ...DEFAULT_CAD_HARDWARE.customBattery },
+    };
     this.currentCadFilamentId = FILAMENT_COLORS[0].id;
+    this._cadFilamentColorSynced = false;
     this.activeWheelbaseScale = 1.0;
 
     // Electronics & Propulsion Sub-Assemblies
@@ -453,6 +463,9 @@ export class DroneAssembly {
 
     // Sync Part 5A FPV Camera preview tilt angle
     this.camUnit.rotation.x = THREE.MathUtils.degToRad(p.camTiltDeg);
+
+    // Re-apply active CAD hardware visuals (2/3-blade prop visibility & brushless motor bell)
+    this._applyCadHardwareVisuals(false);
   }
 
   /**
@@ -593,8 +606,7 @@ export class DroneAssembly {
     return group;
   }
 
-  setFilamentColor(colorId: string): void {
-    this.currentCadFilamentId = colorId;
+  _applyCadSwatchMaterial(colorId: string): void {
     const cfg = FILAMENT_COLORS.find((c) => c.id === colorId) || FILAMENT_COLORS[0];
     const apply = (mat: THREE.MeshPhysicalMaterial) => {
       mat.color.setHex(cfg.hex);
@@ -603,6 +615,75 @@ export class DroneAssembly {
     };
     this.partFilamentMats.forEach(apply);
     apply(this.printBedFilamentMat);
+  }
+
+  _applyCadHardwareVisuals(applyColor: boolean): void {
+    const motor = getMotorPreset(this.cadHardware.motorId);
+    const prop = getPropPreset(this.cadHardware.propId);
+    const filament = getFilamentPreset(this.cadHardware.filamentId);
+    const isBrushless =
+      Boolean(motor.isBrushless) || this.suite.params.motorMountType === 'brushless';
+
+    this.motorUnits.forEach((unit) => {
+      const brushlessRing = unit.userData.brushlessRing as THREE.Group | undefined;
+      if (brushlessRing) {
+        brushlessRing.visible = isBrushless;
+      }
+    });
+
+    this.propSpinners.forEach(({ blades2Group, blades3Group }) => {
+      blades2Group.visible = prop.blades === 2;
+      blades3Group.visible = prop.blades === 3;
+    });
+
+    const isNonStockFilament = this.cadHardware.filamentId !== 'hyper_pla';
+    const swatchCfg =
+      FILAMENT_COLORS.find((c) => c.id === this.currentCadFilamentId) || FILAMENT_COLORS[0];
+
+    const applyMat = (mat: THREE.MeshPhysicalMaterial) => {
+      if (isNonStockFilament) {
+        if (applyColor) {
+          mat.color.setHex(filament.colorHex);
+        }
+        mat.roughness = filament.roughness;
+        mat.metalness = filament.metalness;
+      } else {
+        if (applyColor) {
+          mat.color.setHex(swatchCfg.hex);
+        }
+        mat.roughness = swatchCfg.roughness;
+        mat.metalness = swatchCfg.metalness;
+      }
+    };
+    this.partFilamentMats.forEach(applyMat);
+    applyMat(this.printBedFilamentMat);
+  }
+
+  setFilamentColor(colorId: string): void {
+    this.currentCadFilamentId = colorId;
+    this._cadFilamentColorSynced = false;
+    this._applyCadSwatchMaterial(colorId);
+    if (this.cadHardware.filamentId !== 'hyper_pla') {
+      const filament = getFilamentPreset(this.cadHardware.filamentId);
+      const applyFinish = (mat: THREE.MeshPhysicalMaterial) => {
+        mat.roughness = filament.roughness;
+        mat.metalness = filament.metalness;
+      };
+      this.partFilamentMats.forEach(applyFinish);
+      applyFinish(this.printBedFilamentMat);
+    }
+  }
+
+  /**
+   * Previews active CAD hardware selections (2/3-blade propeller, brushless bell, filament finish)
+   * inside CAD 3D Mode without clobbering the chosen CAD swatch color unless `applyColor` is true.
+   */
+  applyCadHardwarePreview(hw: CadHardwareParams, applyColor = false): void {
+    this.cadHardware = sanitizeCadHardware(hw);
+    if (applyColor) {
+      this._cadFilamentColorSynced = this.cadHardware.filamentId !== 'hyper_pla';
+    }
+    this._applyCadHardwareVisuals(applyColor);
   }
 
   /**
@@ -1051,9 +1132,7 @@ export class DroneAssembly {
     this.frameGroup.scale.set(1, 1, 1);
     this.guardsGroup.children.forEach((podGuard) => podGuard.position.set(0, 0, 0));
 
-    this.propSpinners.forEach(({ blades2Group, blades3Group }, idx) => {
-      blades2Group.visible = true;
-      blades3Group.visible = false;
+    this.propSpinners.forEach((_, idx) => {
       if (this.blurDiscs[idx]) {
         (this.blurDiscs[idx].material as THREE.MeshBasicMaterial).opacity = 0;
       }
@@ -1062,9 +1141,13 @@ export class DroneAssembly {
       }
     });
 
-    // Restore exact current custom CAD layout (motor type/diameter, prop size, wheelbase, electronics Z, cam tilt)!
+    // Restore exact current custom CAD layout (motor type/diameter, prop size, wheelbase, electronics Z, cam tilt)
+    // AND re-apply active CAD hardware preview (2/3-blade props, brushless ring, filament finish/color)!
+    this._applyCadSwatchMaterial(this.currentCadFilamentId);
     this._syncMotorsPropsAndElectronicsToLayout();
-    this.setFilamentColor(this.currentCadFilamentId);
+    if (this._cadFilamentColorSynced) {
+      this._applyCadHardwareVisuals(true);
+    }
   }
 
   exportSTL(mode = 'plate'): string {

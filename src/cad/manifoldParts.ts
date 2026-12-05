@@ -10,11 +10,15 @@ import {
 
 export {
   DEFAULT_CAD_PARAMS,
+  DEFAULT_CAD_HARDWARE,
   CAD_DESIGN_PRESETS,
   computeDerivedCadLayout,
   isDefaultCadParams,
+  isDefaultCadHardware,
   sanitizeCadParams,
+  sanitizeCadHardware,
   type CadDesignParams,
+  type CadHardwareParams,
   type CadPresetSpec,
   type DerivedCadLayout,
   type FrameStyle,
