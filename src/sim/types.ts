@@ -34,11 +34,27 @@ export type MotorPresetId =
   | '1020_coreless'
   | '1103_brushless';
 
+export type PropProfile = 'standard' | 'low_noise';
+
+export type PropBladeCount = 2 | 3 | 4;
+
+export interface CustomPropSpec {
+  profile: PropProfile;       // 'standard' | 'low_noise'
+  blades: PropBladeCount;     // 2 | 3 | 4
+  diameterMm: number;         // 40 .. 76 mm
+  pitchDeg: number;           // 12 .. 32 deg (stock 22)
+  chordScale: number;         // 0.75 .. 1.35 (stock 1.00)
+  hubBoreMm: number;          // 0.8 | 1.0 | 1.5 mm (stock 1.0)
+}
+
 export type PropPresetId =
   | '45mm_2blade'
   | '55mm_2blade'
+  | '55mm_2blade_lownoise'
   | '55mm_3blade'
-  | '65mm_2blade';
+  | '55mm_3blade_lownoise'
+  | '65mm_2blade'
+  | '65mm_2blade_lownoise';
 
 export type FilamentPresetId =
   | 'hyper_pla'
@@ -107,11 +123,31 @@ export interface PropPresetSpec {
   labelEn: string;
   descTh: string;
   diameterMm: number;
-  blades: 2 | 3;
+  blades: PropBladeCount;
+  profile: PropProfile;
+  noiseDeltaDbA: number;
   massGramsEach: number;
   thrustMult: number;
   currentMult: number;
   dragMult: number;
+  costThb: number;
+}
+
+export type PropPreset = PropPresetSpec;
+
+export interface EffectivePropSpec {
+  diameterMm: number;
+  blades: PropBladeCount;
+  profile: PropProfile;
+  pitchDeg: number;
+  chordScale: number;
+  hubBoreMm: number;
+  thrustScale: number;
+  currentScale: number;
+  dragScale: number;
+  massSetGrams: number;
+  massGramsEach: number;
+  noiseDeltaDbA: number;
   costThb: number;
 }
 
@@ -134,11 +170,15 @@ export interface DroneBuildSummary {
   twrMax: number;
   hoverThrottlePct: number;
   estHoverFlightMin: number;
+  estHoverNoiseDbA: number;
+  noiseDeltaDbA: number;
   propTipGapMm: number;
   guardInterference: boolean;
   propOverlap: boolean;
   estCostThb: number;
 }
+
+export type BuildSummary = DroneBuildSummary;
 
 export interface PidAxisGains {
   kp: number;
@@ -178,6 +218,7 @@ export interface SimConfig {
   motorId: MotorPresetId;
   thrustTrimScale: number;
   propId: PropPresetId;
+  customProp?: CustomPropSpec;
   wheelbaseMm: number;
   filamentId: FilamentPresetId;
   payloadMode: SimPayloadMode;

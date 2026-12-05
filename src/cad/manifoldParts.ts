@@ -4,7 +4,9 @@ import {
   computeDerivedCadLayout,
   isDefaultCadParams,
   sanitizeCadParams,
+  sanitizeCustomPropSpec,
   type CadDesignParams,
+  type CustomPropSpec,
   type DerivedCadLayout,
 } from './cadParams.ts';
 
@@ -17,13 +19,17 @@ export {
   isDefaultCadHardware,
   sanitizeCadParams,
   sanitizeCadHardware,
+  sanitizeCustomPropSpec,
   type CadDesignParams,
   type CadHardwareParams,
   type CadPresetSpec,
+  type CustomPropSpec,
   type DerivedCadLayout,
   type FrameStyle,
   type GuardArchCount,
   type MotorMountType,
+  type PropBladeCount,
+  type PropProfile,
 } from './cadParams.ts';
 
 let manifoldApiPromise: Promise<ManifoldToplevel> | null = null;
@@ -1947,6 +1953,252 @@ export async function generateCustomCadSuite(
 }
 
 let cachedSuitePromise: Promise<GeneratedCadSuite> | null = null;
+
+function propSmooth01(x: number): number {
+  const c = x < 0 ? 0 : x > 1 ? 1 : x;
+  return c * c * (3 - 2 * c);
+}
+
+/**
+ * Builds one guaranteed closed, outward-oriented, 2-manifold airfoil blade solid in CAD Z-Up
+ * extending along +X from `rInner` (embedded inside hub) to `rOuter` (tip), accurately reproducing
+ * `standard` vs `low_noise` scimitar swept-tip + acoustic upturned winglet + owl-feather trailing-edge serrations.
+ */
+function buildSinglePropBladeSolid(
+  wasm: ManifoldToplevel,
+  cw: boolean,
+  spec: CustomPropSpec,
+  hubR: number
+): Manifold {
+  const isLowNoise = spec.profile === 'low_noise';
+  // In CAD Z-Up viewed from +Z: CW sweeps +X toward -Y (leading edge = -Y), CCW sweeps +X toward +Y (leading edge = +Y).
+  const cadDirSign = cw ? -1 : 1;
+  const rOuter = spec.diameterMm / 2;
+  const scaleR = rOuter / 27.5;
+  const rInner = Math.max(1.25, hubR - 1.15);
+  const pitchRad = (spec.pitchDeg * Math.PI) / 180;
+  const chordScale = spec.chordScale * Math.pow(scaleR, 0.85);
+
+  const radialSegs = isLowNoise ? 40 : 22;
+  const ringVerts = 16; // Unique vertices per cross-section (modulo wrap -> 0 duplicate seam edges!)
+
+  const maxBackRake = 5.85 * scaleR;
+  const rEnd = isLowNoise
+    ? Math.sqrt(Math.max(rInner * rInner + 4.0, rOuter * rOuter - maxBackRake * maxBackRake))
+    : rOuter;
+
+  const verts: number[] = [];
+  const tris: number[] = [];
+
+  for (let i = 0; i <= radialSegs; i++) {
+    const t = i / radialSegs;
+    const rNom = rInner + t * (rOuter - rInner);
+    const r = isLowNoise ? rNom - (rOuter - rEnd) * Math.pow(t, 2.2) : rNom;
+
+    let chord: number;
+    let sweepY: number;
+    let pitchAngle: number;
+    let tipLiftZ: number;
+
+    if (!isLowNoise) {
+      const rootBlend = propSmooth01(t / 0.18);
+      const midProfile =
+        7.1 * Math.pow(Math.sin(Math.PI * (0.22 + 0.66 * t)), 0.62) + 0.8 * (1 - t);
+      const tipRound = t > 0.88 ? 1 - 0.48 * Math.pow((t - 0.88) / 0.12, 2.0) : 1.0;
+      chord = Math.max(
+        1.4 * chordScale,
+        (3.0 * (1 - rootBlend) + midProfile * rootBlend) * tipRound * chordScale
+      );
+      sweepY = Math.sin(t * Math.PI) * 1.4 * scaleR * cadDirSign;
+      pitchAngle = (pitchRad * 1.45 - pitchRad * 0.72 * t) * cadDirSign;
+      tipLiftZ = 0;
+    } else {
+      const rootBlend = propSmooth01(t / 0.16);
+      const belly =
+        8.4 * Math.pow(Math.sin(Math.PI * (0.16 + 0.74 * Math.pow(t, 0.82))), 0.82);
+      const outerTaper = t > 0.52 ? 1 - 0.42 * Math.pow((t - 0.52) / 0.48, 1.45) : 1.0;
+      chord = Math.max(
+        1.5 * chordScale,
+        (3.1 * (1 - rootBlend) + belly * rootBlend) * outerTaper * chordScale
+      );
+
+      const fwdBelly = Math.sin(Math.min(1, t / 0.68) * Math.PI) * 1.75;
+      const backRake = t > 0.45 ? Math.pow((t - 0.45) / 0.55, 2.0) * 5.85 : 0;
+      sweepY = (fwdBelly - backRake) * scaleR * cadDirSign;
+
+      pitchAngle = (pitchRad * 1.56 - pitchRad * 1.06 * t) * cadDirSign;
+      tipLiftZ = t > 0.82 ? Math.pow((t - 0.82) / 0.18, 1.8) * 1.25 * scaleR : 0;
+    }
+
+    // Printable airfoil thickness (>= 0.62mm for crisp 0.2mm nozzle walls & robust Manifold booleans)
+    const maxThick = Math.max(0.62, (1.15 * (1 - 0.52 * t) + 0.45) * Math.pow(scaleR, 0.5));
+    const cosP = Math.cos(pitchAngle);
+    const sinP = Math.sin(pitchAngle);
+
+    // Strictly simple CCW cross-section loop in (Y, Z) plane
+    for (let j = 0; j < ringVerts; j++) {
+      const theta = (j / ringVerts) * Math.PI * 2;
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+      const u = cosT * 0.5; // +0.5 at j=0, -0.5 at j=ringVerts/2
+
+      let serrationOffsetY = 0;
+      if (isLowNoise && t >= 0.42 && t <= 0.92) {
+        const uRel = u * cadDirSign; // +0.5 leading edge, -0.5 trailing edge
+        if (uRel < -0.05) {
+          const teWeight = Math.pow(Math.min(1, (-uRel - 0.05) / 0.45), 1.35);
+          const sPhase = (t - 0.42) / 0.50;
+          const env = Math.sin(sPhase * Math.PI);
+          const wave = Math.sin(sPhase * 5 * Math.PI * 2);
+          serrationOffsetY = cadDirSign * teWeight * env * wave * 0.56 * chordScale;
+        }
+      }
+
+      const localY = u * chord + serrationOffsetY;
+      const camberZ = Math.pow(Math.abs(sinT), 1.4) * maxThick * 0.34;
+      const thickZ = sinT * maxThick * (sinT >= 0 ? 0.58 : 0.42);
+      const localZ = camberZ + thickZ;
+
+      const rotY = localY * cosP - localZ * sinP + sweepY;
+      const rotZ = localY * sinP + localZ * cosP + tipLiftZ;
+
+      verts.push(r, rotY, rotZ);
+    }
+  }
+
+  // Skin quads with outward normals: (d - a) x (b - a) = e_theta x e_x = outward
+  for (let i = 0; i < radialSegs; i++) {
+    for (let j = 0; j < ringVerts; j++) {
+      const jNext = (j + 1) % ringVerts;
+      const a = i * ringVerts + j;
+      const b = (i + 1) * ringVerts + j;
+      const c = (i + 1) * ringVerts + jNext;
+      const d = i * ringVerts + jNext;
+      tris.push(a, d, b);
+      tris.push(b, d, c);
+    }
+  }
+
+  // Closed end-cap centroids (exact half-edge match with first & last skin rings)
+  const addCentroid = (ringIdx: number): number => {
+    let sx = 0;
+    let sy = 0;
+    let sz = 0;
+    const base = ringIdx * ringVerts;
+    for (let j = 0; j < ringVerts; j++) {
+      const p = (base + j) * 3;
+      sx += verts[p];
+      sy += verts[p + 1];
+      sz += verts[p + 2];
+    }
+    const idx = verts.length / 3;
+    verts.push(sx / ringVerts, sy / ringVerts, sz / ringVerts);
+    return idx;
+  };
+
+  const rootCenter = addCentroid(0);
+  const tipCenter = addCentroid(radialSegs);
+  const tipBase = radialSegs * ringVerts;
+
+  for (let j = 0; j < ringVerts; j++) {
+    const jNext = (j + 1) % ringVerts;
+    // Root cap faces -X
+    tris.push(rootCenter, jNext, j);
+    // Tip cap faces +X
+    tris.push(tipCenter, tipBase + j, tipBase + jNext);
+  }
+
+  const mesh = new wasm.Mesh({
+    numProp: 3,
+    vertProperties: new Float32Array(verts),
+    triVerts: new Uint32Array(tris),
+  });
+  return wasm.Manifold.ofMesh(mesh);
+}
+
+/**
+ * Builds one complete watertight propeller (hub barrel + nose bevel + N twisted blades - exact shaft bore)
+ * seated cleanly on Z = 0 with flat hub base contact.
+ */
+function buildSingleCustomPropSolid(
+  wasm: ManifoldToplevel,
+  cw: boolean,
+  spec: CustomPropSpec
+): Manifold {
+  const { Manifold } = wasm;
+  const sc = createWasmScope();
+
+  const boreR = spec.hubBoreMm / 2;
+  const hubR = Math.max(2.75, boreR + 2.0);
+  const baseBlade = sc.track(buildSinglePropBladeSolid(wasm, cw, spec, hubR));
+  const bladeBB = baseBlade.boundingBox();
+
+  // Keep hub flat bottom flush with lowest blade point so every prop sits solidly on Z = 0
+  const hubBotZ = Math.min(-2.1, bladeBB.min[2]);
+  const hubTopZ = Math.max(2.1, bladeBB.max[2] * 0.65 + 1.35);
+  const hubH = hubTopZ - hubBotZ;
+
+  const adds: Manifold[] = [];
+  const hubBarrel = sc.track(
+    sc.track(Manifold.cylinder(hubH, hubR, hubR * 0.96, 40)).translate([0, 0, hubBotZ])
+  );
+  const noseCap = sc.track(
+    sc.track(Manifold.cylinder(0.85, hubR * 0.96, hubR * 0.62, 40)).translate([0, 0, hubTopZ - 0.05])
+  );
+  adds.push(hubBarrel, noseCap);
+
+  for (let b = 0; b < spec.blades; b++) {
+    const deg = (b * 360) / spec.blades;
+    const rotated = deg === 0 ? baseBlade : sc.track(baseBlade.rotate([0, 0, deg]));
+    adds.push(rotated);
+  }
+
+  const rawProp = sc.track(Manifold.union(adds));
+
+  // Subtract exact center shaft bore + subtle 0.16mm bottom elephant-foot lead-in chamfer
+  const totalH = hubH + 3.0;
+  const shaftBore = sc.track(
+    sc.track(Manifold.cylinder(totalH, boreR, boreR, 36)).translate([0, 0, hubBotZ - 1.0])
+  );
+  const bottomLeadIn = sc.track(
+    sc.track(Manifold.cylinder(0.28, boreR + 0.16, boreR, 36)).translate([0, 0, hubBotZ - 0.02])
+  );
+  const boreUnion = sc.track(Manifold.union([shaftBore, bottomLeadIn]));
+  const drilled = sc.track(rawProp.subtract(boreUnion));
+
+  const bb = drilled.boundingBox();
+  const grounded = drilled.translate([0, 0, -bb.min[2]]);
+  return sc.finish(grounded);
+}
+
+/**
+ * On-demand Watertight Manifold builder for a complete 4-propeller printable set (`2× CW + 2× CCW`)
+ * arranged flat on `Z = 0` in a compact non-overlapping 2×2 grid.
+ * Caller owns the returned Manifold solid and MUST call `.delete()` after exporting.
+ */
+export function buildCustomPropSetSolid(
+  wasm: ManifoldToplevel,
+  layout: DerivedCadLayout,
+  propSpecOverride?: Partial<CustomPropSpec>
+): Manifold {
+  const { Manifold } = wasm;
+  const sc = createWasmScope();
+  const spec = sanitizeCustomPropSpec(propSpecOverride ?? layout.propSpec);
+
+  const cwProp = sc.track(buildSingleCustomPropSolid(wasm, true, spec));
+  const ccwProp = sc.track(buildSingleCustomPropSolid(wasm, false, spec));
+
+  // 2×2 grid with >= 9.0mm clear air gap between neighboring prop tips at any diameter (40..76mm)
+  const step = Number((spec.diameterMm / 2 + 4.5).toFixed(2));
+  const pM1 = sc.track(cwProp.translate([-step, step, 0]));
+  const pM2 = sc.track(ccwProp.translate([step, step, 0]));
+  const pM3 = sc.track(ccwProp.translate([-step, -step, 0]));
+  const pM4 = sc.track(cwProp.translate([step, -step, 0]));
+
+  const combined = sc.track(Manifold.union([pM1, pM2, pM3, pM4]));
+  const result = combined.calculateNormals(0, 38);
+  return sc.finish(result);
+}
 
 /**
  * Builds and caches the complete stock MICRO-X110 Watertight Manifold CAD Suite (`DEFAULT_CAD_PARAMS`).

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sanitizeCustomPropSpec, type CustomPropSpec } from '../cad/cadParams';
 import { CAD_LAYOUT } from '../cad/manifoldParts';
 import { createBrushedMetalTexture, createLabelSprite } from '../textures/proceduralTextures';
 
@@ -18,8 +19,11 @@ export interface MotorConfig {
 export interface PropSpinnerEntry {
   mountGroup: THREE.Group;
   spinner: THREE.Group;
-  blades2Group: THREE.Group;
-  blades3Group: THREE.Group;
+  bladesGroup: THREE.Group;
+  hubMesh: THREE.Mesh;
+  domeMesh: THREE.Mesh;
+  bodyMat: THREE.MeshPhysicalMaterial;
+  tipAccentMat: THREE.MeshPhysicalMaterial;
   cfg: MotorConfig;
 }
 
@@ -32,41 +36,95 @@ export const MOTOR_LAYOUT: MotorConfig[] = [
   { id: 'M4', label: 'M4 • CW', sub: 'หลังขวา (D10)', x: ARM_SPAN, z: ARM_SPAN, cw: true, isFront: false, wireA: 0xdc2626, wireB: 0x2563eb, capColor: 0x1d4ed8 },
 ];
 
+function smooth01(x: number): number {
+  const c = x < 0 ? 0 : x > 1 ? 1 : x;
+  return c * c * (3 - 2 * c);
+}
+
 /**
- * Generates an aerodynamically twisted airfoil blade geometry (one blade extending along +X, mirrored for 2-blade prop).
+ * Generates an aerodynamically twisted parametric airfoil blade geometry along +X:
+ * - `standard`: classic straight/mildly swept micro-drone airfoil with clean rounded tip and linear pitch washout.
+ * - `low_noise`: stealth scimitar swept-tip blade (mid-blade forward belly -> dramatic backward tip rake,
+ *   sharply tapered low-vortex needle tip, upturned acoustic winglet flare on outer 18%, owl-feather
+ *   serrated trailing edge on t ∈ [0.42, 0.92], steeper acoustic washout, and subtle tip-accent material group).
+ *
  * Uses a true rigid orthonormal 2D rotation matrix (det = +1) so thickness never shears and leading edge
  * always lifts (+Y) into the spin direction to push air DOWNWARD (-Y):
  * - CW (viewed from +Y): +X blade sweeps toward +Z => leading edge is +Z (pitchAngle > 0 lifts +Z up)
  * - CCW (viewed from +Y): +X blade sweeps toward -Z => leading edge is -Z (pitchAngle < 0 lifts -Z up)
  */
-function createTwistedBladeGeometry(cw: boolean): THREE.BufferGeometry {
+export function createTwistedBladeGeometry(
+  cw: boolean,
+  rawSpec?: Partial<CustomPropSpec>
+): THREE.BufferGeometry {
+  const spec = sanitizeCustomPropSpec(rawSpec);
+  const isLowNoise = spec.profile === 'low_noise';
   const dirSign = cw ? 1 : -1;
-  const rInner = 2.4;
-  const rOuter = CAD_LAYOUT.propDiameterMm / 2; // 27.5mm radius (55mm diameter)
-  const radialSegs = 22;
-  const chordSegs = 10;
+  const rInner = spec.hubBoreMm >= 1.25 ? 2.45 : 2.2;
+  const rOuter = spec.diameterMm / 2;
+  const scaleR = rOuter / 27.5;
+  const pitchRad = (spec.pitchDeg * Math.PI) / 180;
+  const chordScale = spec.chordScale * Math.pow(scaleR, 0.85);
+
+  const radialSegs = isLowNoise ? 48 : 24;
+  const chordSegs = isLowNoise ? 12 : 10;
+
+  // For low_noise scimitar backward rake (~5.85mm * scaleR), pull tip radius slightly along arc so
+  // true swept outer diameter stays strictly <= spec.diameterMm (never clips prop guards!).
+  const maxBackRake = 5.85 * scaleR;
+  const rEnd = isLowNoise
+    ? Math.sqrt(Math.max(rInner * rInner + 4.0, rOuter * rOuter - maxBackRake * maxBackRake))
+    : rOuter;
 
   const positions: number[] = [];
-  const indices: number[] = [];
+  const bodyIndices: number[] = [];
+  const accentIndices: number[] = [];
 
   for (let i = 0; i <= radialSegs; i++) {
     const t = i / radialSegs; // 0 at hub -> 1 at wingtip
-    const r = rInner + t * (rOuter - rInner);
+    const rNom = rInner + t * (rOuter - rInner);
+    const r = isLowNoise ? rNom - (rOuter - rEnd) * Math.pow(t, 2.2) : rNom;
 
-    // Realistic micro-drone chord profile (widens mid-blade, tapers smoothly at tip)
-    const chord =
-      t < 0.15
-        ? 3.2 + (t / 0.15) * 3.8
-        : 7.0 * Math.pow(Math.sin(Math.PI * (0.28 + 0.72 * t)), 0.72) + 1.1 * (1 - t);
+    let chord: number;
+    let sweep: number;
+    let pitchAngle: number;
+    let tipLiftY: number;
 
-    // Slight aerodynamic forward sweep into rotation direction
-    const sweep = Math.sin(t * Math.PI) * 1.4 * dirSign;
+    if (!isLowNoise) {
+      // Standard micro-drone airfoil: clean mild forward sweep, broad rounded tip, linear pitch washout
+      const rootBlend = smooth01(t / 0.18);
+      const midProfile =
+        7.1 * Math.pow(Math.sin(Math.PI * (0.22 + 0.66 * t)), 0.62) + 0.8 * (1 - t);
+      const tipRound = t > 0.88 ? 1 - 0.48 * Math.pow((t - 0.88) / 0.12, 2.0) : 1.0;
+      chord = Math.max(1.2 * chordScale, (3.0 * (1 - rootBlend) + midProfile * rootBlend) * tipRound * chordScale);
+      sweep = Math.sin(t * Math.PI) * 1.4 * scaleR * dirSign;
+      pitchAngle = (pitchRad * 1.45 - pitchRad * 0.72 * t) * dirSign;
+      tipLiftY = 0;
+    } else {
+      // Stealth Low-Noise Scimitar: muscular mid-chord belly -> sharply tapered low-vortex needle tip
+      const rootBlend = smooth01(t / 0.16);
+      const belly =
+        8.4 * Math.pow(Math.sin(Math.PI * (0.16 + 0.74 * Math.pow(t, 0.82))), 0.82);
+      const outerTaper = t > 0.52 ? 1 - 0.42 * Math.pow((t - 0.52) / 0.48, 1.45) : 1.0;
+      chord = Math.max(
+        1.35 * chordScale,
+        (3.1 * (1 - rootBlend) + belly * rootBlend) * outerTaper * chordScale
+      );
 
-    // Realistic blade pitch twist: steeper near hub (~32 deg), flatter at tip (~14 deg)
-    const pitchAngle = (0.56 - 0.30 * t) * dirSign;
+      // Dramatic scimitar sweep: mild forward mid-blade belly (+1.75mm), then deep backward rake (-5.85mm at tip)
+      const fwdBelly = Math.sin(Math.min(1, t / 0.68) * Math.PI) * 1.75;
+      const backRake = t > 0.45 ? Math.pow((t - 0.45) / 0.55, 2.0) * 5.85 : 0;
+      sweep = (fwdBelly - backRake) * scaleR * dirSign;
 
-    // Blade thickness (thicker at root for strength, razor-thin at tip)
-    const maxThick = 0.95 * (1 - 0.72 * t) + 0.18;
+      // Steeper acoustic pitch washout so the fast outer tip slices at a gentler whisper-quiet angle
+      pitchAngle = (pitchRad * 1.56 - pitchRad * 1.06 * t) * dirSign;
+
+      // Upturned acoustic winglet flare on outermost 18% of blade span
+      tipLiftY = t > 0.82 ? Math.pow((t - 0.82) / 0.18, 1.8) * 1.25 * scaleR : 0;
+    }
+
+    // Blade thickness (strong root, razor-sleek tip)
+    const maxThick = (0.98 * (1 - 0.70 * t) + 0.20) * Math.pow(scaleR, 0.6);
 
     const cosP = Math.cos(pitchAngle);
     const sinP = Math.sin(pitchAngle);
@@ -88,36 +146,87 @@ function createTwistedBladeGeometry(cw: boolean): THREE.BufferGeometry {
         thick = -Math.sin(n * Math.PI) * maxThick * 0.35;
       }
 
-      const localZ = u * chord;
+      // Owl-feather trailing-edge serrations on low-noise blades for t ∈ [0.42, 0.92]
+      let serrationOffsetZ = 0;
+      if (isLowNoise && t >= 0.42 && t <= 0.92) {
+        const uRel = u * dirSign; // +0.5 leading edge, -0.5 trailing edge
+        if (uRel < -0.05) {
+          const teWeight = Math.pow(Math.min(1, (-uRel - 0.05) / 0.45), 1.35);
+          const sPhase = (t - 0.42) / 0.50;
+          const env = Math.sin(sPhase * Math.PI);
+          const wave = Math.sin(sPhase * 5 * Math.PI * 2);
+          serrationOffsetZ = dirSign * teWeight * env * wave * 0.62 * chordScale;
+        }
+      }
+
+      const localZ = u * chord + serrationOffsetZ;
       const localY = camber + thick;
 
-      // True rigid 2D rotation (det = cos^2 + sin^2 = +1):
-      // CW (sinP > 0): +Z leading edge rotates to +Y (higher), -Z trailing edge to -Y (lower)
-      // CCW (sinP < 0): -Z leading edge rotates to +Y (higher), +Z trailing edge to -Y (lower)
+      // True rigid 2D rotation (det = cos^2 + sin^2 = +1)
       const rotZ = localZ * cosP - localY * sinP + sweep;
-      const rotY = localZ * sinP + localY * cosP;
+      const rotY = localZ * sinP + localY * cosP + tipLiftY;
 
       positions.push(r, rotY, rotZ);
     }
   }
 
   const ringVerts = chordSegs * 2 + 1;
+
   for (let i = 0; i < radialSegs; i++) {
+    const tMid = (i + 0.5) / radialSegs;
+    const targetList = isLowNoise && tMid >= 0.78 && tMid <= 0.92 ? accentIndices : bodyIndices;
     for (let j = 0; j < ringVerts - 1; j++) {
       const a = i * ringVerts + j;
       const b = (i + 1) * ringVerts + j;
       const c = (i + 1) * ringVerts + (j + 1);
       const d = i * ringVerts + (j + 1);
       // Outward-facing counter-clockwise winding (+Y normals on upper surface, -Y on lower surface)
-      indices.push(a, d, b);
-      indices.push(b, d, c);
+      targetList.push(a, d, b);
+      targetList.push(b, d, c);
     }
   }
 
+  // Cap root and wingtip rings cleanly so close-up views show solid airfoil tips
+  const addRingCenter = (ringIdx: number): number => {
+    let sx = 0;
+    let sy = 0;
+    let sz = 0;
+    const count = ringVerts - 1;
+    const base = ringIdx * ringVerts;
+    for (let j = 0; j < count; j++) {
+      const pIdx = (base + j) * 3;
+      sx += positions[pIdx];
+      sy += positions[pIdx + 1];
+      sz += positions[pIdx + 2];
+    }
+    const vertIdx = positions.length / 3;
+    positions.push(sx / count, sy / count, sz / count);
+    return vertIdx;
+  };
+
+  const rootCenter = addRingCenter(0);
+  const tipCenter = addRingCenter(radialSegs);
+  const tipBase = radialSegs * ringVerts;
+  for (let j = 0; j < ringVerts - 1; j++) {
+    // Root cap faces -X
+    bodyIndices.push(rootCenter, j + 1, j);
+    // Tip cap faces +X
+    bodyIndices.push(tipCenter, tipBase + j, tipBase + j + 1);
+  }
+
+  const allIndices =
+    accentIndices.length > 0 ? bodyIndices.concat(accentIndices) : bodyIndices;
+
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
+  geo.setIndex(allIndices);
+  if (isLowNoise && accentIndices.length > 0) {
+    geo.addGroup(0, bodyIndices.length, 0);
+    geo.addGroup(bodyIndices.length, accentIndices.length, 1);
+  }
   geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
   return geo;
 }
 
@@ -268,15 +377,76 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
 }
 
 /**
- * Builds 4x 55mm Aerodynamically Twisted Propellers + Spinning Blur Discs + Direction Arrows
- * positioned at CAD_LAYOUT.propHubZ (32.70mm).
+ * Rebuilds all 4 propeller blade groups in-place (< 2ms) to match any parametric `CustomPropSpec`
+ * (`standard` vs `low_noise` scimitar/serrated, `2 | 3 | 4` blades, diameter, pitch, chord, hub bore),
+ * cleanly disposing old blade `BufferGeometry` instances with zero GPU leaks.
  */
-export function buildPropellers(): {
+export function rebuildPropellerSpinnerMeshes(
+  propSpinners: readonly PropSpinnerEntry[],
+  rawSpec?: Partial<CustomPropSpec>,
+  opts?: { blurDiscs?: readonly THREE.Mesh[]; thrustRings?: readonly THREE.Mesh[] }
+): CustomPropSpec {
+  const spec = sanitizeCustomPropSpec(rawSpec);
+  const isLowNoise = spec.profile === 'low_noise';
+
+  // Dispose previously built blade geometries once each (shared across CW/CCW pairs)
+  const oldGeos = new Set<THREE.BufferGeometry>();
+  for (const entry of propSpinners) {
+    for (const child of entry.bladesGroup.children) {
+      if (child instanceof THREE.Mesh && child.geometry) {
+        oldGeos.add(child.geometry);
+      }
+    }
+    entry.bladesGroup.clear();
+  }
+  for (const g of oldGeos) g.dispose();
+
+  const cwBladeGeo = createTwistedBladeGeometry(true, spec);
+  const ccwBladeGeo = createTwistedBladeGeometry(false, spec);
+  const hubScale = spec.hubBoreMm >= 1.25 ? 1.12 : spec.hubBoreMm <= 0.9 ? 0.92 : 1.0;
+  const propScale = THREE.MathUtils.clamp(spec.diameterMm / 55.0, 0.72, 1.42);
+
+  propSpinners.forEach((entry, idx) => {
+    const bladeGeo = entry.cfg.cw ? cwBladeGeo : ccwBladeGeo;
+    const mat: THREE.Material | THREE.Material[] = isLowNoise
+      ? [entry.bodyMat, entry.tipAccentMat]
+      : entry.bodyMat;
+
+    entry.hubMesh.scale.set(hubScale, 1, hubScale);
+    entry.domeMesh.scale.set(hubScale, 0.72, hubScale);
+    entry.bladesGroup.scale.set(1, 1, 1);
+
+    for (let b = 0; b < spec.blades; b++) {
+      const blade = new THREE.Mesh(bladeGeo, mat);
+      blade.rotation.y = (b * Math.PI * 2) / spec.blades;
+      blade.castShadow = true;
+      blade.receiveShadow = true;
+      blade.userData.partId = 'propellers';
+      entry.bladesGroup.add(blade);
+    }
+
+    if (opts?.blurDiscs?.[idx]) {
+      opts.blurDiscs[idx].scale.set(propScale, 1, propScale);
+    }
+    if (opts?.thrustRings?.[idx]) {
+      opts.thrustRings[idx].scale.set(propScale, propScale, 1);
+    }
+  });
+
+  return spec;
+}
+
+/**
+ * Builds 4x Parametric Aerodynamically Twisted Propellers + Spinning Blur Discs + Direction Arrows
+ * positioned at CAD_LAYOUT.propHubZ (32.70mm). Supports 2/3/4 blades & Standard vs Stealth Low-Noise.
+ */
+export function buildPropellers(initialSpec?: Partial<CustomPropSpec>): {
   propsRoot: THREE.Group;
   propSpinners: PropSpinnerEntry[];
   blurDiscs: THREE.Mesh[];
   thrustRings: THREE.Mesh[];
   rotationOverlay: THREE.Group;
+  propMaterials: THREE.MeshPhysicalMaterial[];
 } {
   const propsRoot = new THREE.Group();
   propsRoot.name = 'Propellers55mmGroup';
@@ -300,8 +470,26 @@ export function buildPropellers(): {
     side: THREE.DoubleSide,
   });
 
-  const cwBladeGeo = createTwistedBladeGeometry(true);
-  const ccwBladeGeo = createTwistedBladeGeometry(false);
+  // Subtle stealth metallic acoustic tip stripe materials (shown ONLY on low_noise blades while preserving Front=Orange, Rear=Carbon!)
+  const lowNoiseFrontTipMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe2e8f0, // Stealth Platinum-Silver Tip Stripe on Front Orange Low-Noise blades
+    roughness: 0.18,
+    metalness: 0.42,
+    clearcoat: 0.75,
+    clearcoatRoughness: 0.14,
+    side: THREE.DoubleSide,
+  });
+
+  const lowNoiseRearTipMat = new THREE.MeshPhysicalMaterial({
+    color: 0x7dd3fc, // Stealth Frost-Cyan Acoustic Tip Stripe on Rear Carbon Low-Noise blades
+    roughness: 0.2,
+    metalness: 0.35,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.16,
+    side: THREE.DoubleSide,
+  });
+
+  const propMaterials = [frontPropMat, rearPropMat, lowNoiseFrontTipMat, lowNoiseRearTipMat];
 
   const propSpinners: PropSpinnerEntry[] = [];
   const blurDiscs: THREE.Mesh[] = [];
@@ -319,46 +507,28 @@ export function buildPropellers(): {
     mountGroup.userData.config = cfg;
 
     const spinner = new THREE.Group();
-    const mat = cfg.isFront ? frontPropMat : rearPropMat;
-    const bladeGeo = cfg.cw ? cwBladeGeo : ccwBladeGeo;
+    const bodyMat = cfg.isFront ? frontPropMat : rearPropMat;
+    const tipAccentMat = cfg.isFront ? lowNoiseFrontTipMat : lowNoiseRearTipMat;
 
     // Central molded propeller hub barrel
     const hubGeo = new THREE.CylinderGeometry(2.55, 2.75, 3.8, 24);
-    const hub = new THREE.Mesh(hubGeo, mat);
-    hub.position.y = -0.3;
-    hub.castShadow = true;
-    spinner.add(hub);
+    const hubMesh = new THREE.Mesh(hubGeo, bodyMat);
+    hubMesh.position.y = -0.3;
+    hubMesh.castShadow = true;
+    spinner.add(hubMesh);
 
     // Aerodynamic rounded nose spinner dome (top reaches ~34.4mm)
     const domeGeo = new THREE.SphereGeometry(2.55, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
-    const dome = new THREE.Mesh(domeGeo, mat);
-    dome.position.y = 1.5;
-    dome.scale.set(1, 0.72, 1);
-    dome.castShadow = true;
-    spinner.add(dome);
+    const domeMesh = new THREE.Mesh(domeGeo, bodyMat);
+    domeMesh.position.y = 1.5;
+    domeMesh.scale.set(1, 0.72, 1);
+    domeMesh.castShadow = true;
+    spinner.add(domeMesh);
 
-    // 2-Blade group (default, 180° spacing)
-    const blades2Group = new THREE.Group();
-    for (let b = 0; b < 2; b++) {
-      const blade = new THREE.Mesh(bladeGeo, mat);
-      blade.rotation.y = b * Math.PI;
-      blade.castShadow = true;
-      blade.receiveShadow = true;
-      blades2Group.add(blade);
-    }
-    spinner.add(blades2Group);
-
-    // 3-Blade Tri-Blade group (120° spacing, toggled by Parametric Workbench)
-    const blades3Group = new THREE.Group();
-    blades3Group.visible = false;
-    for (let b = 0; b < 3; b++) {
-      const blade = new THREE.Mesh(bladeGeo, mat);
-      blade.rotation.y = (b * Math.PI * 2) / 3;
-      blade.castShadow = true;
-      blade.receiveShadow = true;
-      blades3Group.add(blade);
-    }
-    spinner.add(blades3Group);
+    // Dynamic parametric blade group (populated for 2, 3, or 4 blades by rebuildPropellerSpinnerMeshes)
+    const bladesGroup = new THREE.Group();
+    bladesGroup.name = `BladesGroup_${cfg.id}`;
+    spinner.add(bladesGroup);
 
     // Stagger starting angles slightly for realistic studio look
     spinner.rotation.y = cfg.cw ? 0.55 : -0.45;
@@ -436,10 +606,21 @@ export function buildPropellers(): {
     });
 
     propsRoot.add(mountGroup);
-    propSpinners.push({ mountGroup, spinner, blades2Group, blades3Group, cfg });
+    propSpinners.push({
+      mountGroup,
+      spinner,
+      bladesGroup,
+      hubMesh,
+      domeMesh,
+      bodyMat,
+      tipAccentMat,
+      cfg,
+    });
     blurDiscs.push(blurDisc);
     thrustRings.push(washRing);
   }
 
-  return { propsRoot, propSpinners, blurDiscs, thrustRings, rotationOverlay };
+  rebuildPropellerSpinnerMeshes(propSpinners, initialSpec, { blurDiscs, thrustRings });
+
+  return { propsRoot, propSpinners, blurDiscs, thrustRings, rotationOverlay, propMaterials };
 }

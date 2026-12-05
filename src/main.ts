@@ -36,6 +36,7 @@ import {
   MOTOR_PRESET_LIST,
   PROP_PRESET_LIST,
   resolveBatteryPreset,
+  resolveEffectivePropSpec,
 } from './sim/componentCatalog';
 import {
   BATTERY_PRESET_LIST,
@@ -58,9 +59,12 @@ import {
 } from './sim/simTelemetryChart';
 import type {
   BatteryPresetId,
+  CustomPropSpec,
   FilamentPresetId,
   MotorPresetId,
+  PropBladeCount,
   PropPresetId,
+  PropProfile,
   ScenarioId,
   SimCameraMode,
   SimChartMode,
@@ -352,10 +356,58 @@ async function initStudio() {
         };
   }
 
+  const INSTANT_PROP_KEYS = new Set<keyof CadDesignParams>([
+    'propProfile',
+    'propBladeCount',
+    'propPitchDeg',
+    'propChordScale',
+    'propHubBoreMm',
+  ]);
+
+  function isStockFrameGeometry(p: CadDesignParams): boolean {
+    const keys = Object.keys(DEFAULT_CAD_PARAMS) as (keyof CadDesignParams)[];
+    for (const k of keys) {
+      if (INSTANT_PROP_KEYS.has(k)) continue;
+      const a = p[k];
+      const b = DEFAULT_CAD_PARAMS[k];
+      if (typeof a === 'number' && typeof b === 'number') {
+        if (Math.abs(a - b) > 1e-3) return false;
+      } else if (a !== b) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function getActiveCustomPropSpec(p: CadDesignParams = cadParams): CustomPropSpec {
+    return {
+      profile: p.propProfile,
+      blades: p.propBladeCount,
+      diameterMm: p.propDiameterMm,
+      pitchDeg: p.propPitchDeg,
+      chordScale: p.propChordScale,
+      hubBoreMm: p.propHubBoreMm,
+    };
+  }
+
+  function findMatchingPropPresetId(
+    profile: PropProfile,
+    blades: PropBladeCount,
+    diameterMm: number
+  ): PropPresetId | null {
+    const match = PROP_PRESET_LIST.find(
+      (pr) =>
+        pr.profile === profile &&
+        pr.blades === blades &&
+        Math.abs(pr.diameterMm - diameterMm) < 0.5
+    );
+    return match ? match.id : null;
+  }
+
   function buildSimConfigPatchFromCad(): Partial<SimConfig> {
     const toggles = getActiveCadVisualToggles();
     const m = drone.suite.metrics;
-    const isStockGeo = isDefaultCadParams(cadParams);
+    const isStockGeo = isStockFrameGeometry(cadParams);
     const corePlaMassG =
       m.frame.estimatedMassG + m.skidCradle.estimatedMassG + m.canopy.estimatedMassG;
     const guardsPlaMassG = m.guards.estimatedMassG;
@@ -366,6 +418,7 @@ async function initStudio() {
       motorId: cadHardware.motorId,
       thrustTrimScale: cadHardware.thrustTrimScale,
       propId: cadHardware.propId,
+      customProp: getActiveCustomPropSpec(cadParams),
       filamentId: cadHardware.filamentId,
       batteryId: cadHardware.batteryId,
       initialSocPct: cadHardware.batteryId === 'cell_402030_250mah' ? 90 : 95,
@@ -402,8 +455,8 @@ async function initStudio() {
       return Math.max(1.0, Number((base + delta).toFixed(1)));
     }
     if (partId === 'propellers') {
-      const prop = getPropPreset(cadHardware.propId);
-      const delta = 4 * (prop.massGramsEach - stockPropSpec.massGramsEach);
+      const effProp = resolveEffectivePropSpec(cadHardware.propId, getActiveCustomPropSpec());
+      const delta = effProp.massSetGrams - 4 * stockPropSpec.massGramsEach;
       return Math.max(0.4, Number((base + delta).toFixed(1)));
     }
     if (partId === 'battery') {
@@ -430,8 +483,8 @@ async function initStudio() {
       return Math.max(0, Math.round(base + (motor.costThb - stockMotorSpec.costThb)));
     }
     if (partId === 'propellers') {
-      const prop = getPropPreset(cadHardware.propId);
-      return Math.max(0, Math.round(base + (prop.costThb - stockPropSpec.costThb)));
+      const effProp = resolveEffectivePropSpec(cadHardware.propId, getActiveCustomPropSpec());
+      return Math.max(0, Math.round(base + (effProp.costThb - stockPropSpec.costThb)));
     }
     if (partId === 'battery') {
       const bat = resolveBatteryPreset(
@@ -463,7 +516,7 @@ async function initStudio() {
     totalWeight = Number((totalWeight + cadHardware.extraPayloadGrams).toFixed(1));
 
     const motor = getMotorPreset(cadHardware.motorId);
-    const prop = getPropPreset(cadHardware.propId);
+    const effProp = resolveEffectivePropSpec(cadHardware.propId, getActiveCustomPropSpec());
     const bat = resolveBatteryPreset(
       cadHardware.batteryId,
       BATTERY_PRESETS,
@@ -472,7 +525,7 @@ async function initStudio() {
     const fullV = bat.fullVolts ?? 4.2;
     const fullVoltBoost = Math.pow(fullV / 4.2, 1.65);
     const maxThrust =
-      4 * motor.maxThrustGramsAt4v2 * prop.thrustMult * cadHardware.thrustTrimScale * fullVoltBoost;
+      4 * motor.maxThrustGramsAt4v2 * effProp.thrustScale * cadHardware.thrustTrimScale * fullVoltBoost;
     const { limitG: mtowLimit, warnG: mtowWarn } = getMtowLimitsForMotor(
       cadHardware.motorId,
       cadParams.motorMountType
@@ -1024,15 +1077,17 @@ async function initStudio() {
   function refreshStlModalMetrics() {
     const m = drone.suite.metrics;
     const p = drone.cadParams;
+    const ps = getActiveCustomPropSpec(cadParams);
     const filament = getFilamentPreset(cadHardware.filamentId);
     const massScale = filament.massScale;
     const matShort = cadHardware.filamentId === 'hyper_pla' ? 'Hyper PLA' : filament.labelEn;
-    const isCustom = !isDefaultCadParams(p) || !isDefaultCadHardware(cadHardware);
+    const isCustom = !isDefaultCadParams(cadParams) || !isDefaultCadHardware(cadHardware);
     const bb11 = drone.suite.printSolids.fullPlate11.boundingBox();
     const span11X = Math.round(bb11.max[0] - bb11.min[0]);
     const span11Y = Math.round(bb11.max[1] - bb11.min[1]);
     const total11Mass = ((m.plate.estimatedMassG + m.payloadKit.estimatedMassG) * massScale).toFixed(1);
     const total11Tris = m.plate.triangles + m.payloadKit.triangles;
+    const propProfileTag = ps.profile === 'low_noise' ? 'Low-Noise 🔇' : 'Standard';
 
     const banner = $('stl-custom-banner');
     if (isCustom) {
@@ -1041,10 +1096,10 @@ async function initStudio() {
         p.motorMountType === 'brushless'
           ? `Brushless 4×M2 (BCD ${p.brushlessBcdMm}mm)`
           : `Coreless Ø${p.motorBoreDiaMm.toFixed(1)}mm`;
-      const suffixNote = !isDefaultCadParams(p)
-        ? ` • ชื่อไฟล์จะต่อท้าย _Custom_${Math.round(p.wheelbaseMm)}mm อัตโนมัติ`
+      const suffixNote = !isStockFrameGeometry(cadParams)
+        ? ` • ชื่อไฟล์โครงจะต่อท้าย _Custom_${Math.round(p.wheelbaseMm)}mm อัตโนมัติ`
         : '';
-      banner.textContent = `📐 โหมดปรับแต่ง CAD 3D: ฐานล้อ ${Math.round(p.wheelbaseMm)}mm • ${mountLabel} • ใบ ${Math.round(p.propDiameterMm)}mm • ${matShort}${suffixNote}`;
+      banner.textContent = `📐 โหมดปรับแต่ง CAD 3D: ฐานล้อ ${Math.round(p.wheelbaseMm)}mm • ${mountLabel} • ใบ ${Math.round(ps.diameterMm)}mm ${ps.blades}B ${propProfileTag} • ${matShort}${suffixNote}`;
     } else {
       banner.style.display = 'none';
     }
@@ -1055,6 +1110,8 @@ async function initStudio() {
     $('stl-meta-skidCradle').textContent = `รังแบต ${p.batteryBayWidthMm.toFixed(0)}×${p.batteryBayLengthMm.toFixed(0)}mm • ${(m.skidCradle.estimatedMassG * massScale).toFixed(1)}g • ${m.skidCradle.triangles.toLocaleString()} Tris`;
     $('stl-meta-canopy').textContent = `สูงภายใน ${p.canopyClearanceMm.toFixed(0)}mm • ${(m.canopy.estimatedMassG * massScale).toFixed(1)}g • ${m.canopy.triangles.toLocaleString()} Tris`;
     $('stl-meta-guards').textContent = `ใบ ${Math.round(p.propDiameterMm)}mm • ${p.guardArchCount} ซุ้ม • ${(m.guards.estimatedMassG * massScale).toFixed(1)}g • ${m.guards.triangles.toLocaleString()} Tris`;
+    $('stl-meta-propellers').textContent = `4 ใบ (2×CW + 2×CCW) • ${Math.round(ps.diameterMm)}mm • ${ps.blades} แฉก • ${propProfileTag} • Pitch ${Math.round(ps.pitchDeg)}° • Chord ${Math.round(ps.chordScale * 100)}% • แกน Ø${ps.hubBoreMm.toFixed(1)}mm`;
+    $('stl-badge-propellers').textContent = ps.profile === 'low_noise' ? '🔇 .STL' : '4× .STL';
     $('stl-meta-payloadKit').textContent = `รวม 5A/5B/5C/5D • ${(m.payloadKit.estimatedMassG * massScale).toFixed(1)}g • ${m.payloadKit.triangles.toLocaleString()} Tris • Support OFF`;
     $('stl-meta-camPod').textContent = `${p.camWidthMm.toFixed(0)}mm Cam • ${(m.camPod.estimatedMassG * massScale).toFixed(1)}g • ${m.camPod.triangles.toLocaleString()} Tris`;
     $('stl-meta-lidarPod').textContent = `TF-Luna 35×21mm • ${(m.lidarPod.estimatedMassG * massScale).toFixed(1)}g • ${m.lidarPod.triangles.toLocaleString()} Tris`;
@@ -1082,7 +1139,7 @@ async function initStudio() {
   });
 
   // ---------------------------------------------------------------------------
-  // 3B. Unified CAD 3D Structure + Propulsion & Power Customizer (Single Home!)
+  // 3B. Unified CAD 3D Structure + Propeller Studio + Propulsion & Power Customizer
   // ---------------------------------------------------------------------------
   const cadLeftTabBtns = document.querySelectorAll<HTMLElement>('#cad-left-tabs .cad-left-tab');
   const cadLeftPanes = document.querySelectorAll<HTMLElement>('#panel-left .cad-left-pane');
@@ -1090,13 +1147,30 @@ async function initStudio() {
   const elCadBadge = $('cad-custom-badge');
   const cadPresetBtns = document.querySelectorAll<HTMLElement>('#cad-preset-grid .cad-preset-btn');
 
-  // Live Flight Performance Preview Card DOM refs
+  // Live Flight Performance & Acoustic Preview Card DOM refs
   const elCadPerfTwrBadge = $('cad-perf-twr-badge');
   const elCadPerfMassPill = $('cad-perf-mass-pill');
   const elCadPerfThrust = $('cad-perf-thrust');
   const elCadPerfHover = $('cad-perf-hover');
   const elCadPerfFlight = $('cad-perf-flight');
   const elCadPerfCost = $('cad-perf-cost');
+  const elCadNoiseCard = $('cad-noise-card');
+  const elCadSumNoise = $('cad-sum-noise');
+
+  // Propeller Studio DOM refs (CAD 3D Mode Only!)
+  const elCadPropStudio = $('cad-prop-studio');
+  const elCadPropLiveBadge = $('cad-prop-live-badge');
+  const propProfileBtns = document.querySelectorAll<HTMLElement>('#cad-prop-profile [data-prop-profile]');
+  const elCadPropProfileNote = $('cad-prop-profile-note');
+  const propBladeBtns = document.querySelectorAll<HTMLElement>('#cad-prop-blades [data-prop-blades]');
+  const elCadValPropBlades = $('cad-val-prop-blades');
+  const slCadPropPitch = $<HTMLInputElement>('cad-prop-pitch');
+  const elCadValPropPitch = $('cad-val-prop-pitch');
+  const slCadPropChord = $<HTMLInputElement>('cad-prop-chord');
+  const elCadValPropChord = $('cad-val-prop-chord');
+  const propBoreBtns = document.querySelectorAll<HTMLElement>('#cad-prop-bore [data-prop-bore]');
+  const elCadValPropBore = $('cad-val-prop-bore');
+  const elCadGuardPropSync = $('cad-guard-prop-sync');
 
   // Propulsion, Battery & Filament Material DOM refs
   const selCadMotor = $<HTMLSelectElement>('cad-motor-select');
@@ -1170,6 +1244,17 @@ async function initStudio() {
       ? '∞ (DC Bench)'
       : `~${summary.estHoverFlightMin.toFixed(1)} นาที`;
     elCadPerfCost.textContent = `฿${bomCostThb}`;
+
+    elCadNoiseCard.classList.remove('low-noise', 'loud');
+    if (summary.noiseDeltaDbA <= -1.0) {
+      elCadNoiseCard.classList.add('low-noise');
+      elCadSumNoise.textContent = `${summary.estHoverNoiseDbA.toFixed(1)} dBA (${summary.noiseDeltaDbA.toFixed(1)} dBA 🔇)`;
+    } else if (summary.noiseDeltaDbA >= 1.5) {
+      elCadNoiseCard.classList.add('loud');
+      elCadSumNoise.textContent = `${summary.estHoverNoiseDbA.toFixed(1)} dBA (+${summary.noiseDeltaDbA.toFixed(1)} dBA)`;
+    } else {
+      elCadSumNoise.textContent = `${summary.estHoverNoiseDbA.toFixed(1)} dBA (ปกติ)`;
+    }
   }
 
   function matchCadPresetId(p = cadParams, h = cadHardware): string | null {
@@ -1213,6 +1298,9 @@ async function initStudio() {
       p.motorMountType === 'brushless'
         ? 'Brushless 4×M2'
         : getMotorPreset(h.motorId).id.split('_')[0];
+    if (p.propProfile === 'low_noise') {
+      return `Custom ${Math.round(p.wheelbaseMm)} • ${p.propBladeCount}B 🔇`;
+    }
     return `Custom ${Math.round(p.wheelbaseMm)}mm • ${mountTag}`;
   }
 
@@ -1320,6 +1408,35 @@ async function initStudio() {
   }
 
   function syncCadCustomizerUi(p: CadDesignParams) {
+    // Propeller Studio UI Sync (CAD 3D Mode Only)
+    const isLowNoise = p.propProfile === 'low_noise';
+    elCadPropStudio.classList.toggle('low-noise-active', isLowNoise);
+    elCadPropLiveBadge.classList.toggle('low-noise', isLowNoise);
+    elCadPropLiveBadge.textContent = `${Math.round(p.propDiameterMm)}mm • ${p.propBladeCount}B ${isLowNoise ? '🔇' : 'Std'}`;
+    propProfileBtns.forEach((b) =>
+      b.classList.toggle('active', b.dataset.propProfile === p.propProfile)
+    );
+    elCadPropProfileNote.classList.toggle('low-noise', isLowNoise);
+    elCadPropProfileNote.textContent = isLowNoise
+      ? 'ปลายใบโค้ง Scimitar + ขอบหยักลดลมวน: เสียงเบากว่า ~5.2 dBA • ประหยัดไฟบินนานขึ้น ~6%'
+      : 'ใบทรงมาตรฐาน: แรงดีดคม ตอบสนองคันเร่งไว เหมาะบินคล่องตัวทั่วไป';
+    propBladeBtns.forEach((b) =>
+      b.classList.toggle('active', Number(b.dataset.propBlades) === p.propBladeCount)
+    );
+    elCadValPropBlades.textContent = `${p.propBladeCount} แฉก`;
+    slCadPropDia.value = String(p.propDiameterMm);
+    $('cad-val-prop-dia').textContent = `${p.propDiameterMm.toFixed(1)} mm`;
+    slCadPropPitch.value = String(Math.round(p.propPitchDeg));
+    elCadValPropPitch.textContent = `${Math.round(p.propPitchDeg)}°`;
+    const chordPct = Math.round(p.propChordScale * 100);
+    slCadPropChord.value = String(chordPct);
+    elCadValPropChord.textContent = `${chordPct}%`;
+    propBoreBtns.forEach((b) =>
+      b.classList.toggle('active', Math.abs(Number(b.dataset.propBore) - p.propHubBoreMm) < 0.06)
+    );
+    elCadValPropBore.textContent = `Ø${p.propHubBoreMm.toFixed(1)}mm`;
+    elCadGuardPropSync.textContent = `ซิงก์อัตโนมัติกับใบพัด Ø${p.propDiameterMm.toFixed(1)}mm (วงใน Ø${(p.propDiameterMm + 2 * p.guardClearanceMm).toFixed(1)}mm • ปรับขนาดใบได้ใน Propeller Studio)`;
+
     slCadWheelbase.value = String(p.wheelbaseMm);
     $('cad-val-wheelbase').textContent = `${p.wheelbaseMm.toFixed(1)} mm`;
     slCadArmW.value = String(p.armWidthMm);
@@ -1356,8 +1473,6 @@ async function initStudio() {
     slCadCanopyH.value = String(p.canopyClearanceMm);
     $('cad-val-canopy-h').textContent = `${p.canopyClearanceMm.toFixed(1)} mm`;
 
-    slCadPropDia.value = String(p.propDiameterMm);
-    $('cad-val-prop-dia').textContent = `${p.propDiameterMm.toFixed(1)} mm`;
     slCadGuardClr.value = String(p.guardClearanceMm);
     $('cad-val-guard-clr').textContent = `${p.guardClearanceMm.toFixed(1)}mm`;
     slCadGuardH.value = String(p.guardHeightMm);
@@ -1394,6 +1509,7 @@ async function initStudio() {
     const filamentTag = cadHardware.filamentId === 'hyper_pla' ? 'PLA' : filament.labelEn.split(' ')[0];
     const printedMass = (m.plate.estimatedMassG * filament.massScale).toFixed(1);
     const msTag = typeof elapsedMs === 'number' ? ` (${elapsedMs}ms)` : '';
+    const quietTag = cadParams.propProfile === 'low_noise' ? ' • 🔇' : '';
 
     if (L.propTipGapMm < 0) {
       elCadStatus.classList.add('danger');
@@ -1406,7 +1522,7 @@ async function initStudio() {
       elCadStatus.textContent = `⚠ ระยะปลายใบแคบ +${L.propTipGapMm.toFixed(1)}mm • 0 Open Edges • ${printedMass}g ${filamentTag}${msTag}`;
     } else {
       elCadStatus.classList.add('ok');
-      elCadStatus.textContent = `✓ Manifold 0 Open Edges • ${printedMass}g ${filamentTag} • Gap +${L.propTipGapMm.toFixed(1)}mm${msTag}`;
+      elCadStatus.textContent = `✓ Manifold 0 Open Edges • ${printedMass}g ${filamentTag} • Gap +${L.propTipGapMm.toFixed(1)}mm${quietTag}${msTag}`;
     }
   }
 
@@ -1416,7 +1532,7 @@ async function initStudio() {
   async function executeCadRebuild(targetParams: CadDesignParams, gen: number, toastMsg?: string) {
     const t0 = performance.now();
     try {
-      const nextSuite = isDefaultCadParams(targetParams)
+      const nextSuite = isStockFrameGeometry(targetParams)
         ? await generateDroneCadSuite()
         : await generateCustomCadSuite(targetParams);
       if (gen !== cadRebuildGen) {
@@ -1425,9 +1541,10 @@ async function initStudio() {
       }
       const elapsedMs = Math.round(performance.now() - t0);
       drone.rebuildFromCadSuite(nextSuite);
+      drone.rebuildPropellersForSpec(getActiveCustomPropSpec(cadParams));
 
       const plateTris = nextSuite.metrics.plate.triangles;
-      const customTag = isDefaultCadParams(targetParams) ? 'OK' : 'Custom OK';
+      const customTag = isDefaultCadParams(cadParams) ? 'OK' : 'Custom OK';
       $('hud-tris').textContent = `${(plateTris / 1000).toFixed(1)}k Tris • ${customTag}`;
 
       updateBOMTotals();
@@ -1465,6 +1582,77 @@ async function initStudio() {
     }
   }
 
+  /**
+   * Instant (<5ms) 3D propeller mesh rebuild + live acoustic/physics/HUD refresh
+   * WITHOUT stalling on a full Manifold frame CSG rebuild!
+   */
+  function applyInstantPropUpdate(patch: Partial<CadDesignParams>, toastMsg?: string) {
+    cadParams = sanitizeCadParams({ ...cadParams, ...patch });
+    const matchedPropId = findMatchingPropPresetId(
+      cadParams.propProfile,
+      cadParams.propBladeCount,
+      cadParams.propDiameterMm
+    );
+    if (matchedPropId && matchedPropId !== cadHardware.propId) {
+      cadHardware = sanitizeCadHardware({ ...cadHardware, propId: matchedPropId });
+    }
+    drone.rebuildPropellersForSpec(getActiveCustomPropSpec(cadParams));
+    syncCadCustomizerUi(cadParams);
+    syncCadHardwareUi(cadHardware);
+    updateBOMTotals();
+    renderPartsList();
+    if (selectedPartId === 'propellers') {
+      const curSel = selectedPartId;
+      selectedPartId = null;
+      selectPart(curSel, false);
+    }
+    refreshStlModalMetrics();
+    updateCadStatusPill(false);
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  // Bind Propeller Studio Controls (Instant <5ms 3D Blade Preview + Live Acoustics!)
+  propProfileBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextProfile = (btn.dataset.propProfile === 'low_noise' ? 'low_noise' : 'standard') as PropProfile;
+      applyInstantPropUpdate(
+        { propProfile: nextProfile },
+        nextProfile === 'low_noise'
+          ? '🔇 สลับเป็นใบพัด Stealth Low-Noise (ปลายโค้ง Scimitar + หยักลดลมวน • เงียบลง ~5.2 dBA)!'
+          : '🌀 สลับเป็นใบพัด Standard (แรงดีดคม ตอบสนองไว)'
+      );
+    });
+  });
+
+  propBladeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const raw = Number(btn.dataset.propBlades);
+      const nextBlades: PropBladeCount = raw === 4 ? 4 : raw === 3 ? 3 : 2;
+      applyInstantPropUpdate(
+        { propBladeCount: nextBlades },
+        `🌀 ปรับจำนวนใบพัดเป็น ${nextBlades} แฉก (${cadParams.propProfile === 'low_noise' ? 'Low-Noise 🔇' : 'Standard'})`
+      );
+    });
+  });
+
+  slCadPropPitch.addEventListener('input', () => {
+    applyInstantPropUpdate({ propPitchDeg: Number(slCadPropPitch.value) });
+  });
+
+  slCadPropChord.addEventListener('input', () => {
+    applyInstantPropUpdate({ propChordScale: Number(slCadPropChord.value) / 100 });
+  });
+
+  propBoreBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const bore = Number(btn.dataset.propBore);
+      applyInstantPropUpdate(
+        { propHubBoreMm: bore },
+        `🔩 ตั้งค่ารูแกนดุมใบพัด (Shaft Bore) เป็น Ø${bore.toFixed(1)}mm สำหรับ Export .STL`
+      );
+    });
+  });
+
   // Bind all 4 CAD Structural + Hardware Presets
   cadPresetBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1481,6 +1669,7 @@ async function initStudio() {
         },
       });
       drone.applyCadHardwarePreview(cadHardware, true);
+      drone.rebuildPropellersForSpec(getActiveCustomPropSpec(sanitizeCadParams(spec.params)));
       syncCadHardwareUi(cadHardware);
 
       const targetPayload: PayloadMode = spec.recommendedPayload ?? 'none';
@@ -1494,14 +1683,18 @@ async function initStudio() {
   // Bind Propulsion, Battery & Filament Controls (with Smart Two-Way CAD Sync!)
   selCadMotor.addEventListener('change', () => {
     const motorId = selCadMotor.value as MotorPresetId;
+    const nextHubBore = motorId === '1103_brushless' ? 1.5 : motorId === '716_coreless' ? 0.8 : 1.0;
     cadHardware = sanitizeCadHardware({ ...cadHardware, motorId });
+    cadParams = sanitizeCadParams({ ...cadParams, propHubBoreMm: nextHubBore });
     drone.applyCadHardwarePreview(cadHardware, false);
+    drone.rebuildPropellersForSpec(getActiveCustomPropSpec(cadParams));
+    syncCadCustomizerUi(cadParams);
     syncCadHardwareUi(cadHardware);
 
     let cadPatch: Partial<CadDesignParams> | null = null;
     if (motorId === '1103_brushless') {
       if (cadParams.motorMountType !== 'brushless') {
-        cadPatch = { motorMountType: 'brushless', brushlessBcdMm: 9.0 };
+        cadPatch = { motorMountType: 'brushless', brushlessBcdMm: 9.0, propHubBoreMm: 1.5 };
       }
     } else {
       const targetBore =
@@ -1510,7 +1703,7 @@ async function initStudio() {
         cadParams.motorMountType !== 'coreless' ||
         Math.abs(cadParams.motorBoreDiaMm - targetBore) > 0.05
       ) {
-        cadPatch = { motorMountType: 'coreless', motorBoreDiaMm: targetBore };
+        cadPatch = { motorMountType: 'coreless', motorBoreDiaMm: targetBore, propHubBoreMm: nextHubBore };
       }
     }
 
@@ -1518,11 +1711,12 @@ async function initStudio() {
       scheduleCadRebuild(
         cadPatch,
         true,
-        `⚡ เปลี่ยนมอเตอร์เป็น ${getMotorPreset(motorId).labelEn} + ปรับฐานยึด CAD อัตโนมัติ!`
+        `⚡ เปลี่ยนมอเตอร์เป็น ${getMotorPreset(motorId).labelEn} + ปรับฐานยึด & แกนใบพัด Ø${nextHubBore.toFixed(1)}mm อัตโนมัติ!`
       );
     } else {
       updateBOMTotals();
       renderPartsList();
+      refreshStlModalMetrics();
       showToast(`⚡ เปลี่ยนชุดมอเตอร์: ${getMotorPreset(motorId).labelTh}`);
     }
   });
@@ -1537,21 +1731,32 @@ async function initStudio() {
 
   selCadProp.addEventListener('change', () => {
     const propId = selCadProp.value as PropPresetId;
+    const preset = getPropPreset(propId);
     cadHardware = sanitizeCadHardware({ ...cadHardware, propId });
-    drone.applyCadHardwarePreview(cadHardware, false);
+    cadParams = sanitizeCadParams({
+      ...cadParams,
+      propProfile: preset.profile,
+      propBladeCount: preset.blades,
+      propDiameterMm: preset.diameterMm,
+      propPitchDeg: 22,
+      propChordScale: 1.0,
+    });
+    drone.rebuildPropellersForSpec(getActiveCustomPropSpec(cadParams));
+    syncCadCustomizerUi(cadParams);
     syncCadHardwareUi(cadHardware);
 
-    const targetDia = getPropPreset(propId).diameterMm;
-    if (Math.abs(cadParams.propDiameterMm - targetDia) > 0.1) {
+    if (Math.abs(drone.suite.params.propDiameterMm - preset.diameterMm) > 0.1) {
       scheduleCadRebuild(
-        { propDiameterMm: targetDia },
+        { propDiameterMm: preset.diameterMm },
         true,
-        `🌀 เปลี่ยนใบพัด ${getPropPreset(propId).labelEn} + ปรับขนาดการ์ด CAD เป็น ${targetDia}mm!`
+        `🌀 เปลี่ยนใบพัด ${preset.labelEn} + ปรับขนาดการ์ด CAD เป็น ${preset.diameterMm}mm!`
       );
     } else {
       updateBOMTotals();
       renderPartsList();
-      showToast(`🌀 เปลี่ยนใบพัด: ${getPropPreset(propId).labelTh}`);
+      refreshStlModalMetrics();
+      updateCadStatusPill(false);
+      showToast(`🌀 เปลี่ยนใบพัด: ${preset.labelTh}`);
     }
   });
 
@@ -1559,6 +1764,7 @@ async function initStudio() {
     const filamentId = selCadFilament.value as FilamentPresetId;
     cadHardware = sanitizeCadHardware({ ...cadHardware, filamentId });
     drone.applyCadHardwarePreview(cadHardware, true);
+    drone.rebuildPropellersForSpec(getActiveCustomPropSpec(cadParams));
     syncCadHardwareUi(cadHardware);
     updateBOMTotals();
     renderPartsList();
@@ -1617,6 +1823,23 @@ async function initStudio() {
         drone.camUnit.rotation.x = THREE.MathUtils.degToRad(val);
         return;
       }
+      if (key === 'propDiameterMm') {
+        // Instant 3D prop diameter preview + debounced Manifold guard resize!
+        cadParams = sanitizeCadParams({ ...cadParams, propDiameterMm: val });
+        const matchedPropId = findMatchingPropPresetId(
+          cadParams.propProfile,
+          cadParams.propBladeCount,
+          cadParams.propDiameterMm
+        );
+        if (matchedPropId && matchedPropId !== cadHardware.propId) {
+          cadHardware = sanitizeCadHardware({ ...cadHardware, propId: matchedPropId });
+          syncCadHardwareUi(cadHardware);
+        }
+        drone.rebuildPropellersForSpec(getActiveCustomPropSpec(cadParams));
+        updateBOMTotals();
+        scheduleCadRebuild({ propDiameterMm: val }, false);
+        return;
+      }
       scheduleCadRebuild({ [key]: val } as Partial<CadDesignParams>, false);
     });
   };
@@ -1657,8 +1880,10 @@ async function initStudio() {
   motorTypeBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       const mType = btn.dataset.motorType as MotorMountType;
+      let nextHubBore = cadParams.propHubBoreMm;
       if (mType === 'brushless') {
         cadHardware = sanitizeCadHardware({ ...cadHardware, motorId: '1103_brushless' });
+        nextHubBore = 1.5;
       } else if (cadHardware.motorId === '1103_brushless') {
         const corelessId: MotorPresetId =
           cadParams.motorBoreDiaMm <= 7.6
@@ -1667,11 +1892,12 @@ async function initStudio() {
               ? '1020_coreless'
               : '8520_coreless';
         cadHardware = sanitizeCadHardware({ ...cadHardware, motorId: corelessId });
+        nextHubBore = corelessId === '716_coreless' ? 0.8 : 1.0;
       }
       drone.applyCadHardwarePreview(cadHardware, false);
       syncCadHardwareUi(cadHardware);
       scheduleCadRebuild(
-        { motorMountType: mType },
+        { motorMountType: mType, propHubBoreMm: nextHubBore },
         true,
         mType === 'brushless'
           ? '⚡ เปลี่ยนฐานมอเตอร์เป็น Brushless 4×M2 + ซิงก์มอเตอร์ 1103 Brushless เรียบร้อย!'
@@ -1697,10 +1923,11 @@ async function initStudio() {
             : cadHardware.motorId === '8520_race_kv'
               ? '8520_race_kv'
               : '8520_coreless';
+      const nextHubBore = bore <= 7.6 ? 0.8 : 1.0;
       cadHardware = sanitizeCadHardware({ ...cadHardware, motorId: nextMotorId });
       drone.applyCadHardwarePreview(cadHardware, false);
       syncCadHardwareUi(cadHardware);
-      scheduleCadRebuild({ motorBoreDiaMm: bore }, true);
+      scheduleCadRebuild({ motorBoreDiaMm: bore, propHubBoreMm: nextHubBore }, true);
     });
   });
 
@@ -1772,6 +1999,7 @@ async function initStudio() {
   $('cad-btn-reset').addEventListener('click', () => {
     cadHardware = sanitizeCadHardware(DEFAULT_CAD_HARDWARE);
     drone.applyCadHardwarePreview(cadHardware, true);
+    drone.rebuildPropellersForSpec(getActiveCustomPropSpec({ ...DEFAULT_CAD_PARAMS }));
     if (!drone.guardsEnabled) {
       drone.setGuardsVisible(true);
       $('tog-guards').classList.add('active');
@@ -1785,7 +2013,7 @@ async function initStudio() {
     scheduleCadRebuild(
       { ...DEFAULT_CAD_PARAMS },
       true,
-      '↺ คืนค่าโรงงาน MICRO-X110 (110mm • 8520 • 55mm×2B • 64.7g • 1.92:1)'
+      '↺ คืนค่าโรงงาน MICRO-X110 (110mm • 8520 • 55mm×2B Standard • 64.7g • 1.92:1 • ฿375)'
     );
   });
 
@@ -1795,6 +2023,7 @@ async function initStudio() {
   });
 
   drone.applyCadHardwarePreview(cadHardware, false);
+  drone.rebuildPropellersForSpec(getActiveCustomPropSpec(cadParams));
   syncCadCustomizerUi(cadParams);
   syncCadHardwareUi(cadHardware);
   updateCadStatusPill(false);
@@ -1842,6 +2071,8 @@ async function initStudio() {
   const elSimCadSpecMotor = $('sim-cad-spec-motor');
   const elSimCadSpecPower = $('sim-cad-spec-power');
   const elSimCadSpecPerf = $('sim-cad-spec-perf');
+  const elSimCadNoiseRow = $('sim-cad-noise-row');
+  const elSimCadSpecNoise = $('sim-cad-spec-noise');
   const btnSimBackToCad = $('sim-btn-back-to-cad');
 
   const simScenBtns = document.querySelectorAll<HTMLElement>('.sim-scen-btn');
@@ -2006,7 +2237,7 @@ async function initStudio() {
   function updateSimCadBuildCard(cfg = physicsEngine.getConfig()) {
     const summary = physicsEngine.computeBuildSummary();
     const motor = getMotorPreset(cfg.motorId);
-    const prop = getPropPreset(cfg.propId);
+    const effProp = resolveEffectivePropSpec(cfg.propId, cfg.customProp);
     const filament = getFilamentPreset(cfg.filamentId);
     const bat = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
 
@@ -2017,7 +2248,9 @@ async function initStudio() {
       ? getActiveCadProfileLabel(cadParams, cadHardware)
       : `Scenario ${Math.round(cfg.wheelbaseMm)}mm`;
 
-    elSimCadSpecFrame.textContent = `${Math.round(cfg.wheelbaseMm)}mm • ${prop.diameterMm}×${prop.blades}B${cfg.hasPropGuards ? ' +การ์ด' : ''}`;
+    const isLowNoise = effProp.profile === 'low_noise';
+    const propModeShort = isLowNoise ? '🔇 Low-Noise' : 'Std';
+    elSimCadSpecFrame.textContent = `${Math.round(cfg.wheelbaseMm)}mm • ${Math.round(effProp.diameterMm)}×${effProp.blades}B ${propModeShort}${cfg.hasPropGuards ? ' +การ์ด' : ''}`;
 
     const motorShort = motor.id.split('_')[0];
     const motorTag = motor.isBrushless ? `${motorShort} BL` : motorShort;
@@ -2046,6 +2279,17 @@ async function initStudio() {
 
     const flightShort = bat.isBenchSupply ? '∞' : `~${summary.estHoverFlightMin.toFixed(1)}m`;
     elSimCadSpecPerf.textContent = `${summary.totalMassGrams.toFixed(1)}g • ${summary.twrMax.toFixed(2)}:1 • ${flightShort}`;
+
+    elSimCadNoiseRow.classList.toggle('low-noise', isLowNoise || summary.noiseDeltaDbA <= -1.0);
+    const deltaTxt =
+      summary.noiseDeltaDbA <= -1.0
+        ? ` (${summary.noiseDeltaDbA.toFixed(1)})`
+        : summary.noiseDeltaDbA >= 1.5
+          ? ` (+${summary.noiseDeltaDbA.toFixed(1)})`
+          : '';
+    elSimCadSpecNoise.textContent = isLowNoise
+      ? `🔇 Low-Noise ${Math.round(effProp.pitchDeg)}° • ${summary.estHoverNoiseDbA.toFixed(1)} dBA${deltaTxt}`
+      : `Standard ${Math.round(effProp.pitchDeg)}° • ${summary.estHoverNoiseDbA.toFixed(1)} dBA${deltaTxt}`;
   }
 
   function updateSimTopHud(cfg = physicsEngine.getConfig()) {
@@ -2249,11 +2493,12 @@ async function initStudio() {
     elSimReadYawSub.textContent = `Yaw ${yawInt >= 0 ? '+' : ''}${yawInt}° • ${st.loopHz}Hz`;
 
     const motor = getMotorPreset(cfg.motorId);
-    const prop = getPropPreset(cfg.propId);
+    const effProp = resolveEffectivePropSpec(cfg.propId, cfg.customProp);
     const bat = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
     const motorShort = motor.id.split('_')[0];
-    const flightTxt = bat.isBenchSupply ? '∞ (DC)' : `~${st.estHoverFlightMin.toFixed(1)} นาที`;
-    elSimReadEndurance.textContent = `Hover ${Math.round(st.hoverThrottlePct)}% • บิน ${flightTxt} • ${motorShort} + ${prop.diameterMm}×${prop.blades}B`;
+    const propShort = `${Math.round(effProp.diameterMm)}×${effProp.blades}B${effProp.profile === 'low_noise' ? ' 🔇' : ''}`;
+    const flightTxt = bat.isBenchSupply ? '∞ (DC)' : `~${st.estHoverFlightMin.toFixed(1)}m`;
+    elSimReadEndurance.textContent = `Hover ${Math.round(st.hoverThrottlePct)}% • ${flightTxt} • ${motorShort} + ${propShort}`;
 
     // 7. 4 Live Motor Output + Thrust (g) Bars
     for (let i = 0; i < 4; i++) {
@@ -2298,11 +2543,12 @@ async function initStudio() {
     const preserveHardware = allowPreserveHw && chkSimPreserveHw.checked;
     const spec = scenarioRunner.loadScenario(id, physicsEngine, { preserveHardware });
 
-    // Preserve real Manifold CAD masses, custom guard inner Ø, and extra payload when keeping CAD build
+    // Preserve real Manifold CAD masses, custom propeller spec, custom guard inner Ø, and extra payload when keeping CAD build
     if (preserveHardware) {
       const cadPatch = buildSimConfigPatchFromCad();
       const preservePayload = id !== 'tfluna_wall_brake' && id !== 'omni_360_avoidance';
       physicsEngine.setConfig({
+        customProp: cadPatch.customProp,
         customPrintedCoreMassGrams: cadPatch.customPrintedCoreMassGrams,
         customPrintedGuardsMassGrams: cadPatch.customPrintedGuardsMassGrams,
         customGuardInnerDiaMm: cadPatch.customGuardInnerDiaMm,
@@ -2607,6 +2853,7 @@ async function initStudio() {
       simArena.setVisible(false);
 
       drone.resetSimPose();
+      drone.rebuildPropellersForSpec(getActiveCustomPropSpec(cadParams));
       drone.setCanopyVisible(savedCadState.canopyEnabled);
       drone.setGuardsVisible(savedCadState.guardsEnabled);
       drone.setTofVisible(savedCadState.tofEnabled);
@@ -3041,7 +3288,7 @@ async function initStudio() {
     const partId = getHitPart(e.clientX, e.clientY);
     if (partId && PARTS_CATALOG[partId]) {
       const p = PARTS_CATALOG[partId];
-      tooltip.textContent = `${p.nameTh} • ฿${p.priceThb} (${p.weightG}g)`;
+      tooltip.textContent = `${p.nameTh} • ฿${getPartLiveCostThb(partId)} (${getPartLiveWeightG(partId).toFixed(1)}g)`;
       tooltip.style.display = 'block';
       const tipW = tooltip.offsetWidth || 220;
       const tipH = tooltip.offsetHeight || 28;

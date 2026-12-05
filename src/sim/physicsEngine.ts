@@ -1,13 +1,16 @@
 import {
   buildCustomBatterySpec,
+  DEFAULT_CUSTOM_PROP,
   FILAMENT_CATALOG,
   getFilamentPreset,
   getMotorPreset,
   getPropPreset,
   MOTOR_CATALOG,
   PROP_CATALOG,
+  PROP_PRESETS,
   resolveBatteryPreset,
-} from './componentCatalog';
+  resolveEffectivePropSpec,
+} from './componentCatalog.ts';
 import type {
   ArenaWorldQuery,
   BatteryPresetId,
@@ -19,17 +22,20 @@ import type {
   SimState,
   SimStickInputs,
   StepResponseMetrics,
-} from './types';
+} from './types.ts';
 
 export {
   buildCustomBatterySpec,
+  DEFAULT_CUSTOM_PROP,
   FILAMENT_CATALOG,
   getFilamentPreset,
   getMotorPreset,
   getPropPreset,
   MOTOR_CATALOG,
   PROP_CATALOG,
+  PROP_PRESETS,
   resolveBatteryPreset,
+  resolveEffectivePropSpec,
 };
 
 // ============================================================================
@@ -63,6 +69,11 @@ const PRINTED_CORE_AIRFRAME_G = 11.9;
 const PRINTED_PROP_GUARDS_G = 6.4;
 const VL53L0X_MASS_G = 0.8;
 const REF_TOTAL_MASS_G = 64.7;
+
+// Acoustic baseline: stock 55mm standard 2-blade @ 1m hover (~67.0 dBA on 8520 coreless @ 64.7g)
+export const STOCK_HOVER_NOISE_DBA = 67.0;
+const REF_STOCK_TIP_SPEED_MS =
+  (Math.PI * 0.055 * (36000 * Math.sqrt(REF_TOTAL_MASS_G / 4 / 31.0))) / 60;
 
 // Rotational inertia in Y-up body frame (X=Pitch, Y=Yaw, Z=Roll) at 64.7g & 110mm reference
 const REF_IXX_KG_M2 = 3.5e-5; // Pitch axis (+X right wing)
@@ -290,7 +301,7 @@ function computePayloadModuleMassGrams(
  */
 export function computeParametricMassGrams(cfg: SimConfig): number {
   const motor = getMotorPreset(cfg.motorId);
-  const prop = getPropPreset(cfg.propId);
+  const effProp = resolveEffectivePropSpec(cfg.propId, cfg.customProp);
   const filament = getFilamentPreset(cfg.filamentId);
   const battery = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
 
@@ -300,7 +311,7 @@ export function computeParametricMassGrams(cfg: SimConfig): number {
 
   const dryTrimDeltaG = (cfg.dryMassGrams ?? REF_DRY_MASS_G) - REF_DRY_MASS_G;
   const motorsAndEscG = 4 * motor.massGramsEach + motor.escDeltaGrams;
-  const propsG = 4 * prop.massGramsEach;
+  const propsG = effProp.massSetGrams;
   const hasCustomCoreMass =
     typeof cfg.customPrintedCoreMassGrams === 'number' &&
     Number.isFinite(cfg.customPrintedCoreMassGrams) &&
@@ -342,7 +353,7 @@ export function computeParametricMassGrams(cfg: SimConfig): number {
  */
 export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
   const motor = getMotorPreset(cfg.motorId);
-  const prop = getPropPreset(cfg.propId);
+  const effProp = resolveEffectivePropSpec(cfg.propId, cfg.customProp);
   const filament = getFilamentPreset(cfg.filamentId);
   const battery = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
 
@@ -360,7 +371,7 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
     clamp(h[3], 0, 1.2);
 
   const perMotorMaxAtFullG =
-    motor.maxThrustGramsAt4v2 * prop.thrustMult * trim * fullVoltThrustBoost;
+    motor.maxThrustGramsAt4v2 * effProp.thrustScale * trim * fullVoltThrustBoost;
   const maxThrustGrams = Math.round(perMotorMaxAtFullG * sumHealth * 10) / 10;
   const twrMax = maxThrustGrams / totalMassGrams;
 
@@ -382,13 +393,13 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
   for (let iter = 0; iter < 3; iter++) {
     const vFactor = Math.pow(vHoverEst / VBAT_REF_THRUST_VOLTS, 1.65);
     const availG =
-      motor.maxThrustGramsAt4v2 * prop.thrustMult * trim * vFactor * Math.max(0.2, sumHealth);
+      motor.maxThrustGramsAt4v2 * effProp.thrustScale * trim * vFactor * Math.max(0.2, sumHealth);
     const neededRatio = totalMassGrams / Math.max(1, availG);
     hoverSpool = Math.pow(clamp(neededRatio, 0.04, 1.35), 1 / 0.80);
 
     const iMotors4V =
       motor.maxAmpsEach *
-      prop.currentMult *
+      effProp.currentScale *
       Math.pow(Math.min(1.0, hoverSpool), 1.05) *
       sumHealth;
     vHoverEst = clamp(
@@ -402,7 +413,7 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
   const hoverThrottlePct = Math.round(clamp(hoverSpool * 100, 5, 100) * 10) / 10;
   const iMotors4VFinal =
     motor.maxAmpsEach *
-    prop.currentMult *
+    effProp.currentScale *
     Math.pow(Math.min(1.0, hoverSpool), 1.05) *
     sumHealth;
   const hoverAmps = iQuiescent + iMotors4VFinal * (vHoverEst / 4.0);
@@ -419,9 +430,24 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
       Math.round((((usableMah / 1000) / Math.max(0.15, hoverAmps)) * 60) * 10) / 10;
   }
 
+  // Hover acoustic SPL estimate @ 1m (dBA): tip-speed loading + blade/pitch/chord/low-noise profile + shroud turbulence
+  const perMotorNomMaxG = motor.maxThrustGramsAt4v2 * effProp.thrustScale * trim;
+  const perMotorHoverG = totalMassGrams / Math.max(0.2, sumHealth);
+  const hoverThrustFrac = clamp(perMotorHoverG / Math.max(5, perMotorNomMaxG), 0.08, 1.45);
+  const effMaxRpm = motor.maxRpm / Math.sqrt(effProp.diameterMm / 55);
+  const hoverRpm = effMaxRpm * Math.sqrt(hoverThrustFrac);
+  const hoverTipSpeedMs = (Math.PI * (effProp.diameterMm / 1000) * hoverRpm) / 60;
+  const tipSpeedDbDelta =
+    18.0 * Math.log10(Math.max(0.25, hoverTipSpeedMs / REF_STOCK_TIP_SPEED_MS));
+  const shroudNoiseDelta = cfg.hasPropGuards ? 0.0 : -0.8;
+  const rawHoverNoiseDbA =
+    STOCK_HOVER_NOISE_DBA + tipSpeedDbDelta + effProp.noiseDeltaDbA + shroudNoiseDelta;
+  const estHoverNoiseDbA = Math.round(clamp(rawHoverNoiseDbA, 48.0, 92.0) * 10) / 10;
+  const noiseDeltaDbA = Number((estHoverNoiseDbA - STOCK_HOVER_NOISE_DBA).toFixed(1));
+
   // Mechanical propeller clearance geometry
   const wbMm = clamp(cfg.wheelbaseMm || REF_WHEELBASE_MM, 70, 200);
-  const propTipGapMm = Math.round((wbMm * Math.SQRT1_2 - prop.diameterMm) * 100) / 100;
+  const propTipGapMm = Math.round((wbMm * Math.SQRT1_2 - effProp.diameterMm) * 100) / 100;
   const hasCustomGuardInnerDia =
     typeof cfg.customGuardInnerDiaMm === 'number' &&
     Number.isFinite(cfg.customGuardInnerDiaMm) &&
@@ -429,8 +455,8 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
   const guardInterference =
     cfg.hasPropGuards &&
     (hasCustomGuardInnerDia
-      ? prop.diameterMm > (cfg.customGuardInnerDiaMm as number) - 1.0
-      : prop.diameterMm > 59);
+      ? effProp.diameterMm > (cfg.customGuardInnerDiaMm as number) - 1.0
+      : effProp.diameterMm > 59);
   const propOverlap = propTipGapMm < 0;
 
   // Estimated DIY build cost (THB)
@@ -448,7 +474,7 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
   const estCostThb = Math.round(
     185 +
       motor.costThb +
-      prop.costThb +
+      effProp.costThb +
       (filament.costThb ?? 30) +
       (battery.costThb ?? 100) +
       (cfg.enableVl53l0x ? 75 : 0) +
@@ -461,6 +487,8 @@ export function computeBuildSummary(cfg: SimConfig): DroneBuildSummary {
     twrMax: Math.round(twrMax * 100) / 100,
     hoverThrottlePct,
     estHoverFlightMin,
+    estHoverNoiseDbA,
+    noiseDeltaDbA,
     propTipGapMm,
     guardInterference,
     propOverlap,
@@ -483,12 +511,13 @@ export function formatPidHeaderSnippet(pid: SimPidConfig, cfg?: SimConfig): stri
   const hwBanner: string[] = [];
   if (cfg && summary) {
     const motor = getMotorPreset(cfg.motorId);
-    const prop = getPropPreset(cfg.propId);
+    const effProp = resolveEffectivePropSpec(cfg.propId, cfg.customProp);
     const filament = getFilamentPreset(cfg.filamentId);
     const bat = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
+    const propTag = `${Math.round(effProp.diameterMm)}mm ${effProp.blades}B ${effProp.profile === 'low_noise' ? 'Low-Noise' : 'Standard'} (${Math.round(effProp.pitchDeg)}deg)`;
     hwBanner.push(
-      `// Custom Build: ${cfg.wheelbaseMm}mm Frame (${filament.labelEn}) | ${motor.labelEn} | ${prop.labelEn}`,
-      `// Battery: ${bat.labelTh} | Mass: ${summary.totalMassGrams.toFixed(1)}g | TWR: ${summary.twrMax.toFixed(2)}:1 | Est. Hover: ~${summary.estHoverFlightMin.toFixed(1)} min`,
+      `// Custom Build: ${cfg.wheelbaseMm}mm Frame (${filament.labelEn}) | ${motor.labelEn} | ${propTag}`,
+      `// Battery: ${bat.labelTh} | Mass: ${summary.totalMassGrams.toFixed(1)}g | TWR: ${summary.twrMax.toFixed(2)}:1 | Est. Hover: ~${summary.estHoverFlightMin.toFixed(1)} min | Noise: ${summary.estHoverNoiseDbA.toFixed(1)} dBA`,
     );
     if (motor.isBrushless) {
       hwBanner.push(
@@ -559,6 +588,7 @@ export function formatPidHeaderSnippet(pid: SimPidConfig, cfg?: SimConfig): stri
 export function exportCustomBuildJson(cfg: SimConfig): string {
   const motor = getMotorPreset(cfg.motorId);
   const prop = getPropPreset(cfg.propId);
+  const effProp = resolveEffectivePropSpec(cfg.propId, cfg.customProp);
   const filament = getFilamentPreset(cfg.filamentId);
   const battery = resolveBatteryPreset(cfg.batteryId, BATTERY_PRESETS, cfg.customBattery);
   const summary = computeBuildSummary(cfg);
@@ -586,8 +616,13 @@ export function exportCustomBuildJson(cfg: SimConfig): string {
       propeller: {
         id: prop.id,
         name: prop.labelEn,
-        diameterMm: prop.diameterMm,
-        blades: prop.blades,
+        profile: effProp.profile,
+        diameterMm: effProp.diameterMm,
+        blades: effProp.blades,
+        pitchDeg: effProp.pitchDeg,
+        chordScale: effProp.chordScale,
+        hubBoreMm: effProp.hubBoreMm,
+        noiseDeltaDbA: effProp.noiseDeltaDbA,
       },
       battery: {
         id: battery.id,
@@ -962,6 +997,7 @@ export class DronePhysicsEngine {
       windWorldMmS: [...this.config.windWorldMmS],
       motorHealth: [...this.config.motorHealth],
       customBattery: { ...this.config.customBattery },
+      customProp: this.config.customProp ? { ...this.config.customProp } : undefined,
     };
   }
 
@@ -989,9 +1025,14 @@ export class DronePhysicsEngine {
       };
     }
 
+    if ('customProp' in patch) {
+      this.config.customProp = patch.customProp ? { ...patch.customProp } : undefined;
+    }
+
     const {
       pid: _ignoredPid,
       customBattery: _ignoredCustomBat,
+      customProp: _ignoredCustomProp,
       windWorldMmS,
       motorHealth,
       ...scalarPatch
@@ -1901,7 +1942,7 @@ export class DronePhysicsEngine {
   private updatePropulsionAndBattery(dt: number): void {
     const preset = this.getActiveBatterySpec();
     const motor = getMotorPreset(this.config.motorId);
-    const prop = getPropPreset(this.config.propId);
+    const effProp = resolveEffectivePropSpec(this.config.propId, this.config.customProp);
     const trim = clamp(this.config.thrustTrimScale ?? 1.0, 0.7, 1.4);
     const fullVolts = preset.fullVolts ?? 4.20;
 
@@ -1932,7 +1973,7 @@ export class DronePhysicsEngine {
 
     // 3. Exact algebraic Kirchhoff loop for loaded terminal voltage & current
     const iQuiescent = this.computeQuiescentAmps();
-    const maxAmpsPerMotor = motor.maxAmpsEach * prop.currentMult;
+    const maxAmpsPerMotor = motor.maxAmpsEach * effProp.currentScale;
     let motorAmpsAt4V = 0;
     for (let i = 0; i < 4; i++) {
       const s = this.motorSpool[i];
@@ -1974,11 +2015,11 @@ export class DronePhysicsEngine {
 
     // 4. Per-motor thrust (grams) & RPM with motor/prop/trim/LiHV scaling + ground-effect boost
     const voltageThrustFactor = Math.pow(this.vbatLoadedVolts / VBAT_REF_THRUST_VOLTS, 1.65);
-    const geWindowMm = Math.max(60, prop.diameterMm * 1.55);
+    const geWindowMm = Math.max(60, effProp.diameterMm * 1.55);
     const geRatio = this.altitudeAglMm < geWindowMm ? 1 - this.altitudeAglMm / geWindowMm : 0;
     const groundEffectMult = 1 + 0.12 * geRatio * geRatio;
-    const perMotorNomMaxG = motor.maxThrustGramsAt4v2 * prop.thrustMult * trim;
-    const effMaxRpm = motor.maxRpm / Math.sqrt(prop.diameterMm / 55);
+    const perMotorNomMaxG = motor.maxThrustGramsAt4v2 * effProp.thrustScale * trim;
+    const effMaxRpm = motor.maxRpm / Math.sqrt(effProp.diameterMm / 55);
 
     for (let i = 0; i < 4; i++) {
       const s = this.motorSpool[i];
@@ -2003,7 +2044,7 @@ export class DronePhysicsEngine {
     totalMassG: number,
     worldQuery: ArenaWorldQuery,
   ): void {
-    const prop = getPropPreset(this.config.propId);
+    const effProp = resolveEffectivePropSpec(this.config.propId, this.config.customProp);
     const wbMm = clamp(this.config.wheelbaseMm || REF_WHEELBASE_MM, 70, 180);
     const wbRatio = wbMm / REF_WHEELBASE_MM;
 
@@ -2016,7 +2057,7 @@ export class DronePhysicsEngine {
 
     const thrustWorldN = rotateVecByQuat([0, totalThrustN, 0], this.quat);
 
-    // 2. Smooth multi-harmonic wind gusts + aerodynamic linear/quadratic drag (scaled by prop.dragMult)
+    // 2. Smooth multi-harmonic wind gusts + aerodynamic linear/quadratic drag (scaled by effProp.dragScale)
     const t = this.timeSec;
     const gustLvl = clamp(this.config.windGustLevel, 0, 2);
     const gustMmS: [number, number, number] =
@@ -2044,7 +2085,7 @@ export class DronePhysicsEngine {
       (this.velMmS[2] - (this.config.windWorldMmS[2] + gustMmS[2])) * 0.001,
     ];
     const relSpeedMS = Math.hypot(relAirVelMS[0], relAirVelMS[1], relAirVelMS[2]);
-    const guardDragMult = (this.config.hasPropGuards ? 1.25 : 1.0) * prop.dragMult;
+    const guardDragMult = (this.config.hasPropGuards ? 1.25 : 1.0) * effProp.dragScale;
     const kLin = 0.032 * guardDragMult;
     const kQuad = 0.0055 * guardDragMult;
     const dragCoeff = kLin + kQuad * relSpeedMS;
@@ -2079,7 +2120,10 @@ export class DronePhysicsEngine {
 
     // 5. Rotational Torques & Inertia scaled by wheelbaseMm / 110 and (wheelbaseMm / 110)^2
     const armHalfSpanM = REF_ARM_HALF_SPAN_M * wbRatio;
-    const yawCoeffM = YAW_TORQUE_COEFF_M * (prop.diameterMm / 55) * (prop.blades === 3 ? 1.08 : 1.0);
+    const bladeYawMult = effProp.blades === 4 ? 1.15 : effProp.blades === 3 ? 1.08 : 1.0;
+    const pitchYawMult = 1 + 0.012 * (effProp.pitchDeg - 22);
+    const yawCoeffM =
+      YAW_TORQUE_COEFF_M * (effProp.diameterMm / 55) * bladeYawMult * pitchYawMult;
     const tauPitch = armHalfSpanM * (f0 + f1 - f2 - f3);
     const tauRollZ = armHalfSpanM * (-f0 + f1 - f2 + f3);
     const tauYawY = yawCoeffM * (f0 - f1 - f2 + f3);
@@ -2090,8 +2134,8 @@ export class DronePhysicsEngine {
     const gustBuffetZ =
       airborneBlend * gustLvl * 0.00038 * Math.cos(t * 6.4 + 1.7);
 
-    const aeroRotDamp = 3.8e-5 * prop.dragMult;
-    const aeroRotQuad = 3.5e-6 * prop.dragMult;
+    const aeroRotDamp = 3.8e-5 * effProp.dragScale;
+    const aeroRotQuad = 3.5e-6 * effProp.dragScale;
     const massScale = Math.max(0.45, totalMassG / REF_TOTAL_MASS_G);
     const wbInertiaScale = wbRatio * wbRatio;
     const Ixx = REF_IXX_KG_M2 * massScale * wbInertiaScale;
@@ -2135,7 +2179,7 @@ export class DronePhysicsEngine {
     // 6. Horizontal Wall / Stand / Boundary Collisions (scales with wheelbase & prop diameter)
     const armHalfSpanMm = wbMm * 0.5 * Math.SQRT1_2;
     const collisionRadiusMm = Math.round(
-      armHalfSpanMm + prop.diameterMm * 0.5 + (this.config.hasPropGuards ? 5.6 : -4.4),
+      armHalfSpanMm + effProp.diameterMm * 0.5 + (this.config.hasPropGuards ? 5.6 : -4.4),
     );
     const hCol = worldQuery.resolveHorizontalCollisions(
       this.posMm,

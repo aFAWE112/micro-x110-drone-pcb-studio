@@ -11,10 +11,15 @@
 import type {
   BatteryPresetId,
   CustomBatterySpec,
+  CustomPropSpec,
   FilamentPresetId,
   MotorPresetId,
+  PropBladeCount,
   PropPresetId,
+  PropProfile,
 } from '../sim/types.ts';
+
+export type { CustomPropSpec, PropBladeCount, PropProfile } from '../sim/types.ts';
 
 export type MotorMountType = 'coreless' | 'brushless';
 export type FrameStyle = 'honeycomb' | 'solid';
@@ -68,11 +73,16 @@ export interface CadDesignParams {
   // Part 3: Wishbone Aero Canopy
   canopyClearanceMm: number;  // 14.0 .. 28.0 mm (interior headroom above perfboard, stock 18.0)
 
-  // Part 4: 360° Gothic-Truss Prop Guards
-  propDiameterMm: number;     // 40.0 .. 76.0 mm (stock 55.0)
-  guardClearanceMm: number;   // 1.5 .. 4.5 mm (radial prop-tip gap, stock 2.0)
-  guardHeightMm: number;      // 7.5 .. 15.0 mm (stock 10.2)
-  guardWallMm: number;        // 0.75 .. 1.60 mm (stock 0.92)
+  // Part 4: 360° Gothic-Truss Prop Guards & Parametric Propellers
+  propProfile: PropProfile;       // 'standard' | 'low_noise' (scimitar swept-tip + serrated TE, stock 'standard')
+  propBladeCount: PropBladeCount; // 2 | 3 | 4 blades (stock 2)
+  propDiameterMm: number;         // 40.0 .. 76.0 mm (stock 55.0)
+  propPitchDeg: number;           // 12 .. 32 deg (stock 22)
+  propChordScale: number;         // 0.75 .. 1.35 (stock 1.00)
+  propHubBoreMm: number;          // 0.8 | 1.0 | 1.5 mm (stock 1.0)
+  guardClearanceMm: number;       // 1.5 .. 4.5 mm (radial prop-tip gap, stock 2.0)
+  guardHeightMm: number;          // 7.5 .. 15.0 mm (stock 10.2)
+  guardWallMm: number;            // 0.75 .. 1.60 mm (stock 0.92)
   guardArchCount: GuardArchCount; // 8 | 10 | 12 | 16 (stock 12)
 
   // Part 5: Modular Top Payloads (5A / 5C / 5D)
@@ -104,7 +114,12 @@ export const DEFAULT_CAD_PARAMS: Readonly<CadDesignParams> = {
 
   canopyClearanceMm: 18.0,
 
+  propProfile: 'standard',
+  propBladeCount: 2,
   propDiameterMm: 55.0,
+  propPitchDeg: 22,
+  propChordScale: 1.0,
+  propHubBoreMm: 1.0,
   guardClearanceMm: 2.0,
   guardHeightMm: 10.2,
   guardWallMm: 0.92,
@@ -144,7 +159,7 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
     id: 'brushless_ld19',
     labelTh: 'Brushless 125 + LD19',
     badge: '125mm • 1103 BL',
-    descTh: 'เฟรม Brushless 4×M2 (BCD 9mm) แขนหนาพิเศษ + รังแบต 650mAh LiHV + แท่น LD19 360°',
+    descTh: 'เฟรม Brushless 4×M2 (BCD 9mm) ใบพัด 3 แฉกเสียงเบา Low-Noise แกน 1.5mm + รังแบต 650mAh LiHV + แท่น LD19 360°',
     params: {
       ...DEFAULT_CAD_PARAMS,
       wheelbaseMm: 125.0,
@@ -155,7 +170,10 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
       skidHeightMm: 15.0,
       batteryBayWidthMm: 28.0,
       batteryBayLengthMm: 44.0,
+      propProfile: 'low_noise',
+      propBladeCount: 3,
       propDiameterMm: 60.0,
+      propHubBoreMm: 1.5,
       guardClearanceMm: 2.0,
       omniLidarSpanMm: 30.0,
       omniPedestalLiftMm: 6.0,
@@ -163,7 +181,7 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
     recommendedPayload: 'omniLidar',
     recommendedHardware: {
       motorId: '1103_brushless',
-      propId: '55mm_3blade',
+      propId: '55mm_3blade_lownoise',
       batteryId: 'lihv_650mah_45c',
     },
   },
@@ -171,7 +189,7 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
     id: 'whoop_95_716',
     labelTh: 'Micro Whoop 95 (716)',
     badge: '95mm • 716',
-    descTh: 'ไซส์จิ๋วบินในห้องแคบ เบ้ามอเตอร์ 716 (Ø7.2mm) ใบพัด 45mm การ์ดบางพิเศษ',
+    descTh: 'ไซส์จิ๋วบินในห้องแคบ เบ้ามอเตอร์ 716 (Ø7.2mm) ใบพัด 45mm แกน Ø0.8mm การ์ดบางพิเศษ',
     params: {
       ...DEFAULT_CAD_PARAMS,
       wheelbaseMm: 95.0,
@@ -186,6 +204,7 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
       batteryBayLengthMm: 34.0,
       canopyClearanceMm: 16.5,
       propDiameterMm: 45.0,
+      propHubBoreMm: 0.8,
       guardClearanceMm: 1.8,
       guardHeightMm: 8.8,
       guardWallMm: 0.85,
@@ -202,7 +221,7 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
     id: 'longrange_140',
     labelTh: 'Long-Range 140 (65mm)',
     badge: '140mm • 65mm',
-    descTh: 'ระยะฐานล้อกว้าง 140mm ใส่ใบ 65mm + แบตก้อนใหญ่ + มอเตอร์ 1020 หรือ Brushless แขนทึบแกร่ง',
+    descTh: 'ระยะฐานล้อกว้าง 140mm ใส่ใบ 65mm Low-Noise ปลายโค้งบินอึด + แบตก้อนใหญ่ + มอเตอร์ 1020 แขนทึบแกร่ง',
     params: {
       ...DEFAULT_CAD_PARAMS,
       wheelbaseMm: 140.0,
@@ -217,6 +236,8 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
       batteryBayWidthMm: 30.0,
       batteryBayLengthMm: 48.0,
       canopyClearanceMm: 20.0,
+      propProfile: 'low_noise',
+      propBladeCount: 2,
       propDiameterMm: 65.0,
       guardClearanceMm: 2.2,
       guardHeightMm: 11.5,
@@ -225,7 +246,7 @@ export const CAD_DESIGN_PRESETS: readonly CadPresetSpec[] = [
     recommendedPayload: 'none',
     recommendedHardware: {
       motorId: '1020_coreless',
-      propId: '65mm_2blade',
+      propId: '65mm_2blade_lownoise',
       batteryId: 'lihv_650mah_45c',
     },
   },
@@ -240,11 +261,51 @@ function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
 
+function snapHubBoreMm(v: number): number {
+  if (!Number.isFinite(v)) return DEFAULT_CAD_PARAMS.propHubBoreMm;
+  if (v <= 0.9) return 0.8;
+  if (v >= 1.25) return 1.5;
+  return 1.0;
+}
+
+export function sanitizeCustomPropSpec(input?: Partial<CustomPropSpec>): CustomPropSpec {
+  const profile: PropProfile = input?.profile === 'low_noise' ? 'low_noise' : 'standard';
+  const blades: PropBladeCount =
+    input?.blades === 3 || input?.blades === 4 ? input.blades : 2;
+  const diameterMm = round2(
+    clampNum(input?.diameterMm ?? DEFAULT_CAD_PARAMS.propDiameterMm, 40.0, 76.0)
+  );
+  const pitchDeg = Math.round(
+    clampNum(input?.pitchDeg ?? DEFAULT_CAD_PARAMS.propPitchDeg, 12, 32)
+  );
+  const chordScale = round2(
+    clampNum(input?.chordScale ?? DEFAULT_CAD_PARAMS.propChordScale, 0.75, 1.35)
+  );
+  const hubBoreMm = snapHubBoreMm(input?.hubBoreMm ?? DEFAULT_CAD_PARAMS.propHubBoreMm);
+
+  return {
+    profile,
+    blades,
+    diameterMm,
+    pitchDeg,
+    chordScale,
+    hubBoreMm,
+  };
+}
+
 export function sanitizeCadParams(input?: Partial<CadDesignParams>): CadDesignParams {
   const p = { ...DEFAULT_CAD_PARAMS, ...input };
   const validArches: GuardArchCount[] = [8, 10, 12, 16];
   const archCount = validArches.includes(p.guardArchCount) ? p.guardArchCount : 12;
   const brushlessBcd = p.brushlessBcdMm >= 10.5 ? 12.0 : 9.0;
+  const propSpec = sanitizeCustomPropSpec({
+    profile: p.propProfile,
+    blades: p.propBladeCount,
+    diameterMm: p.propDiameterMm,
+    pitchDeg: p.propPitchDeg,
+    chordScale: p.propChordScale,
+    hubBoreMm: p.propHubBoreMm,
+  });
 
   return {
     wheelbaseMm: round2(clampNum(p.wheelbaseMm, 90, 160)),
@@ -267,7 +328,12 @@ export function sanitizeCadParams(input?: Partial<CadDesignParams>): CadDesignPa
 
     canopyClearanceMm: round2(clampNum(p.canopyClearanceMm, 14.0, 28.0)),
 
-    propDiameterMm: round2(clampNum(p.propDiameterMm, 40.0, 76.0)),
+    propProfile: propSpec.profile,
+    propBladeCount: propSpec.blades,
+    propDiameterMm: propSpec.diameterMm,
+    propPitchDeg: propSpec.pitchDeg,
+    propChordScale: propSpec.chordScale,
+    propHubBoreMm: propSpec.hubBoreMm,
     guardClearanceMm: round2(clampNum(p.guardClearanceMm, 1.5, 4.5)),
     guardHeightMm: round2(clampNum(p.guardHeightMm, 7.5, 15.0)),
     guardWallMm: round2(clampNum(p.guardWallMm, 0.75, 1.6)),
@@ -304,8 +370,11 @@ const VALID_MOTOR_IDS: readonly MotorPresetId[] = [
 const VALID_PROP_IDS: readonly PropPresetId[] = [
   '45mm_2blade',
   '55mm_2blade',
+  '55mm_2blade_lownoise',
   '55mm_3blade',
+  '55mm_3blade_lownoise',
   '65mm_2blade',
+  '65mm_2blade_lownoise',
 ];
 
 const VALID_FILAMENT_IDS: readonly FilamentPresetId[] = [
@@ -436,6 +505,7 @@ export interface DerivedCadLayout {
   motorCanTopZ: number;
   propHubZ: number;
   propDiameterMm: number;
+  propSpec: CustomPropSpec;
   propTipGapMm: number;
   guardOverlapMm: number;
 
@@ -658,6 +728,14 @@ export function computeDerivedCadLayout(rawParams?: Partial<CadDesignParams>): D
     motorCanTopZ,
     propHubZ,
     propDiameterMm: params.propDiameterMm,
+    propSpec: {
+      profile: params.propProfile,
+      blades: params.propBladeCount,
+      diameterMm: params.propDiameterMm,
+      pitchDeg: params.propPitchDeg,
+      chordScale: params.propChordScale,
+      hubBoreMm: params.propHubBoreMm,
+    },
     propTipGapMm,
     guardOverlapMm,
 
