@@ -268,6 +268,8 @@ html, body, #app {
 }
 
 .panel.collapsed .panel-body,
+.panel.collapsed .cad-left-tabs,
+.panel.collapsed .sim-wb-tabs,
 .panel.collapsed .panel-header > span {
   display: none;
 }
@@ -1376,9 +1378,9 @@ input[type="range"]::-webkit-slider-thumb {
 
 .sim-wb-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1fr;
   gap: 4px;
-  padding: 6px 8px;
+  padding: 6px 7px;
   border-bottom: 1px solid var(--border);
   background: rgba(9, 13, 22, 0.55);
   flex-shrink: 0;
@@ -1389,13 +1391,15 @@ input[type="range"]::-webkit-slider-thumb {
   background: rgba(15, 23, 42, 0.55);
   color: var(--text-muted);
   font-family: var(--font-ui);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
+  line-height: 1.25;
   padding: 5.5px 4px;
   border-radius: 7px;
   cursor: pointer;
   transition: all 0.14s ease;
-  white-space: nowrap;
+  text-align: center;
+  min-width: 0;
 }
 
 .sim-wb-tab:hover {
@@ -2298,4 +2302,295 @@ input[type="range"]::-webkit-slider-thumb {
     padding: 12px 14px;
     gap: 10px;
   }
+}
+
+/* ============================================================================
+ * Parametric Manifold 3D CAD Structure Customizer UI
+ * ============================================================================ */
+.cad-left-tabs {
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(9, 13, 22, 0.52);
+  flex-shrink: 0;
+}
+
+.cad-left-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 10.2px;
+  font-weight: 600;
+  padding: 6px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: all 0.16s ease;
+}
+
+.cad-left-tab:hover {
+  color: var(--text);
+  background: rgba(30, 41, 59, 0.55);
+}
+
+.cad-left-tab.active {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.2), rgba(56, 189, 248, 0.16));
+  border-color: rgba(249, 115, 22, 0.55);
+  color: #fff7ed;
+}
+
+.cad-left-pane {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cad-left-pane.active {
+  display: flex;
+}
+
+.cad-quick-ctas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.btn-cad-custom {
+  width: 100%;
+  justify-content: center;
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.24), rgba(234, 88, 12, 0.28));
+  color: #ffedd5;
+  border: 1px solid rgba(249, 115, 22, 0.65);
+  box-shadow: 0 4px 14px rgba(249, 115, 22, 0.18);
+}
+
+.btn-cad-custom:hover {
+  background: linear-gradient(135deg, rgba(249, 115, 22, 0.36), rgba(234, 88, 12, 0.42));
+  border-color: var(--orange);
+  transform: translateY(-1px);
+}
+
+.cad-status-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+  line-height: 1.35;
+}
+
+.cad-status-pill.rebuilding {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
+.cad-status-pill.warn {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
+.cad-status-pill.danger {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+.cad-block {
+  padding: 9px;
+  gap: 7px;
+}
+
+.cad-part-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--cyan);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.cad-preset-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.cad-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(30, 41, 59, 0.55);
+  color: var(--text);
+  font-family: var(--font-ui);
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.cad-preset-btn strong {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cad-preset-btn span {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+.cad-preset-btn:hover {
+  border-color: var(--border-hi);
+  background: rgba(30, 41, 59, 0.85);
+}
+
+.cad-preset-btn.active {
+  border-color: var(--orange);
+  background: rgba(249, 115, 22, 0.16);
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.25);
+}
+
+.cad-preset-btn.active span {
+  color: #fdba74;
+}
+
+.cad-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.cad-sub-divider {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.cad-sub-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(9, 13, 22, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.cad-micro-note {
+  font-size: 10.5px;
+  color: #93c5fd;
+  line-height: 1.35;
+}
+
+.cad-chip-row {
+  display: flex;
+  gap: 5px;
+}
+
+.cad-arch-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.cad-mini-chip {
+  flex: 1;
+  background: rgba(30, 41, 59, 0.65);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 5px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  text-align: center;
+}
+
+.cad-mini-chip:hover {
+  color: var(--text);
+  border-color: var(--border-hi);
+}
+
+.cad-mini-chip.active {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: var(--cyan);
+  color: #e0f2fe;
+}
+
+.cad-action-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.cad-action-row .chip {
+  padding: 6px 4px;
+  font-size: 10px;
+  text-align: center;
+}
+
+.stl-custom-banner {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: rgba(249, 115, 22, 0.14);
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  color: #fed7aa;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.cad-perf-card {
+  background: rgba(12, 22, 40, 0.72);
+  border-color: rgba(56, 189, 248, 0.36);
+}
+
+.sim-cad-build-card {
+  background: linear-gradient(180deg, rgba(22, 28, 46, 0.84), rgba(12, 18, 32, 0.82));
+  border-color: rgba(249, 115, 22, 0.42);
+}
+
+.sim-cad-spec-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.sim-cad-spec-grid .sim-sum-item {
+  min-width: 0;
+}
+
+.sim-cad-spec-grid .sim-sum-item strong {
+  font-size: 10px;
+  line-height: 1.28;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+}
+
+.sim-back-cad-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 6.5px 8px;
+  font-size: 11px;
 }

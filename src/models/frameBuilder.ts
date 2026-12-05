@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAD_LAYOUT, type GeneratedCadSuite } from '../cad/manifoldParts';
+import { type GeneratedCadSuite } from '../cad/manifoldParts';
 import { manifoldToThreeGeometry } from '../cad/stlAnd3mfExporter';
 import { createUflAntennaTexture } from '../textures/proceduralTextures';
 
@@ -45,9 +45,10 @@ export function buildAllPrintedFrameParts(
   getFilamentMat: (partId: string) => THREE.Material,
   cadEdgeMaterial: THREE.LineBasicMaterial
 ) {
+  const L = suite.layout;
   const allEdgeOverlays: THREE.LineSegments[] = [];
 
-  // PART 1/4: Support-Free Filleted Honeycomb Unibody X-Frame
+  // PART 1/4: Support-Free Parametric Unibody X-Frame
   const frameGeo = manifoldToThreeGeometry(suite.assemblySolids.frame);
   const { group: frameGroup, edgeLines: e1 } = createCadSolidGroup(
     'Frame3DPrinted_Part1',
@@ -78,9 +79,9 @@ export function buildAllPrintedFrameParts(
   const hexNutGeo = new THREE.CylinderGeometry(2.31, 2.31, 1.6, 6);
   const nutHoleGeo = new THREE.CylinderGeometry(1.0, 1.0, 1.65, 14);
   const darkThreadMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.55 });
-  const nutMidY = CAD_LAYOUT.skidNutSeatZ - 0.8; // 11.80mm (nut spans 11.00..12.60mm)
+  const nutMidY = L.skidNutSeatZ - 0.8;
 
-  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+  for (const [mx, my] of L.m2MountCoords) {
     const nut = new THREE.Mesh(hexNutGeo, skidNutMat);
     nut.position.set(mx, nutMidY, -my);
     nut.castShadow = true;
@@ -93,7 +94,7 @@ export function buildAllPrintedFrameParts(
     skidCradleGroup.add(bore);
   }
 
-  // PART 3/4: Support-Free Wishbone Aero Roll-Cage Canopy + Separate Optical LED Lenses + Roof U.FL Antenna + 4× M2×10mm Screws
+  // PART 3/4: Support-Free Wishbone Aero Roll-Cage Canopy + Separate Optical LED Lenses + Roof U.FL Antenna + 4× M2 Bolts
   const canopyGeo = manifoldToThreeGeometry(suite.assemblySolids.canopy);
   const { group: canopyGroup, edgeLines: e3 } = createCadSolidGroup(
     'AeroCanopy3DPrinted_Part3',
@@ -104,7 +105,7 @@ export function buildAllPrintedFrameParts(
   );
   allEdgeOverlays.push(e3);
 
-  // Optical Navigation LED Lenses (synced to CAD_LAYOUT.canopyLeds; kept separate from printable STL!)
+  // Optical Navigation LED Lenses (synced to L.canopyLeds; kept separate from printable STL!)
   const frontLedMat = new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
     emissive: 0x38bdf8,
@@ -119,7 +120,7 @@ export function buildAllPrintedFrameParts(
   });
 
   const ledLensGeo = new THREE.SphereGeometry(1.12, 16, 12);
-  for (const [lx, ly, lz] of [CAD_LAYOUT.canopyLeds.frontLeft, CAD_LAYOUT.canopyLeds.frontRight]) {
+  for (const [lx, ly, lz] of [L.canopyLeds.frontLeft, L.canopyLeds.frontRight]) {
     const lens = new THREE.Mesh(ledLensGeo, frontLedMat);
     lens.position.set(lx, lz, -ly);
     lens.scale.set(1.0, 1.0, 0.72);
@@ -127,26 +128,27 @@ export function buildAllPrintedFrameParts(
     canopyGroup.add(lens);
   }
 
-  const [rx, ry, rz] = CAD_LAYOUT.canopyLeds.rearStrobe;
+  const [rx, ry, rz] = L.canopyLeds.rearStrobe;
   const rearLens = new THREE.Mesh(ledLensGeo, rearLedMat);
   rearLens.position.set(rx, rz, -ry);
   rearLens.scale.set(1.05, 0.9, 0.7);
   rearLens.userData.partId = 'canopy';
   canopyGroup.add(rearLens);
 
-  // 4× M2×10mm Button-Head Stainless Screws seated on Canopy conical counterbores (dedicated material for canopy!)
+  // 4× M2 Button-Head Stainless Screws seated on Canopy conical counterbores (adapts shaft length to custom plate/standoff stack!)
   const canopyScrewMat = new THREE.MeshStandardMaterial({
     color: 0xdce4ee,
     metalness: 0.92,
     roughness: 0.2,
   });
+  const screwLenMm = Math.max(10.0, L.canopyScrewSeatZ - L.skidNutSeatZ + 1.55);
   const screwHeadGeo = new THREE.CylinderGeometry(1.62, 1.82, 1.1, 18);
   const hexSocketGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.45, 6);
-  const screwShaftGeo = new THREE.CylinderGeometry(0.92, 0.92, CAD_LAYOUT.m2MainScrewLengthMm, 14);
+  const screwShaftGeo = new THREE.CylinderGeometry(0.92, 0.92, screwLenMm, 14);
   const darkSlotMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75, metalness: 0.4 });
-  const seatY = CAD_LAYOUT.canopyScrewSeatZ; // 21.05mm
+  const seatY = L.canopyScrewSeatZ;
 
-  for (const [mx, my] of CAD_LAYOUT.m2MountCoords) {
+  for (const [mx, my] of L.m2MountCoords) {
     const sz = -my;
     const head = new THREE.Mesh(screwHeadGeo, canopyScrewMat);
     head.position.set(mx, seatY + 0.55, sz);
@@ -160,17 +162,16 @@ export function buildAllPrintedFrameParts(
     canopyGroup.add(hexSoc);
 
     const shaft = new THREE.Mesh(screwShaftGeo, canopyScrewMat);
-    shaft.position.set(mx, seatY - CAD_LAYOUT.m2MainScrewLengthMm / 2, sz);
+    shaft.position.set(mx, seatY - screwLenMm / 2, sz);
     shaft.userData.partId = 'canopy';
     canopyGroup.add(shaft);
   }
 
   // Stick-On 2.4GHz FPC Patch Antenna (20.0×7.4mm) + Coax Pigtail parented inside canopyGroup
-  // so it rides smoothly with the Canopy in Exploded View and hides cleanly when Canopy is toggled OFF!
-  const [antX, antY] = CAD_LAYOUT.canopyUflAntenna.center;
-  const [antW, antL] = CAD_LAYOUT.canopyUflAntenna.sizeXY;
-  const antSeatY = CAD_LAYOUT.canopyUflAntenna.seatZ; // 39.40mm
-  const [coaxSlotX, coaxSlotY] = CAD_LAYOUT.canopyUflAntenna.coaxSlotCenter; // [-11.6, 0.6]
+  const [antX, antY] = L.canopyUflAntenna.center;
+  const [antW, antL] = L.canopyUflAntenna.sizeXY;
+  const antSeatY = L.canopyUflAntenna.seatZ;
+  const [coaxSlotX, coaxSlotY] = L.canopyUflAntenna.coaxSlotCenter;
 
   const antTex = createUflAntennaTexture();
   const antTopMat = new THREE.MeshStandardMaterial({ map: antTex, roughness: 0.38, metalness: 0.2 });
@@ -185,11 +186,12 @@ export function buildAllPrintedFrameParts(
   antPatch.userData.partId = 'esp32';
   canopyGroup.add(antPatch);
 
-  // 1.13mm Micro-Coax Pigtail routing from XIAO U.FL connector up through Canopy left coax slot (-11.6, -0.6) to patch
+  // 1.13mm Micro-Coax Pigtail routing from XIAO U.FL connector up through Canopy left coax slot to patch
+  const coaxMidY = (L.xiaoPcbTopZ + antSeatY) * 0.51;
   const coaxCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-4.6, CAD_LAYOUT.xiaoPcbTopZ + 1.1, -5.2),
-    new THREE.Vector3(-9.0, CAD_LAYOUT.xiaoPcbTopZ + 2.2, -4.4),
-    new THREE.Vector3(coaxSlotX, 32.8, -2.2),
+    new THREE.Vector3(-4.6, L.xiaoPcbTopZ + 1.1, -5.2),
+    new THREE.Vector3(-9.0, L.xiaoPcbTopZ + 2.2, -4.4),
+    new THREE.Vector3(coaxSlotX, coaxMidY, -2.2),
     new THREE.Vector3(coaxSlotX, antSeatY - 0.1, -coaxSlotY),
     new THREE.Vector3(-antW / 2 + 0.6, antSeatY + 0.16, -antY),
   ]);
@@ -199,14 +201,14 @@ export function buildAllPrintedFrameParts(
   coaxMesh.userData.partId = 'esp32';
   canopyGroup.add(coaxMesh);
 
-  // PART 4/4: 4× 360° 12-Arch Gothic-Truss Prop Guards
+  // PART 4/4: 4× 360° Parametric Gothic-Truss Prop Guards
   const singleGuardGeo = manifoldToThreeGeometry(suite.assemblySolids.singleGuard);
   const guardsGroup = new THREE.Group();
   guardsGroup.name = 'PropGuards3DPrinted_Part4';
   guardsGroup.userData.partId = 'guards';
 
   const guardMat = getFilamentMat('guards');
-  for (const deg of CAD_LAYOUT.armAnglesDeg) {
+  for (const deg of L.armAnglesDeg) {
     const podGuard = new THREE.Group();
     const gMesh = new THREE.Mesh(singleGuardGeo, guardMat);
     gMesh.castShadow = true;

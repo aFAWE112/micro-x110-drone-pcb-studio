@@ -3,6 +3,7 @@ import type { Manifold } from 'manifold-3d';
 import {
   CAD_LAYOUT,
   buildNamedPlateObjects11,
+  isDefaultCadParams,
   type GeneratedCadSuite,
 } from '../cad/manifoldParts';
 import {
@@ -92,38 +93,48 @@ export function buildPrintBedScene(
   full11Mesh.receiveShadow = true;
   bedGroup.add(full11Mesh);
 
-  // Dynamic Callout Labels synced directly with CAD_LAYOUT.plateLayout11 & live suite.metrics (x_three = x_cad, z_three = -y_cad)
+  // Dynamic Callout Labels synced directly with live suite.plateLayout & suite.metrics (x_three = x_cad, z_three = -y_cad)
   const m = suite.metrics;
-  const byKey = Object.fromEntries(CAD_LAYOUT.plateLayout11.map((item) => [item.key, item]));
+  const byKey = Object.fromEntries(suite.plateLayout.map((item) => [item.key, item]));
   const plate7Size = `${Math.round(m.plate.bboxMm.sizeX)}×${Math.round(m.plate.bboxMm.sizeY)}mm`;
+  const bb11 = suite.printSolids.fullPlate11.boundingBox();
+  const span11X = Math.round(bb11.max[0] - bb11.min[0]);
+  const span11Y = Math.round(bb11.max[1] - bb11.min[1]);
+  const plate11Size = `${span11X}×${span11Y}mm`;
+  const fits256 = span11X <= 256 && span11Y <= 256;
+  const fits220 = span11X <= 220 && span11Y <= 220;
+
+  const gKeys = ['guardM1', 'guardM2', 'guardM3', 'guardM4'] as const;
+  const gCx = gKeys.reduce((acc, k) => acc + byKey[k].x, 0) / gKeys.length;
+  const gCy = gKeys.reduce((acc, k) => acc + byKey[k].y, 0) / gKeys.length;
 
   const coreLabels: { title: string; sub: string; color: string; pos: [number, number, number]; scale: [number, number] }[] = [
     {
-      title: `1. Main X-Frame + VL53L0X (${m.frame.estimatedMassG.toFixed(1)}g)`,
-      sub: 'หงายปกติ • Support: OFF',
+      title: `1. ${Math.round(suite.params.wheelbaseMm)}mm X-Frame (${m.frame.estimatedMassG.toFixed(1)}g)`,
+      sub: `${suite.params.motorMountType === 'brushless' ? `Brushless BCD ${suite.params.brushlessBcdMm}mm` : `Coreless Ø${suite.params.motorBoreDiaMm.toFixed(1)}mm`} • Support: OFF`,
       color: '#38bdf8',
       pos: [byKey.frame.x, 21, -byKey.frame.y],
       scale: [44, 10],
     },
     {
       title: `2. Skid Cradle M2-Nut (${m.skidCradle.estimatedMassG.toFixed(1)}g)`,
-      sub: 'วางคว่ำเรียบ • Support: OFF',
+      sub: `รังแบต ${suite.params.batteryBayWidthMm.toFixed(0)}×${suite.params.batteryBayLengthMm.toFixed(0)}mm • วางคว่ำ`,
       color: '#22c55e',
       pos: [byKey.skidCradle.x, 21, -byKey.skidCradle.y],
       scale: [40, 9.5],
     },
     {
       title: `3. Wishbone Canopy (${m.canopy.estimatedMassG.toFixed(1)}g)`,
-      sub: 'วางคว่ำบนหลังคาเรียบ • Support: OFF',
+      sub: `สูงภายใน ${suite.params.canopyClearanceMm.toFixed(0)}mm • วางคว่ำ`,
       color: '#f97316',
       pos: [byKey.canopy.x, 26, -byKey.canopy.y],
       scale: [42, 9.5],
     },
     {
-      title: `4. Gothic Prop Guards 4× (${m.guards.estimatedMassG.toFixed(1)}g)`,
-      sub: 'วางหงายฐานเรียบ 12 โค้ง 43° • Support: OFF',
+      title: `4. Prop Guards 4× (${m.guards.estimatedMassG.toFixed(1)}g)`,
+      sub: `ใบ ${Math.round(suite.params.propDiameterMm)}mm • ${suite.params.guardArchCount}-Arch 43° • วางหงาย`,
       color: '#a78bfa',
-      pos: [36, 20, -4],
+      pos: [gCx, 20, -gCy],
       scale: [46, 10.5],
     },
   ];
@@ -135,10 +146,13 @@ export function buildPrintBedScene(
     bedGroup.add(sp);
   }
 
-  // Footnote badges: one for 7-part core, one for 10-part .3MF kit
+  // Footnote badges: one for 7-part core, one for 11-part .3MF kit
+  const coreFits220 = m.plate.bboxMm.sizeX <= 220 && m.plate.bboxMm.sizeY <= 220;
   const coreFooter = createLabelSprite(
     `${plate7Size} Core Job (7 ชิ้น • ${m.plate.estimatedMassG.toFixed(1)}g)`,
-    'พิมพ์จบในรอบเดียวบนฐาน 220/256mm • Support: OFF • 0 Open Edges',
+    coreFits220
+      ? 'พิมพ์จบในรอบเดียวบนฐาน 220/256mm • Support: OFF • 0 Open Edges'
+      : 'จัดวางอัตโนมัติไม่ซ้อนทับ (ใช้ฐาน 256mm หรือพิมพ์แยกชิ้น) • Support: OFF',
     '#f97316'
   );
   coreFooter.position.set(0, 8, 121);
@@ -150,7 +164,7 @@ export function buildPrintBedScene(
   const payloadBadges: { title: string; sub: string; color: string; pos: [number, number, number]; scale: [number, number] }[] = [
     {
       title: `5A. Cam Pod (${m.camPod.estimatedMassG.toFixed(1)}g)`,
-      sub: '14×14mm • Support: OFF',
+      sub: `${Math.round(suite.params.camWidthMm)}mm Cam • Support: OFF`,
       color: '#f59e0b',
       pos: [byKey.camPod.x, 26, -byKey.camPod.y],
       scale: [30, 7.5],
@@ -164,14 +178,14 @@ export function buildPrintBedScene(
     },
     {
       title: `5C. M2 Deck (${m.universalDeck.estimatedMassG.toFixed(1)}g)`,
-      sub: 'คว่ำเรียบ M2×4mm • Support: OFF',
+      sub: `${Math.round(suite.params.universalDeckSizeMm)}mm • คว่ำเรียบ • Support: OFF`,
       color: '#ec4899',
       pos: [byKey.universalDeck.x, 12, -byKey.universalDeck.y],
       scale: [32, 7.5],
     },
     {
       title: `5D. Omni 360° Pod (${m.omniLidarPod.estimatedMassG.toFixed(1)}g)`,
-      sub: 'LD19/D300 38.6mm • คว่ำเรียบ • Support: OFF',
+      sub: `Span ${Math.round(suite.params.omniLidarSpanMm)}mm • คว่ำเรียบ • Support: OFF`,
       color: '#06b6d4',
       pos: [byKey.omniLidarPod.x, 14, -byKey.omniLidarPod.y],
       scale: [38, 8.2],
@@ -183,12 +197,17 @@ export function buildPrintBedScene(
     sp.scale.set(pb.scale[0], pb.scale[1], 1);
     payloadLabelsGroup.add(sp);
   }
+  const footerZ = Math.max(121, Math.round(span11Y / 2) + 14);
   const full11Footer = createLabelSprite(
-    `200×213mm Full .3MF Kit (11 ชิ้น • ${(m.plate.estimatedMassG + m.payloadKit.estimatedMassG).toFixed(1)}g)`,
-    'รวม 7 ชิ้นหลัก + 5A/5B/5C/5D (LD19 360°) วางไม่ซ้อนทับ • พอดีฐาน 220/256mm',
-    '#10b981'
+    `${plate11Size} Full .3MF Kit (11 ชิ้น • ${(m.plate.estimatedMassG + m.payloadKit.estimatedMassG).toFixed(1)}g)`,
+    fits220
+      ? 'รวม 7 ชิ้นหลัก + 5A/5B/5C/5D วางไม่ซ้อนทับ • พอดีฐาน 220/256mm'
+      : fits256
+      ? 'รวม 11 ชิ้นจัดวางอัตโนมัติไม่ซ้อนทับ • พอดีฐาน 256×256mm (Bambu)'
+      : 'ชุด Custom ขนาดใหญ่ • แนะนำแยกพิมพ์ Core 7 ชิ้น + Payload Kit',
+    fits256 ? '#10b981' : '#f59e0b'
   );
-  full11Footer.position.set(0, 8, 121);
+  full11Footer.position.set(0, 8, footerZ);
   full11Footer.scale.set(66, 12, 1);
   payloadLabelsGroup.add(full11Footer);
   bedGroup.add(payloadLabelsGroup);
@@ -208,18 +227,24 @@ export function buildPrintBedScene(
 
 /**
  * Exports 100% Watertight Manifold Binary .STL or Lossless Centered Multi-Object .3MF directly from the browser!
+ * Automatically tags custom filenames when the user has modified CAD structural parameters.
  */
 export function exportManifoldCadFile(suite: GeneratedCadSuite, mode = 'plate'): string {
+  const isCustom = !isDefaultCadParams(suite.params);
+  const tag = isCustom
+    ? `_Custom_${Math.round(suite.params.wheelbaseMm)}mm${suite.params.motorMountType === 'brushless' ? '_BL' : ''}`
+    : '';
+
   if (mode === '3mf') {
-    const plateObjects11 = buildNamedPlateObjects11(suite.assemblySolids);
+    const plateObjects11 = buildNamedPlateObjects11(suite.assemblySolids, suite.plateLayout);
     const bytes = manifoldsTo3MF(
       plateObjects11,
-      'MICRO-X110 Full Drone + 4-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)',
+      `MICRO-X${Math.round(suite.params.wheelbaseMm)} Full Drone + 4-in-1 Modular Payload Kit (0.2mm Hyper PLA • Support OFF)`,
       { bedCenterMm: CAD_LAYOUT.plateBedCenterMm }
     );
     for (const obj of plateObjects11) obj.solid.delete();
 
-    const filename = 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.3mf';
+    const filename = `MICRO-X110${tag}_FullPlate_256x256_02mm_NoSupport.3mf`;
     triggerBrowserDownload(bytes, filename, 'model/3mf');
     return filename;
   }
@@ -227,53 +252,53 @@ export function exportManifoldCadFile(suite: GeneratedCadSuite, mode = 'plate'):
   const map: Record<string, { solid: Manifold; file: string; header: string }> = {
     frame: {
       solid: suite.printSolids.frame,
-      file: 'MICRO-X110_Part1_MainFrame_02mm_NoSupport.stl',
-      header: 'MICRO-X110 Part1 MainFrame 0.2mm HyperPLA SupportFree',
+      file: `MICRO-X110${tag}_Part1_MainFrame_02mm_NoSupport.stl`,
+      header: `MICRO-X110${tag} Part1 MainFrame 0.2mm HyperPLA SupportFree`,
     },
     skidCradle: {
       solid: suite.printSolids.skidCradle,
-      file: 'MICRO-X110_Part2_SkidCradle_02mm_NoSupport.stl',
-      header: 'MICRO-X110 Part2 SkidCradle 0.2mm HyperPLA SupportFree',
+      file: `MICRO-X110${tag}_Part2_SkidCradle_02mm_NoSupport.stl`,
+      header: `MICRO-X110${tag} Part2 SkidCradle 0.2mm HyperPLA SupportFree`,
     },
     canopy: {
       solid: suite.printSolids.canopy,
-      file: 'MICRO-X110_Part3_AeroCanopy_02mm_NoSupport.stl',
-      header: 'MICRO-X110 Part3 AeroCanopy 0.2mm HyperPLA SupportFree',
+      file: `MICRO-X110${tag}_Part3_AeroCanopy_02mm_NoSupport.stl`,
+      header: `MICRO-X110${tag} Part3 AeroCanopy 0.2mm HyperPLA SupportFree`,
     },
     guards: {
       solid: suite.printSolids.guards4x,
-      file: 'MICRO-X110_Part4_PropGuards4x_02mm_NoSupport.stl',
-      header: 'MICRO-X110 Part4 PropGuards4x 0.2mm HyperPLA SupportFree',
+      file: `MICRO-X110${tag}_Part4_PropGuards4x_02mm_NoSupport.stl`,
+      header: `MICRO-X110${tag} Part4 PropGuards4x 0.2mm HyperPLA SupportFree`,
     },
     plate: {
       solid: suite.printSolids.fullPlate,
-      file: 'MICRO-X110_FullPlate_256x256_02mm_NoSupport.stl',
-      header: 'MICRO-X110 FullPlate 256x256mm 0.2mm HyperPLA SupportFree',
+      file: `MICRO-X110${tag}_FullPlate_256x256_02mm_NoSupport.stl`,
+      header: `MICRO-X110${tag} FullPlate 256x256mm 0.2mm HyperPLA SupportFree`,
     },
     camPod: {
       solid: suite.printSolids.camPod,
-      file: 'MICRO-X110_Part5A_CameraPod_14mm_02mm.stl',
-      header: 'MICRO-X110 Part5A CameraPod 14x14mm 0.2mm SupportFree',
+      file: `MICRO-X110${tag}_Part5A_CameraPod_${Math.round(suite.params.camWidthMm)}mm_02mm.stl`,
+      header: `MICRO-X110${tag} Part5A CameraPod 0.2mm SupportFree`,
     },
     lidarPod: {
       solid: suite.printSolids.lidarPod,
-      file: 'MICRO-X110_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl',
-      header: 'MICRO-X110 Part5B LidarPod TFLuna VL53L5CX 0.2mm SupportFree',
+      file: `MICRO-X110${tag}_Part5B_LidarPod_TFLuna_VL53L5CX_02mm.stl`,
+      header: `MICRO-X110${tag} Part5B LidarPod TFLuna VL53L5CX 0.2mm SupportFree`,
     },
     universalDeck: {
       solid: suite.printSolids.universalDeck,
-      file: 'MICRO-X110_Part5C_UniversalDeck_02mm.stl',
-      header: 'MICRO-X110 Part5C UniversalDeck 0.2mm SupportFree',
+      file: `MICRO-X110${tag}_Part5C_UniversalDeck_${Math.round(suite.params.universalDeckSizeMm)}mm_02mm.stl`,
+      header: `MICRO-X110${tag} Part5C UniversalDeck 0.2mm SupportFree`,
     },
     omniLidarPod: {
       solid: suite.printSolids.omniLidarPod,
-      file: 'MICRO-X110_Part5D_Omni360LidarPod_LD19_02mm.stl',
-      header: 'MICRO-X110 Part5D Omni360LidarPod LD19 0.2mm SupportFree',
+      file: `MICRO-X110${tag}_Part5D_Omni360LidarPod_${Math.round(suite.params.omniLidarSpanMm)}mm_02mm.stl`,
+      header: `MICRO-X110${tag} Part5D Omni360LidarPod 0.2mm SupportFree`,
     },
     payloadKit: {
       solid: suite.printSolids.payloadKit,
-      file: 'MICRO-X110_Part5_ModularPayloadKit_4in1_02mm.stl',
-      header: 'MICRO-X110 Part5 ModularPayloadKit 4in1 0.2mm SupportFree',
+      file: `MICRO-X110${tag}_Part5_ModularPayloadKit_4in1_02mm.stl`,
+      header: `MICRO-X110${tag} Part5 ModularPayloadKit 4in1 0.2mm SupportFree`,
     },
   };
 

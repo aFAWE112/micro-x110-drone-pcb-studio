@@ -1,23 +1,23 @@
 import * as THREE from 'three';
 import type { Manifold } from 'manifold-3d';
-import { CAD_LAYOUT, type GeneratedCadSuite } from '../cad/manifoldParts';
+import { type GeneratedCadSuite } from '../cad/manifoldParts';
 import { manifoldToThreeGeometry } from '../cad/stlAnd3mfExporter';
 
 export type PayloadMode = 'none' | 'camera' | 'lidar' | 'deck' | 'omniLidar';
 
 /**
- * Builds all 4 hot-swappable Modular Payload Assemblies bolted to the 4× M2 roof hardpoints
- * at CAD_LAYOUT.roofHardpoints ([±10.8, +7.0/-6.2]) using unified 4× M2×4mm button-head screws:
- * - 'camera'   : Part 5A CamPod + 14×14mm Nano FPV / AI Camera (15° tilt, coated glass lens, whip antenna)
+ * Builds all 4 hot-swappable Modular Payload Assemblies synced live to `suite.layout`:
+ * - 'camera'   : Part 5A CamPod + Parametric 14..19mm FPV / AI Camera (0..30° tilt, coated glass lens, whip antenna)
  * - 'lidar'    : Part 5B LidarPod + Real Benewake TF-Luna (35.0×21.25×13.5mm) Dual-Optic LiDAR + Scanning FOV Fan
- * - 'deck'     : Part 5C Universal Modular Deck (3×3 5mm M2 grid + 4× zip-tie slots + 4× recessed M2×4mm screws)
- * - 'omniLidar': Part 5D Omni360LidarPod + Real LDROBOT LD19 / D300 360° Spinning DToF LiDAR Turret (38.6×38.6×33.4mm)
+ * - 'deck'     : Part 5C Universal Modular Deck (24..42mm Deck + M2 grid + 4× zip-tie slots + 4× recessed M2×4mm screws)
+ * - 'omniLidar': Part 5D Omni360LidarPod + Real LDROBOT LD19 / D300 360° Spinning DToF LiDAR Turret
  */
 export function buildModularPayloads(
   suite: GeneratedCadSuite,
   getFilamentMat: (partId: string) => THREE.Material,
   cadEdgeMaterial: THREE.LineBasicMaterial
 ) {
+  const L = suite.layout;
   const edgeOverlays: THREE.LineSegments[] = [];
 
   const attachPrintedSolid = (group: THREE.Group, solid: Manifold, partId: string) => {
@@ -42,7 +42,7 @@ export function buildModularPayloads(
     const headGeo = new THREE.CylinderGeometry(1.55, 1.75, 0.9, 16);
     const hexGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.35, 6);
     const shaftGeo = new THREE.CylinderGeometry(0.9, 0.9, 4.0, 12);
-    for (const [hx, hy] of CAD_LAYOUT.roofHardpoints) {
+    for (const [hx, hy] of L.roofHardpoints) {
       const sz = -hy;
       const h = new THREE.Mesh(headGeo, podScrewMat);
       h.position.set(hx, seatY + 0.45, sz);
@@ -64,21 +64,23 @@ export function buildModularPayloads(
   };
 
   // =========================================================================
-  // 5A. Nano FPV / AI Camera Module (14×14mm tilted 15° up, pivot @ z=50.0mm)
+  // 5A. Nano/Micro FPV / AI Camera Module (14..19mm, live CAD tilt angle!)
   // =========================================================================
   const camPayloadGroup = new THREE.Group();
   camPayloadGroup.name = 'ModularPayload_Camera';
   camPayloadGroup.visible = false;
   attachPrintedSolid(camPayloadGroup, suite.assemblySolids.camPod, 'camPod');
-  const camScrewMat = addRoofScrewsM2x4(camPayloadGroup, CAD_LAYOUT.part5A.roofScrewSeatZ, 'camPod');
+  const camScrewMat = addRoofScrewsM2x4(camPayloadGroup, L.part5A.roofScrewSeatZ, 'camPod');
 
-  const [pivX, pivY, pivZ] = CAD_LAYOUT.part5A.pivotCenter; // [0, 2.6, 50.00]
+  const [pivX, pivY, pivZ] = L.part5A.pivotCenter;
   const camUnit = new THREE.Group();
   camUnit.position.set(pivX, pivZ, -pivY);
-  camUnit.rotation.x = 0.26; // 15° upward FPV flight tilt (clears 0°–25° tilt envelope!)
+  camUnit.rotation.x = THREE.MathUtils.degToRad(L.params.camTiltDeg);
 
+  const camW = L.params.camWidthMm - 0.2;
+  const camH = L.params.camWidthMm - 0.4;
   const camBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.35 });
-  const camBody = new THREE.Mesh(new THREE.BoxGeometry(13.8, 13.6, 10.6), camBodyMat);
+  const camBody = new THREE.Mesh(new THREE.BoxGeometry(camW, camH, 10.6), camBodyMat);
   camBody.castShadow = true;
   camUnit.add(camBody);
 
@@ -135,7 +137,8 @@ export function buildModularPayloads(
   camUnit.add(vtxTip);
 
   // Twin side M2 camera tilt lock screws
-  for (const sx of [-9.1, 9.1]) {
+  const pivotBoltX = L.part5A.innerWidthX / 2 + 1.9;
+  for (const sx of [-pivotBoltX, pivotBoltX]) {
     const pivotBolt = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 1.1, 14), camScrewMat);
     pivotBolt.rotation.z = Math.PI / 2;
     pivotBolt.position.set(sx, 0, 0);
@@ -154,11 +157,11 @@ export function buildModularPayloads(
   lidarPayloadGroup.name = 'ModularPayload_Lidar';
   lidarPayloadGroup.visible = false;
   attachPrintedSolid(lidarPayloadGroup, suite.assemblySolids.lidarPod, 'lidarPod');
-  addRoofScrewsM2x4(lidarPayloadGroup, CAD_LAYOUT.part5B.roofScrewSeatZ, 'lidarPod');
+  addRoofScrewsM2x4(lidarPayloadGroup, L.part5B.roofScrewSeatZ, 'lidarPod');
 
-  const [tfX, tfY, tfZ] = CAD_LAYOUT.part5B.tfLunaCenter; // [0, -1.90, 47.55]
+  const [tfX, tfY, tfZ] = L.part5B.tfLunaCenter;
   const lidarUnit = new THREE.Group();
-  lidarUnit.position.set(tfX, tfZ, -tfY); // Three: (0, 47.55, +1.90)
+  lidarUnit.position.set(tfX, tfZ, -tfY);
 
   // Real Benewake TF-Luna anodized enclosure (35.0mm W × 13.5mm H × 21.25mm D)
   const tfDepth = 21.25;
@@ -179,7 +182,7 @@ export function buildModularPayloads(
     clearcoat: 1.0,
   });
   const frontZ = -tfDepth / 2; // -10.625mm (aligned to pod front faceplate!)
-  for (const lx of CAD_LAYOUT.part5B.opticCentersX) {
+  for (const lx of L.part5B.opticCentersX) {
     const opticRing = new THREE.Mesh(
       new THREE.CylinderGeometry(4.4, 4.6, 1.4, 24),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.25 })
@@ -232,45 +235,45 @@ export function buildModularPayloads(
   lidarPayloadGroup.add(lidarUnit);
 
   // =========================================================================
-  // 5C. Universal Modular Payload Sled (28.4×23.4mm, 5/10mm M2 Grid + Zip-Tie Slots)
+  // 5C. Universal Modular Payload Sled (Parametric 24..42mm Deck)
   // =========================================================================
   const deckPayloadGroup = new THREE.Group();
   deckPayloadGroup.name = 'ModularPayload_UniversalDeck';
   deckPayloadGroup.visible = false;
   attachPrintedSolid(deckPayloadGroup, suite.assemblySolids.universalDeck, 'universalDeck');
-  addRoofScrewsM2x4(deckPayloadGroup, CAD_LAYOUT.part5C.roofScrewSeatZ, 'universalDeck');
+  addRoofScrewsM2x4(deckPayloadGroup, L.part5C.roofScrewSeatZ, 'universalDeck');
 
   // =========================================================================
-  // 5D. 360° Omnidirectional DToF LiDAR Module (Real LDROBOT LD19 / D300 • 38.6×38.6×33.4mm • 47g)
+  // 5D. 360° Omnidirectional DToF LiDAR Module (LDROBOT LD19 / D300 • Parametric Pedestal)
   // =========================================================================
   const omniLidarPayloadGroup = new THREE.Group();
   omniLidarPayloadGroup.name = 'ModularPayload_Omni360Lidar';
   omniLidarPayloadGroup.visible = false;
   attachPrintedSolid(omniLidarPayloadGroup, suite.assemblySolids.omniLidarPod, 'omniLidarPod');
-  const omniScrewMat = addRoofScrewsM2x4(omniLidarPayloadGroup, CAD_LAYOUT.part5D.roofScrewSeatZ, 'omniLidarPod');
+  const omniScrewMat = addRoofScrewsM2x4(omniLidarPayloadGroup, L.part5D.roofScrewSeatZ, 'omniLidarPod');
 
-  // 4× M2.5×5mm upward-threaded hex bolts securing LD19 bottom brass inserts to Part 5D at (±15.0, ±15.0)
+  // 4× M2.5×5mm upward-threaded hex bolts securing LD19 bottom brass inserts to Part 5D
   const m25HeadGeo = new THREE.CylinderGeometry(2.1, 2.1, 1.3, 18);
   const m25ShaftGeo = new THREE.CylinderGeometry(1.2, 1.2, 5.0, 14);
-  for (const [lx, ly] of CAD_LAYOUT.part5D.ld19MountHoles) {
+  for (const [lx, ly] of L.part5D.ld19MountHoles) {
     const sz = -ly;
     const mh = new THREE.Mesh(m25HeadGeo, omniScrewMat);
-    mh.position.set(lx, CAD_LAYOUT.part5D.deckBottomZ - 0.65, sz);
+    mh.position.set(lx, L.part5D.deckBottomZ - 0.65, sz);
     mh.userData.partId = 'omniLidarPod';
     omniLidarPayloadGroup.add(mh);
 
     const ms = new THREE.Mesh(m25ShaftGeo, omniScrewMat);
-    ms.position.set(lx, CAD_LAYOUT.part5D.deckBottomZ + 2.5, sz);
+    ms.position.set(lx, L.part5D.deckBottomZ + 2.5, sz);
     ms.userData.partId = 'omniLidarPod';
     omniLidarPayloadGroup.add(ms);
   }
 
-  // LDROBOT LD19 / D300 Turret Assembly seated flush on Part 5D deckTopZ (Y = 44.40 .. 77.80 mm)
+  // LDROBOT LD19 / D300 Turret Assembly seated flush on Part 5D deckTopZ
   const ld19Unit = new THREE.Group();
-  ld19Unit.position.set(0, CAD_LAYOUT.part5D.deckTopZ, 0);
+  ld19Unit.position.set(0, L.part5D.deckTopZ, 0);
 
-  // Rounded-square dark-anodized base plinth (38.6 × 38.6 × 13.5 mm)
-  const bw = CAD_LAYOUT.part5D.ld19BaseWidthMm; // 38.6
+  // Rounded-square dark-anodized base plinth matching custom pedestal span
+  const bw = L.part5D.ld19BaseWidthMm;
   const br = 3.2;
   const hw = bw / 2;
   const plinthShape = new THREE.Shape();
@@ -321,13 +324,14 @@ export function buildModularPayloads(
   ld19Unit.add(jstPlug);
 
   const uartWireColors = [0xef4444, 0x1e293b, 0x06b6d4, 0xf59e0b]; // 5V, GND, TX->D7, PWM
+  const wireDropY = -(L.part5D.deckTopZ - L.canopyCeilingZ + 3.0);
   uartWireColors.forEach((col, i) => {
     const wx = -1.65 + i * 1.1;
     const wireCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(wx, 4.4, hw + 2.8),
       new THREE.Vector3(wx, 2.2, hw + 4.4),
-      new THREE.Vector3(wx * 0.85, -3.4, hw - 1.5),
-      new THREE.Vector3(wx * 0.75, -9.8, 12.2),
+      new THREE.Vector3(wx * 0.85, wireDropY * 0.35, hw - 1.5),
+      new THREE.Vector3(wx * 0.75, wireDropY, 12.2),
     ]);
     const wire = new THREE.Mesh(
       new THREE.TubeGeometry(wireCurve, 14, 0.36, 8, false),

@@ -226,6 +226,7 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
     shaft.position.y = canTopY + 2.7;
     shaft.castShadow = true;
     unit.add(shaft);
+    unit.userData.shaft = shaft;
 
     // Bottom plastic colored end-bell (Blue for CW, Dark Charcoal for CCW)
     const endbellMat = new THREE.MeshStandardMaterial({

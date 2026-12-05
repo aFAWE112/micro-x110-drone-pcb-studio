@@ -77,11 +77,22 @@
         <span>เครื่องมือ CAD 3D & จำลองบิน</span>
         <button class="icon-btn" id="toggle-left" title="ย่อ/ขยายแผงซ้าย">◀</button>
       </div>
+      <div class="cad-left-tabs" id="cad-left-tabs" role="tablist">
+        <button class="cad-left-tab active" data-cad-tab="tab-cad-view" role="tab">👁 มุมมอง &amp; จำลอง</button>
+        <button class="cad-left-tab" data-cad-tab="tab-cad-custom" role="tab">📐 แต่งโครงสร้าง &amp; ชิ้นส่วน</button>
+      </div>
       <div class="panel-body">
-        <!-- Quick Jump CTA into Simulator Parts Lab -->
-        <button id="btn-cad-parts-lab" class="btn btn-sim cad-parts-cta" title="เข้าสู่ห้องทดลองบิน 3D และเปลี่ยนมอเตอร์ ใบพัด ฐานล้อ แบตเตอรี่แบบสดๆ">
-          🔧 แต่งชิ้นส่วน &amp; ทดลองบิน 3D
-        </button>
+        <!-- TAB 1: CAD View, Layers, Section Cut & Quick Hover -->
+        <div class="cad-left-pane active" id="tab-cad-view">
+        <!-- Quick Jump CTAs -->
+        <div class="cad-quick-ctas">
+          <button id="btn-open-cad-custom" class="btn btn-cad-custom" title="ปรับขนาดแขน เบ้ามอเตอร์ Coreless/Brushless ชุดขับเคลื่อน แบตเตอรี่ วัสดุพิมพ์ และโมดูลหลังคาแบบเรียลไทม์">
+            📐 ปรับแต่งโครงสร้าง &amp; ชิ้นส่วน CAD 3D
+          </button>
+          <button id="btn-cad-launch-sim" class="btn btn-sim cad-parts-cta" title="นำโดรนที่ออกแบบและปรับแต่งในโหมด CAD 3D ไปทดลองบินจริงใน Simulator 3D 250Hz">
+            🎮 ทดลองบินลำนี้ใน Simulator 3D
+          </button>
+        </div>
 
         <!-- Exploded View -->
         <section class="control-block">
@@ -199,6 +210,398 @@
             <div class="m-bar"><span class="m-tag cw">M4</span><div class="bar-track"><div id="bar-m4" class="bar-fill cw"></div></div></div>
           </div>
         </section>
+        </div>
+
+        <!-- TAB 2: Full Parametric Manifold 3D CAD Structure Customizer (Parts 1–5) -->
+        <div class="cad-left-pane" id="tab-cad-custom">
+          <div id="cad-custom-status" class="cad-status-pill ok">
+            ✓ Manifold 0 Open Edges • 18.3g PLA • Gap +22.8mm
+          </div>
+
+          <!-- 4 One-Click Structural & Hardware Presets -->
+          <section class="control-block cad-block">
+            <div class="block-head">
+              <span>พรีเซ็ตโครงสร้าง &amp; ชุดขับสำเร็จรูป</span>
+              <span id="cad-custom-badge" class="mono-val">Stock X110</span>
+            </div>
+            <div class="cad-preset-grid" id="cad-preset-grid">
+              <button class="cad-preset-btn active" data-cad-preset="stock_x110">
+                <strong>Stock X110</strong>
+                <span>110mm • 8520 • 55×2B</span>
+              </button>
+              <button class="cad-preset-btn" data-cad-preset="brushless_ld19">
+                <strong>Brushless LD19</strong>
+                <span>125mm • 1103 BL • 55×3B</span>
+              </button>
+              <button class="cad-preset-btn" data-cad-preset="whoop_95_716">
+                <strong>Whoop 95</strong>
+                <span>95mm • 716 • 45×2B</span>
+              </button>
+              <button class="cad-preset-btn" data-cad-preset="longrange_140">
+                <strong>Long-Range 140</strong>
+                <span>140mm • 1020 • 65×2B</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Live Flight Performance Preview Card (6-DOF Physics) -->
+          <section class="control-block cad-block cad-perf-card" id="cad-perf-summary">
+            <div class="block-head">
+              <span>📊 สมรรถนะบินจริง (Live Physics)</span>
+              <span id="cad-perf-twr-badge" class="cad-part-tag">TWR 1.92:1</span>
+            </div>
+            <div id="cad-perf-mass-pill" class="sim-mass-pill">น้ำหนักรวม 64.7g / 80g MTOW • TWR 1.92:1</div>
+            <div class="sim-summary-grid">
+              <div class="sim-sum-item">
+                <span>แรงยกรวมสูงสุด</span>
+                <strong id="cad-perf-thrust">124.0 g</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>คันเร่งลอยตัว</span>
+                <strong id="cad-perf-hover">49%</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>เวลาบินโดยประมาณ</span>
+                <strong id="cad-perf-flight">~6.2 นาที</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>งบประเมินรวม</span>
+                <strong id="cad-perf-cost">฿375</strong>
+              </div>
+            </div>
+          </section>
+
+          <!-- PROPULSION, BATTERY & 3D PRINT FILAMENT MATERIAL -->
+          <section class="control-block cad-block" id="cad-propulsion-section">
+            <div class="block-head">
+              <span>⚡ ชุดขับเคลื่อน แบตเตอรี่ &amp; วัสดุ</span>
+              <span class="cad-part-tag">Propulsion</span>
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-motor-select">มอเตอร์ (Motor Preset)</label>
+              </div>
+              <select id="cad-motor-select" class="sim-select"></select>
+              <div id="cad-motor-desc" class="sim-micro-note">5.0g/ตัว • แรงยก 31g • 1.45A • Spool 22ms</div>
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-thrust-trim">ปรับแรงยกมอเตอร์ (Thrust Trim)</label>
+                <span id="cad-val-thrust-trim" class="mono-val">100%</span>
+              </div>
+              <input id="cad-thrust-trim" type="range" min="70" max="140" step="2" value="100" />
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-prop-select">ใบพัด 2/3 แฉก (Propeller)</label>
+              </div>
+              <select id="cad-prop-select" class="sim-select"></select>
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-filament-select">วัสดุพิมพ์ 3D (Filament Material)</label>
+              </div>
+              <select id="cad-filament-select" class="sim-select"></select>
+              <div id="cad-filament-desc" class="sim-micro-note">Hyper PLA • 1.24 g/cm³ • น้ำหนักโครง 100%</div>
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-battery-select">แบตเตอรี่ (Battery Pack)</label>
+              </div>
+              <select id="cad-battery-select" class="sim-select"></select>
+              <div id="cad-battery-desc" class="sim-micro-note">R_int 0.095Ω • จ่ายต่อเนื่อง 16.5A • แบต 15.5g</div>
+            </div>
+
+            <div id="cad-custom-bat-box" class="sim-custom-bat-box" style="display:none;">
+              <div class="cad-grid-2">
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="cad-custom-mah">ความจุ (mAh)</label>
+                    <span id="cad-val-custom-mah" class="mono-val">500 mAh</span>
+                  </div>
+                  <input id="cad-custom-mah" type="range" min="200" max="1000" step="50" value="500" />
+                </div>
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="cad-custom-crate">C-Rating</label>
+                    <span id="cad-val-custom-crate" class="mono-val">30 C</span>
+                  </div>
+                  <input id="cad-custom-crate" type="range" min="15" max="80" step="5" value="30" />
+                </div>
+              </div>
+              <div class="segmented">
+                <button id="cad-chem-lipo" class="seg-btn cad-chem-btn active" data-volts="4.20">LiPo 4.20V</button>
+                <button id="cad-chem-lihv" class="seg-btn cad-chem-btn" data-volts="4.35">LiHV 4.35V</button>
+              </div>
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-extra-payload">น้ำหนักบรรทุกเสริม (Extra Payload)</label>
+                <span id="cad-val-extra-payload" class="mono-val">+0.0 g</span>
+              </div>
+              <input id="cad-extra-payload" type="range" min="0" max="45" step="0.5" value="0" />
+            </div>
+          </section>
+
+          <!-- PART 1: Main Frame & Motor Mounts -->
+          <section class="control-block cad-block">
+            <div class="block-head">
+              <span>Part 1 • โครงหลัก &amp; เบ้ามอเตอร์</span>
+              <span class="cad-part-tag">MainFrame</span>
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-wheelbase">ฐานล้อทแยง (Wheelbase)</label>
+                <span id="cad-val-wheelbase" class="mono-val">110.0 mm</span>
+              </div>
+              <input id="cad-wheelbase" type="range" min="90" max="160" step="1" value="110" />
+            </div>
+            <div class="cad-grid-2">
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-arm-width">กว้างแขน</label>
+                  <span id="cad-val-arm-width" class="mono-val">5.5mm</span>
+                </div>
+                <input id="cad-arm-width" type="range" min="4.2" max="8.5" step="0.1" value="5.5" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-plate-t">หนาฐาน</label>
+                  <span id="cad-val-plate-t" class="mono-val">2.4mm</span>
+                </div>
+                <input id="cad-plate-t" type="range" min="1.8" max="3.6" step="0.1" value="2.4" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-standoff">เสา PCB</label>
+                  <span id="cad-val-standoff" class="mono-val">2.1mm</span>
+                </div>
+                <input id="cad-standoff" type="range" min="1.5" max="4.0" step="0.1" value="2.1" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-fillet">โค้งโคนแขน</label>
+                  <span id="cad-val-fillet" class="mono-val">3.8mm</span>
+                </div>
+                <input id="cad-fillet" type="range" min="1.5" max="5.5" step="0.1" value="3.8" />
+              </div>
+            </div>
+
+            <div class="segmented" id="cad-frame-style">
+              <button class="seg-btn active" data-frame-style="honeycomb">รังผึ้ง (Honeycomb)</button>
+              <button class="seg-btn" data-frame-style="solid">ทึบแกร่ง (Solid)</button>
+            </div>
+            <button id="cad-tog-prow" class="chip full-span active">จมูกเซนเซอร์ VL53L0X Prow (เปิด/ปิด)</button>
+
+            <div class="cad-sub-divider">ชนิดฐานยึดมอเตอร์ (Motor Mount)</div>
+            <div class="segmented" id="cad-motor-type">
+              <button class="seg-btn active" data-motor-type="coreless">Coreless (เบ้าบีบ)</button>
+              <button class="seg-btn" data-motor-type="brushless">Brushless (4×M2)</button>
+            </div>
+
+            <div id="cad-coreless-box" class="cad-sub-box">
+              <div class="cad-chip-row">
+                <button class="cad-mini-chip" data-bore="7.2">716 (Ø7.2)</button>
+                <button class="cad-mini-chip active" data-bore="8.6">8520 (Ø8.6)</button>
+                <button class="cad-mini-chip" data-bore="10.2">1020 (Ø10.2)</button>
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-motor-bore">รูเบ้ามอเตอร์ (Bore Ø)</label>
+                  <span id="cad-val-motor-bore" class="mono-val">8.60 mm</span>
+                </div>
+                <input id="cad-motor-bore" type="range" min="7.0" max="11.2" step="0.1" value="8.6" />
+              </div>
+              <div class="cad-grid-2">
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="cad-pod-wall">ผนังเบ้า</label>
+                    <span id="cad-val-pod-wall" class="mono-val">1.35mm</span>
+                  </div>
+                  <input id="cad-pod-wall" type="range" min="1.0" max="2.0" step="0.05" value="1.35" />
+                </div>
+                <div class="slider-item">
+                  <div class="slider-meta">
+                    <label for="cad-pod-h">สูงเบ้า</label>
+                    <span id="cad-val-pod-h" class="mono-val">12.2mm</span>
+                  </div>
+                  <input id="cad-pod-h" type="range" min="8.0" max="16.0" step="0.2" value="12.2" />
+                </div>
+              </div>
+            </div>
+
+            <div id="cad-brushless-box" class="cad-sub-box" style="display:none;">
+              <div class="cad-micro-note">ฐานแฟลงจ์ทึบ + รูแกน Ø4.2mm + 4×M2 + การ์ดยึดน็อตบนฐาน</div>
+              <div class="segmented" id="cad-bl-bcd">
+                <button class="seg-btn active" data-bl-bcd="9">BCD 9mm (1102–1104)</button>
+                <button class="seg-btn" data-bl-bcd="12">BCD 12mm (1204/1404)</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- PART 2: Skid Cradle & Battery Cage -->
+          <section class="control-block cad-block">
+            <div class="block-head">
+              <span>Part 2 • ขาตั้ง &amp; รังแบตเตอรี่</span>
+              <span class="cad-part-tag">SkidCradle</span>
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-skid-h">ความสูงขาตั้ง (Skid Height)</label>
+                <span id="cad-val-skid-h" class="mono-val">13.5 mm</span>
+              </div>
+              <input id="cad-skid-h" type="range" min="10" max="22" step="0.5" value="13.5" />
+            </div>
+            <div class="cad-grid-2">
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-bat-w">กว้างแบต</label>
+                  <span id="cad-val-bat-w" class="mono-val">26.6mm</span>
+                </div>
+                <input id="cad-bat-w" type="range" min="18" max="34" step="0.5" value="26.6" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-bat-l">ยาวแบต</label>
+                  <span id="cad-val-bat-l" class="mono-val">40.0mm</span>
+                </div>
+                <input id="cad-bat-l" type="range" min="28" max="52" step="1" value="40" />
+              </div>
+            </div>
+          </section>
+
+          <!-- PART 3: Wishbone Canopy -->
+          <section class="control-block cad-block">
+            <div class="block-head">
+              <span>Part 3 • ฝาครอบ &amp; ห้องบอร์ด</span>
+              <span class="cad-part-tag">Canopy</span>
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-canopy-h">ช่องว่างภายในเหนือ PCB</label>
+                <span id="cad-val-canopy-h" class="mono-val">18.0 mm</span>
+              </div>
+              <input id="cad-canopy-h" type="range" min="14" max="28" step="0.5" value="18.0" />
+            </div>
+          </section>
+
+          <!-- PART 4: 360° Gothic Prop Guards -->
+          <section class="control-block cad-block">
+            <div class="block-head">
+              <span>Part 4 • การ์ดกันใบพัด 360°</span>
+              <span class="cad-part-tag">PropGuards</span>
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-prop-dia">ขนาดใบพัด (Prop Ø)</label>
+                <span id="cad-val-prop-dia" class="mono-val">55.0 mm</span>
+              </div>
+              <input id="cad-prop-dia" type="range" min="40" max="76" step="1" value="55" />
+            </div>
+            <div class="cad-grid-2">
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-guard-clr">เผื่อขอบ</label>
+                  <span id="cad-val-guard-clr" class="mono-val">2.0mm</span>
+                </div>
+                <input id="cad-guard-clr" type="range" min="1.5" max="4.5" step="0.1" value="2.0" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-guard-h">สูงการ์ด</label>
+                  <span id="cad-val-guard-h" class="mono-val">10.2mm</span>
+                </div>
+                <input id="cad-guard-h" type="range" min="7.5" max="15.0" step="0.2" value="10.2" />
+              </div>
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-guard-wall">ความหนาผนังการ์ด</label>
+                <span id="cad-val-guard-wall" class="mono-val">0.92 mm</span>
+              </div>
+              <input id="cad-guard-wall" type="range" min="0.75" max="1.60" step="0.05" value="0.92" />
+            </div>
+            <div class="cad-sub-divider">จำนวนซุ้มโค้ง Gothic (≤43° Support-Free)</div>
+            <div class="cad-arch-row" id="cad-guard-arches">
+              <button class="cad-mini-chip" data-arches="8">8 ซุ้ม</button>
+              <button class="cad-mini-chip" data-arches="10">10 ซุ้ม</button>
+              <button class="cad-mini-chip active" data-arches="12">12 ซุ้ม</button>
+              <button class="cad-mini-chip" data-arches="16">16 ซุ้ม</button>
+            </div>
+          </section>
+
+          <!-- PART 5: Modular Top Payloads (5A / 5C / 5D) -->
+          <section class="control-block cad-block">
+            <div class="block-head">
+              <span>Part 5 • โมดูลหลังคา (5A / 5C / 5D)</span>
+              <span class="cad-part-tag">Payloads</span>
+            </div>
+            <div class="cad-chip-row">
+              <button class="cad-mini-chip active" data-camw="14">5A: 14mm Nano</button>
+              <button class="cad-mini-chip" data-camw="19">5A: 19mm Micro</button>
+            </div>
+            <div class="cad-grid-2">
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-cam-w">5A กว้างกล้อง</label>
+                  <span id="cad-val-cam-w" class="mono-val">14.0mm</span>
+                </div>
+                <input id="cad-cam-w" type="range" min="14" max="19" step="0.5" value="14" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-cam-tilt">5A มุมเงย</label>
+                  <span id="cad-val-cam-tilt" class="mono-val">15°</span>
+                </div>
+                <input id="cad-cam-tilt" type="range" min="0" max="30" step="1" value="15" />
+              </div>
+            </div>
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-deck-w">5C กว้างฐานอเนกประสงค์ (Deck)</label>
+                <span id="cad-val-deck-w" class="mono-val">28.4 mm</span>
+              </div>
+              <input id="cad-deck-w" type="range" min="24" max="42" step="1" value="28.4" />
+            </div>
+            <div class="cad-grid-2">
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-omni-span">5D รูน็อต 360°</label>
+                  <span id="cad-val-omni-span" class="mono-val">30.0mm</span>
+                </div>
+                <input id="cad-omni-span" type="range" min="24" max="36" step="1" value="30" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-omni-lift">5D ยกแท่น</label>
+                  <span id="cad-val-omni-lift" class="mono-val">5.0mm</span>
+                </div>
+                <input id="cad-omni-lift" type="range" min="3.5" max="12.0" step="0.5" value="5.0" />
+              </div>
+            </div>
+          </section>
+
+          <!-- CAD Profile Actions: Launch Simulator, Export Custom STL/3MF, Copy/Import JSON, Reset Stock -->
+          <section class="control-block cad-block">
+            <button id="cad-btn-launch-sim" class="btn btn-sim" style="width:100%; justify-content:center;">
+              🎮 นำลำที่แต่งนี้ไปทดลองบิน (Simulator 3D)
+            </button>
+            <button id="cad-btn-export-custom" class="btn btn-primary" style="width:100%; justify-content:center;">
+              ⬇ Export .STL / .3MF แบบที่ปรับแต่ง
+            </button>
+            <div class="cad-action-row">
+              <button id="cad-btn-copy-json" class="chip" title="คัดลอกค่าพารามิเตอร์โครงสร้าง + ชุดขับเคลื่อน CAD เป็น JSON">📋 คัดลอก JSON</button>
+              <button id="cad-btn-import-json" class="chip" title="วาง JSON เพื่อโหลดโปรไฟล์ CAD + ชุดขับเคลื่อน">📥 นำเข้า JSON</button>
+              <button id="cad-btn-reset" class="chip" title="คืนค่าโครงสร้างและชิ้นส่วนโรงงาน MICRO-X110">↺ คืนค่า X110</button>
+            </div>
+          </section>
+        </div>
       </div>
     </aside>
 
@@ -217,7 +620,7 @@
           </div>
           <div class="meter-track"><div id="bom-cost-bar" class="meter-fill green" style="width: 62.5%"></div></div>
           <div class="meter-row" style="margin-top: 6px;">
-            <span>น้ำหนักบินรวม (MTOW ≤ 80g)</span>
+            <span id="bom-weight-title">น้ำหนักบินรวม (MTOW ≤ 80g)</span>
             <strong id="bom-weight-label" class="cyan">64.7g / 80g MTOW</strong>
           </div>
           <div class="meter-track"><div id="bom-weight-bar" class="meter-fill cyan" style="width: 80.9%"></div></div>
@@ -267,20 +670,48 @@
     <!-- Full-Viewport Fighter / Betaflight FPV OSD Canvas -->
     <canvas id="sim-fpv-hud" class="sim-fpv-hud" style="display:none;"></canvas>
 
-    <!-- Left Simulator Experiment & Parametric Component Workbench Dock (Hidden in CAD Mode) -->
+    <!-- Left Simulator Flight-Test & PID Tuning Dock (Hidden in CAD Mode — All Customization Lives in CAD 3D Mode) -->
     <aside class="panel sim-panel sim-panel-left" id="sim-panel-left" style="display:none;">
       <div class="panel-header">
-        <span>🧪 ห้องทดลองบิน &amp; แต่งชิ้นส่วน SITL</span>
+        <span>🧪 ห้องทดลองบิน SITL 250Hz</span>
         <button class="icon-btn" id="toggle-sim-left" title="ย่อ/ขยายแผงทดลองซ้าย">◀</button>
       </div>
       <div class="sim-wb-tabs" id="sim-wb-tabs" role="tablist">
-        <button class="sim-wb-tab active" data-sim-tab="tab-sim-scenarios" role="tab">🧪 ทดลองบิน</button>
-        <button class="sim-wb-tab" data-sim-tab="tab-sim-parts" role="tab">🔧 แต่งชิ้นส่วน</button>
-        <button class="sim-wb-tab" data-sim-tab="tab-sim-fc" role="tab">🎛 จูน PID</button>
+        <button class="sim-wb-tab active" data-sim-tab="tab-sim-scenarios" role="tab">🧪 ทดลองบิน &amp; สเปกจาก CAD</button>
+        <button class="sim-wb-tab" data-sim-tab="tab-sim-fc" role="tab">🎛 เซนเซอร์ &amp; จูน PID</button>
       </div>
       <div class="panel-body sim-panel-body">
-        <!-- TAB 1: Scenarios + Wind & Fault Injection Lab -->
+        <!-- TAB 1: Read-Only Imported CAD Build + 7 Scenarios + Wind & Faults -->
         <div class="sim-wb-pane active" id="tab-sim-scenarios">
+          <!-- Read-Only Imported CAD 3D Build Card -->
+          <section class="control-block sim-block sim-cad-build-card" id="sim-cad-build-card">
+            <div class="block-head">
+              <span>📐 ลำที่นำเข้าจากโหมด CAD 3D</span>
+              <span id="sim-cad-profile-badge" class="cad-part-tag">Stock X110</span>
+            </div>
+            <div class="sim-cad-spec-grid">
+              <div class="sim-sum-item">
+                <span>ฐานล้อ &amp; ใบพัด</span>
+                <strong id="sim-cad-spec-frame">110mm • 55×2B</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>มอเตอร์ &amp; วัสดุพิมพ์</span>
+                <strong id="sim-cad-spec-motor">8520 • Hyper PLA</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>แบตเตอรี่ &amp; โมดูล</span>
+                <strong id="sim-cad-spec-power">550mAh • มาตรฐาน</strong>
+              </div>
+              <div class="sim-sum-item">
+                <span>น้ำหนัก / TWR / บิน</span>
+                <strong id="sim-cad-spec-perf">64.7g • 1.92:1 • ~6.2m</strong>
+              </div>
+            </div>
+            <button id="sim-btn-back-to-cad" class="btn btn-cad-custom sim-back-cad-btn" title="กลับไปยังโหมด CAD 3D เพื่อปรับโครงสร้าง มอเตอร์ ใบพัด วัสดุ หรือแบตเตอรี่">
+              📐 กลับไปปรับแต่งในโหมด CAD 3D
+            </button>
+          </section>
+
           <section class="control-block sim-block">
             <div class="block-head">
               <span>7 การทดลองสำเร็จรูป</span>
@@ -317,8 +748,8 @@
               </button>
             </div>
             <label class="sim-check-row" for="sim-chk-preserve-hw">
-              <input id="sim-chk-preserve-hw" type="checkbox" />
-              <span>คงสเปกชิ้นส่วนที่แต่งไว้เมื่อสลับการทดลอง</span>
+              <input id="sim-chk-preserve-hw" type="checkbox" checked />
+              <span>คงสเปกลำจาก CAD 3D เมื่อสลับการทดลอง</span>
             </label>
             <div class="sim-scenario-status">
               <p id="sim-scenario-desc" class="sim-scen-desc">ทดลองบินโดรน MICRO-X110 ในสนามกลางแจ้ง 20×20 ม. (เพดาน 8 ม.) ลอดห่วงนีออน 6 จุด ลงจอดลานสำรอง และสลับมุมกล้อง Chase / FPV ได้อิสระ</p>
@@ -364,137 +795,7 @@
           </section>
         </div>
 
-        <!-- TAB 2: Parametric Component Modification Workbench (Parts Lab) -->
-        <div class="sim-wb-pane" id="tab-sim-parts">
-          <!-- Motors & Propellers -->
-          <section class="control-block sim-block">
-            <div class="block-head">
-              <label for="sim-motor-select">มอเตอร์ &amp; ใบพัด (Propulsion)</label>
-            </div>
-            <select id="sim-motor-select" class="sim-select"></select>
-            <div id="sim-motor-desc" class="sim-micro-note">5.0g/ตัว • แรงยก 31g • 1.45A • Spool 22ms</div>
-
-            <div class="slider-item">
-              <div class="slider-meta">
-                <label for="sim-thrust-trim">ปรับแรงยกมอเตอร์ (Thrust Trim)</label>
-                <span id="sim-val-thrust-trim" class="mono-val">100%</span>
-              </div>
-              <input id="sim-thrust-trim" type="range" min="70" max="140" step="2" value="100" />
-            </div>
-
-            <select id="sim-prop-select" class="sim-select"></select>
-            <div id="sim-prop-clearance" class="sim-clearance-pill ok">✓ ระยะห่างปลายใบ +22.8 mm • ปลอดภัย</div>
-          </section>
-
-          <!-- Airframe & 3D Filament Material -->
-          <section class="control-block sim-block">
-            <div class="block-head">
-              <span>โครงเฟรม &amp; วัสดุพิมพ์ 3D</span>
-            </div>
-            <div class="slider-item">
-              <div class="slider-meta">
-                <label for="sim-wheelbase">ระยะฐานล้อ (Wheelbase)</label>
-                <span id="sim-val-wheelbase" class="mono-val">110 mm</span>
-              </div>
-              <input id="sim-wheelbase" type="range" min="95" max="140" step="1" value="110" />
-            </div>
-            <select id="sim-filament-select" class="sim-select"></select>
-            <div id="sim-filament-desc" class="sim-micro-note">Hyper PLA • 1.24 g/cm³ • น้ำหนักโครง 100%</div>
-            <button id="sim-tog-guards" class="chip full-span active">การ์ดใบพัด 360° (+6.4g • กันชนขอบสนาม)</button>
-          </section>
-
-          <!-- Battery Pack & Customizer -->
-          <section class="control-block sim-block">
-            <div class="block-head">
-              <label for="sim-battery">แบตเตอรี่ &amp; Custom Pack</label>
-            </div>
-            <select id="sim-battery" class="sim-select"></select>
-            <div id="sim-battery-desc" class="sim-micro-note">R_int 0.095Ω • จ่ายต่อเนื่อง 16.5A • แบต 15.5g</div>
-
-            <div id="sim-custom-bat-box" class="sim-custom-bat-box" style="display:none;">
-              <div class="sim-pid-grid">
-                <div class="slider-item">
-                  <div class="slider-meta">
-                    <label for="sim-custom-mah">ความจุ (mAh)</label>
-                    <span id="sim-val-custom-mah" class="mono-val">500 mAh</span>
-                  </div>
-                  <input id="sim-custom-mah" type="range" min="150" max="1200" step="50" value="500" />
-                </div>
-                <div class="slider-item">
-                  <div class="slider-meta">
-                    <label for="sim-custom-crate">C-Rating</label>
-                    <span id="sim-val-custom-crate" class="mono-val">35 C</span>
-                  </div>
-                  <input id="sim-custom-crate" type="range" min="5" max="60" step="5" value="35" />
-                </div>
-              </div>
-              <div class="segmented">
-                <button id="sim-chem-lipo" class="seg-btn sim-chem-btn active" data-volts="4.20">LiPo 4.20V</button>
-                <button id="sim-chem-lihv" class="seg-btn sim-chem-btn" data-volts="4.35">LiHV 4.35V</button>
-              </div>
-            </div>
-          </section>
-
-          <!-- Modular Roof Payload & Camera Tilt -->
-          <section class="control-block sim-block">
-            <div class="block-head">
-              <label for="sim-payload-select">โมดูลบนหลังคา &amp; มุมกล้อง</label>
-            </div>
-            <select id="sim-payload-select" class="sim-select">
-              <option value="none">ไม่ติดเสริม (ลำเปล่ามาตรฐาน)</option>
-              <option value="camera">Part 5A • กล้อง Nano FPV 14mm (+5.2g)</option>
-              <option value="lidar">Part 5B • TF-Luna LiDAR กันชนหน้า (+7.9g)</option>
-              <option value="deck">Part 5C • ฐานอเนกประสงค์ M2 Grid (+1.0g)</option>
-              <option value="omniLidar">Part 5D • LD19 360° Omni LiDAR (+49.9g • ใช้ 1103 BL)</option>
-            </select>
-            <div class="slider-item" id="sim-cam-tilt-row">
-              <div class="slider-meta">
-                <label for="sim-cam-tilt">มุมเงยกล้อง FPV (Tilt)</label>
-                <span id="sim-val-cam-tilt" class="mono-val">12°</span>
-              </div>
-              <input id="sim-cam-tilt" type="range" min="0" max="30" step="1" value="12" />
-            </div>
-            <div class="slider-item">
-              <div class="slider-meta">
-                <label for="sim-extra-payload">น้ำหนักบรรทุกเสริม (Payload)</label>
-                <span id="sim-val-payload" class="mono-val">+0.0 g</span>
-              </div>
-              <input id="sim-extra-payload" type="range" min="0" max="35" step="0.5" value="0" />
-            </div>
-          </section>
-
-          <!-- Live Build Summary & Export Card -->
-          <section class="control-block sim-block">
-            <div class="block-head">
-              <span>สรุปสมรรถนะลำที่แต่ง (Build Summary)</span>
-            </div>
-            <div id="sim-mass-summary" class="sim-mass-pill">น้ำหนักรวม 64.7g / 80g MTOW • TWR 1.92:1</div>
-            <div class="sim-summary-grid">
-              <div class="sim-sum-item">
-                <span>แรงยกรวมสูงสุด</span>
-                <strong id="sim-sum-thrust">124.0 g</strong>
-              </div>
-              <div class="sim-sum-item">
-                <span>คันเร่งลอยตัว</span>
-                <strong id="sim-sum-hover">49%</strong>
-              </div>
-              <div class="sim-sum-item">
-                <span>เวลาบินโดยประมาณ</span>
-                <strong id="sim-sum-flight">~6.2 นาที</strong>
-              </div>
-              <div class="sim-sum-item">
-                <span>งบประเมิน DIY</span>
-                <strong id="sim-sum-cost">฿480</strong>
-              </div>
-            </div>
-            <div class="sim-pid-actions">
-              <button id="sim-btn-export-build" class="sim-act-btn cyan-btn">💾 คัดลอกสเปก JSON</button>
-              <button id="sim-btn-reset-build" class="sim-act-btn">↺ คืนสเปกโรงงาน</button>
-            </div>
-          </section>
-        </div>
-
-        <!-- TAB 3: SITL Sensors & Firmware-Exact PID Tuner -->
+        <!-- TAB 2: SITL Sensors & Firmware-Exact PID Tuner -->
         <div class="sim-wb-pane" id="tab-sim-fc">
           <section class="control-block sim-block">
             <div class="block-head">
@@ -1045,10 +1346,11 @@
           <button id="btn-close-stl" class="icon-btn" aria-label="ปิดหน้าต่าง">✕</button>
         </div>
         <div class="modal-content">
+          <div id="stl-custom-banner" class="stl-custom-banner" style="display:none;"></div>
           <button class="stl-card primary" data-stl="3mf">
             <div>
               <strong>ดาวน์โหลดโปรเจกต์รวม .3MF (ครบทั้งลำ + ชุดต่อยอด 4-in-1 รวม 11 ชิ้นอิสระ!)</strong>
-              <span>Lossless Manifold 3MF • 11 ชิ้น • 46,756 Tris • ~26.6g • 200×213mm จัดกึ่งกลางรองรับฐาน 220/256mm</span>
+              <span id="stl-meta-3mf">Lossless Manifold 3MF • 11 ชิ้น • 46,758 Tris • ~26.6g • 200×213mm จัดกึ่งกลางรองรับฐาน 220/256mm</span>
             </div>
             <span class="stl-badge">แนะนำ • .3MF</span>
           </button>
@@ -1056,34 +1358,34 @@
           <button class="stl-card primary stl-secondary-accent" data-stl="plate">
             <div>
               <strong>ดาวน์โหลดแผ่นพิมพ์หลัก .STL (Full Drone Plate — 7 ชิ้นหลัก)</strong>
-              <span>Binary STL • 40,366 Tris • 18.3g Hyper PLA • 200×193mm • รองรับฐาน 220mm / 256mm</span>
+              <span id="stl-meta-plate">Binary STL • 40,368 Tris • 18.3g Hyper PLA • 200×193mm • รองรับฐาน 220mm / 256mm</span>
             </div>
             <span class="stl-badge cyan-bg">.STL หลัก</span>
           </button>
 
           <div class="stl-grid">
             <button class="stl-card" data-stl="frame">
-              <strong>1. Main Frame + ช่อง VL53L0X</strong>
-              <span>วางหงายปกติ • 7.7g • 15,008 Tris</span>
+              <strong>1. Main Frame + เบ้ามอเตอร์</strong>
+              <span id="stl-meta-frame">วางหงายปกติ • 7.7g • 15,002 Tris</span>
             </button>
             <button class="stl-card" data-stl="skidCradle">
-              <strong>2. Captive-Nut Skid & LiPo Cage</strong>
-              <span>เบ้าน็อต M2 Captive Nut • 2.5g • 4,302 Tris</span>
+              <strong>2. Captive-Nut Skid &amp; LiPo Cage</strong>
+              <span id="stl-meta-skidCradle">เบ้าน็อต M2 Captive Nut • 2.5g • 4,310 Tris</span>
             </button>
             <button class="stl-card" data-stl="canopy">
               <strong>3. Modular Canopy + U.FL</strong>
-              <span>พิมพ์คว่ำหลังคาเรียบลงฐาน • 1.7g • 8,562 Tris</span>
+              <span id="stl-meta-canopy">พิมพ์คว่ำหลังคาเรียบลงฐาน • 1.7g • 8,562 Tris</span>
             </button>
             <button class="stl-card" data-stl="guards">
               <strong>4. Gothic Prop Guards (4 วง)</strong>
-              <span>ซุ้มโค้ง Gothic 12 ซุ้ม • 6.4g • 12,496 Tris</span>
+              <span id="stl-meta-guards">ซุ้มโค้ง Gothic 12 ซุ้ม • 6.4g • 12,496 Tris</span>
             </button>
           </div>
 
           <button class="stl-card primary stl-secondary-accent" data-stl="payloadKit" style="margin-top:2px;">
             <div>
               <strong>Part 5 • ชุดต่อยอด Modular Payload Kit 4-in-1 (.STL)</strong>
-              <span>รวม Pod กล้อง 14mm + TF-Luna + ฐาน M2 + แท่น LD19 360° • 8.3g • 7,850 Tris • Support OFF</span>
+              <span id="stl-meta-payloadKit">รวม Pod กล้อง + TF-Luna + ฐาน M2 + แท่น LD19 360° • 8.3g • 7,850 Tris • Support OFF</span>
             </div>
             <span class="stl-badge cyan-bg">4-in-1</span>
           </button>
@@ -1091,19 +1393,19 @@
           <div class="stl-grid">
             <button class="stl-card" data-stl="camPod">
               <strong>5A. Camera Pod</strong>
-              <span>14×14mm • 1.5g • 976 Tris</span>
+              <span id="stl-meta-camPod">14×14mm • 1.5g • 976 Tris</span>
             </button>
             <button class="stl-card" data-stl="lidarPod">
               <strong>5B. LiDAR Pod</strong>
-              <span>TF-Luna 35×21mm • 2.9g • 1,318 Tris</span>
+              <span id="stl-meta-lidarPod">TF-Luna 35×21mm • 2.9g • 1,318 Tris</span>
             </button>
             <button class="stl-card" data-stl="universalDeck">
               <strong>5C. Universal Deck</strong>
-              <span>M2 5mm Grid • 1.0g • 2,832 Tris</span>
+              <span id="stl-meta-universalDeck">M2 5mm Grid • 1.0g • 2,832 Tris</span>
             </button>
             <button class="stl-card" data-stl="omniLidarPod">
               <strong>5D. 360° Omni LiDAR Pod</strong>
-              <span>LDROBOT LD19 • 2.9g • 2,724 Tris</span>
+              <span id="stl-meta-omniLidarPod">LDROBOT LD19 • 2.9g • 2,724 Tris</span>
             </button>
           </div>
         </div>

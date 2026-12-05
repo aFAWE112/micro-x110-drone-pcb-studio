@@ -68,6 +68,8 @@ export interface CustomBatteryConfig {
   fullVolts: number;
 }
 
+export type CustomBatterySpec = CustomBatteryConfig;
+
 export interface BatteryPresetSpec {
   id: BatteryPresetId;
   labelTh: string;
@@ -181,6 +183,11 @@ export interface SimConfig {
   payloadMode: SimPayloadMode;
   fpvCameraTiltDeg: number;
   customBattery: CustomBatteryConfig;
+
+  // Optional live Manifold CAD printed mass & guard clearance overrides (undefined = stock reference behavior)
+  customPrintedCoreMassGrams?: number;
+  customPrintedGuardsMassGrams?: number;
+  customGuardInnerDiaMm?: number;
 }
 
 /**
