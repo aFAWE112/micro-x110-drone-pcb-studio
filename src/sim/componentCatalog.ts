@@ -2,13 +2,17 @@ import type {
   BatteryPresetId,
   BatteryPresetSpec,
   CustomBatteryConfig,
+  CustomPropSpec,
+  EffectivePropSpec,
   FilamentPresetId,
   FilamentPresetSpec,
   MotorPresetId,
   MotorPresetSpec,
+  PropBladeCount,
   PropPresetId,
   PropPresetSpec,
-} from './types';
+  PropProfile,
+} from './types.ts';
 
 // ============================================================================
 // Parametric Component Modification Workbench Catalogs
@@ -101,6 +105,15 @@ export const MOTOR_PRESET_LIST: MotorPresetSpec[] = [
   MOTOR_CATALOG['1103_brushless'],
 ];
 
+export const DEFAULT_CUSTOM_PROP: CustomPropSpec = {
+  profile: 'standard',
+  blades: 2,
+  diameterMm: 55,
+  pitchDeg: 22,
+  chordScale: 1.0,
+  hubBoreMm: 1.0,
+};
+
 export const PROP_CATALOG: Record<PropPresetId, PropPresetSpec> = {
   '45mm_2blade': {
     id: '45mm_2blade',
@@ -109,6 +122,8 @@ export const PROP_CATALOG: Record<PropPresetId, PropPresetSpec> = {
     descTh: 'ใบพัด 2 แฉกขนาด 45 มม. ลดโมเมนต์ความเฉื่อย กินกระแสน้อยลง 20% แต่แรงยกลดลงเหลือ 84%',
     diameterMm: 45,
     blades: 2,
+    profile: 'standard',
+    noiseDeltaDbA: 0.3,
     massGramsEach: 0.28,
     thrustMult: 0.84,
     currentMult: 0.80,
@@ -122,11 +137,28 @@ export const PROP_CATALOG: Record<PropPresetId, PropPresetSpec> = {
     descTh: 'ใบพัดมาตรฐานของ MICRO-X110 ขนาด 55 มม. พอดีการ์ดกันใบพัด 360° (ระยะห่างปลายใบ 2.0 มม.)',
     diameterMm: 55,
     blades: 2,
+    profile: 'standard',
+    noiseDeltaDbA: 0.0,
     massGramsEach: 0.40,
     thrustMult: 1.00,
     currentMult: 1.00,
     dragMult: 1.00,
     costThb: 45,
+  },
+  '55mm_2blade_lownoise': {
+    id: '55mm_2blade_lownoise',
+    labelTh: '55mm 2-Blade Low-Noise 🔇 (ปลายโค้ง Scimitar • เสียงเบา -5.2 dBA)',
+    labelEn: '55mm Bi-Blade Stealth Low-Noise',
+    descTh: 'ใบพัด 2 แฉกปลายโค้ง Scimitar + ขอบหยักลดลมวน เสียงเบากว่าปกติ -5.2 dBA และประหยัดไฟ ~6% พอดีการ์ดเดิม 55 มม.',
+    diameterMm: 55,
+    blades: 2,
+    profile: 'low_noise',
+    noiseDeltaDbA: -5.2,
+    massGramsEach: 0.42,
+    thrustMult: 0.97,
+    currentMult: 0.94,
+    dragMult: 0.96,
+    costThb: 60,
   },
   '55mm_3blade': {
     id: '55mm_3blade',
@@ -135,11 +167,28 @@ export const PROP_CATALOG: Record<PropPresetId, PropPresetSpec> = {
     descTh: 'ใบพัด 3 แฉกขนาด 55 มม. เพิ่มแรงยก +9% และเข้าโค้งเกาะอากาศดีขึ้น ใส่การ์ดเดิมได้แต่กินไฟเพิ่ม +15%',
     diameterMm: 55,
     blades: 3,
+    profile: 'standard',
+    noiseDeltaDbA: 0.6,
     massGramsEach: 0.55,
     thrustMult: 1.09,
     currentMult: 1.15,
     dragMult: 1.08,
     costThb: 65,
+  },
+  '55mm_3blade_lownoise': {
+    id: '55mm_3blade_lownoise',
+    labelTh: '55mm 3-Blade Low-Noise 🔇 (3 แฉกเสียงเบา -4.6 dBA • ลอยนิ่งหนึบ)',
+    labelEn: '55mm Tri-Blade Stealth Low-Noise',
+    descTh: 'ใบพัด 3 แฉกปลายโค้ง Scimitar เสียงเบาลง -4.6 dBA แรงยกลอยตัวสมูท +6% กินไฟต่ำกว่าใบ 3 แฉกมาตรฐาน เหมาะบินในอาคาร',
+    diameterMm: 55,
+    blades: 3,
+    profile: 'low_noise',
+    noiseDeltaDbA: -4.6,
+    massGramsEach: 0.57,
+    thrustMult: 1.06,
+    currentMult: 1.06,
+    dragMult: 1.04,
+    costThb: 80,
   },
   '65mm_2blade': {
     id: '65mm_2blade',
@@ -148,19 +197,41 @@ export const PROP_CATALOG: Record<PropPresetId, PropPresetSpec> = {
     descTh: 'ใบพัดใหญ่ 65 มม. รีดแรงยกเพิ่ม +18% สำหรับเฟรมขยายหรือถอดการ์ด (ชนการ์ด 55 มม. หากไม่ถอดออก!)',
     diameterMm: 65,
     blades: 2,
+    profile: 'standard',
+    noiseDeltaDbA: -0.3,
     massGramsEach: 0.58,
     thrustMult: 1.18,
     currentMult: 1.14,
     dragMult: 1.12,
     costThb: 55,
   },
+  '65mm_2blade_lownoise': {
+    id: '65mm_2blade_lownoise',
+    labelTh: '65mm 2-Blade Long-Range Low-Noise 🔇 (ใบใหญ่บินอึด • เสียงเบา -5.5 dBA)',
+    labelEn: '65mm Long-Range Stealth Low-Noise',
+    descTh: 'ใบพัดใหญ่ 65 มม. ทรง Scimitar ประสิทธิภาพสูงสุด กินกระแสน้อยลง 9% แรงยก +15% เสียงเงียบ -5.5 dBA (ต้องขยาย/ถอดการ์ด)',
+    diameterMm: 65,
+    blades: 2,
+    profile: 'low_noise',
+    noiseDeltaDbA: -5.5,
+    massGramsEach: 0.60,
+    thrustMult: 1.15,
+    currentMult: 0.91,
+    dragMult: 1.07,
+    costThb: 70,
+  },
 };
+
+export const PROP_PRESETS: Record<PropPresetId, PropPresetSpec> = PROP_CATALOG;
 
 export const PROP_PRESET_LIST: PropPresetSpec[] = [
   PROP_CATALOG['45mm_2blade'],
   PROP_CATALOG['55mm_2blade'],
+  PROP_CATALOG['55mm_2blade_lownoise'],
   PROP_CATALOG['55mm_3blade'],
+  PROP_CATALOG['55mm_3blade_lownoise'],
   PROP_CATALOG['65mm_2blade'],
+  PROP_CATALOG['65mm_2blade_lownoise'],
 ];
 
 export const FILAMENT_CATALOG: Record<FilamentPresetId, FilamentPresetSpec> = {
@@ -276,6 +347,126 @@ export function getMotorPreset(id: MotorPresetId): MotorPresetSpec {
 
 export function getPropPreset(id: PropPresetId): PropPresetSpec {
   return PROP_CATALOG[id] ?? PROP_CATALOG['55mm_2blade'];
+}
+
+function clampPropNum(v: number, min: number, max: number, fallback: number): number {
+  if (!Number.isFinite(v)) return fallback;
+  return v < min ? min : v > max ? max : v;
+}
+
+/**
+ * Resolves effective propeller aerodynamic, mass, and acoustic parameters from either
+ * a catalog preset (`propId`) or a fully customized parametric `CustomPropSpec`.
+ *
+ * Guarantees exact stock `55mm_2blade` parity (1.60g/set, 1.00x thrust/current/drag, 0.0 dBA)
+ * when `customProp` matches stock defaults (`standard`, 2 blades, 55mm, 22°, chord 1.00).
+ */
+export function resolveEffectivePropSpec(
+  propId: PropPresetId,
+  customProp?: CustomPropSpec,
+): EffectivePropSpec {
+  const preset = getPropPreset(propId);
+  if (!customProp) {
+    const massSetGrams = Math.round(4 * preset.massGramsEach * 1000) / 1000;
+    return {
+      diameterMm: preset.diameterMm,
+      blades: preset.blades,
+      profile: preset.profile,
+      pitchDeg: DEFAULT_CUSTOM_PROP.pitchDeg,
+      chordScale: DEFAULT_CUSTOM_PROP.chordScale,
+      hubBoreMm: DEFAULT_CUSTOM_PROP.hubBoreMm,
+      thrustScale: preset.thrustMult,
+      currentScale: preset.currentMult,
+      dragScale: preset.dragMult,
+      massSetGrams,
+      massGramsEach: preset.massGramsEach,
+      noiseDeltaDbA: preset.noiseDeltaDbA,
+      costThb: preset.costThb,
+    };
+  }
+
+  const profile: PropProfile = customProp.profile === 'low_noise' ? 'low_noise' : 'standard';
+  const blades: PropBladeCount =
+    customProp.blades === 3 || customProp.blades === 4 ? customProp.blades : 2;
+  const diameterMm = clampPropNum(customProp.diameterMm, 40, 76, 55);
+  const pitchDeg = clampPropNum(customProp.pitchDeg, 12, 32, 22);
+  const chordScale = clampPropNum(customProp.chordScale, 0.75, 1.35, 1.0);
+  const rawBore = Number.isFinite(customProp.hubBoreMm) ? customProp.hubBoreMm : 1.0;
+  const hubBoreMm = rawBore <= 0.9 ? 0.8 : rawBore >= 1.25 ? 1.5 : 1.0;
+
+  // Diameter scaling relative to stock 55mm reference
+  const dRatio = diameterMm / 55;
+  const diaThrust = Math.pow(dRatio, 1.35);
+  const diaCurrent = Math.pow(dRatio, 1.15);
+  const diaMass = Math.pow(dRatio, 1.55);
+  const diaDrag = Math.pow(dRatio, 0.70);
+
+  // Blade count scaling (2=baseline, 3=+9% thrust/+12% current/+32% mass, 4=+15%/+24%/+62%)
+  const bladeThrust = blades === 4 ? 1.15 : blades === 3 ? 1.09 : 1.0;
+  const bladeCurrent = blades === 4 ? 1.24 : blades === 3 ? 1.12 : 1.0;
+  const bladeMass = blades === 4 ? 1.62 : blades === 3 ? 1.32 : 1.0;
+  const bladeDrag = blades === 4 ? 1.16 : blades === 3 ? 1.08 : 1.0;
+  const bladeNoise = blades === 4 ? 1.1 : blades === 3 ? 0.6 : 0.0;
+
+  // Pitch scaling (12..32 deg, ref 22 deg): +1.6%/deg thrust, +2.2%/deg current, +0.28 dBA/deg
+  const dPitch = pitchDeg - 22;
+  const pitchThrust = 1 + 0.016 * dPitch;
+  const pitchCurrent = 1 + 0.022 * dPitch;
+  const pitchDrag = 1 + 0.008 * dPitch;
+  const pitchNoise = 0.28 * dPitch;
+
+  // Chord scaling (0.75..1.35, ref 1.00): +22%*(c-1) thrust, +26%*(c-1) current, +mass
+  const dChord = chordScale - 1.0;
+  const chordThrust = 1 + 0.22 * dChord;
+  const chordCurrent = 1 + 0.26 * dChord;
+  const chordMass = 1 + 0.55 * dChord;
+  const chordDrag = 1 + 0.18 * dChord;
+  const chordNoise = 1.6 * dChord;
+
+  // Profile scaling: low-noise scimitar serrated tip (-5.2 dBA, 0.94x current, 0.97x peak thrust, +0.08g/set @ 55mm)
+  const profileThrust = profile === 'low_noise' ? 0.97 : 1.0;
+  const profileCurrent = profile === 'low_noise' ? 0.94 : 1.0;
+  const profileDrag = profile === 'low_noise' ? 0.96 : 1.0;
+  const profileMass = profile === 'low_noise' ? 1.05 : 1.0;
+  const profileNoise = profile === 'low_noise' ? -5.2 : 0.0;
+
+  const thrustScale = diaThrust * bladeThrust * pitchThrust * chordThrust * profileThrust;
+  const currentScale = diaCurrent * bladeCurrent * pitchCurrent * chordCurrent * profileCurrent;
+  const dragScale = diaDrag * bladeDrag * pitchDrag * chordDrag * profileDrag;
+
+  // Stock 55mm 2-blade set mass = 4 * 0.40g = 1.60g
+  const massSetGrams =
+    Math.round(1.6 * diaMass * bladeMass * chordMass * profileMass * 1000) / 1000;
+  const massGramsEach = Math.round((massSetGrams / 4) * 1000) / 1000;
+
+  // Diameter frequency shift (-0.03 dBA/mm vs 55mm) + blade/pitch/chord/profile acoustics
+  const diaNoise = -0.03 * (diameterMm - 55);
+  const noiseDeltaDbA = Number(
+    (diaNoise + bladeNoise + pitchNoise + chordNoise + profileNoise).toFixed(2),
+  );
+
+  const bladeCostDelta = blades === 4 ? 35 : blades === 3 ? 20 : 0;
+  const profileCostDelta = profile === 'low_noise' ? 15 : 0;
+  const costThb = Math.max(
+    30,
+    Math.round(45 + (diameterMm - 55) + bladeCostDelta + profileCostDelta),
+  );
+
+  return {
+    diameterMm,
+    blades,
+    profile,
+    pitchDeg,
+    chordScale,
+    hubBoreMm,
+    thrustScale,
+    currentScale,
+    dragScale,
+    massSetGrams,
+    massGramsEach,
+    noiseDeltaDbA,
+    costThb,
+  };
 }
 
 export function getFilamentPreset(id: FilamentPresetId): FilamentPresetSpec {

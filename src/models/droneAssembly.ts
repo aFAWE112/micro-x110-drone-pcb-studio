@@ -9,12 +9,19 @@ import {
   type DerivedCadLayout,
   type GeneratedCadSuite,
 } from '../cad/manifoldParts';
+import { sanitizeCustomPropSpec } from '../cad/cadParams';
 import { getFilamentPreset, getMotorPreset, getPropPreset } from '../sim/componentCatalog';
-import type { SimConfig, SimState } from '../sim/types';
+import type { CustomPropSpec, SimConfig, SimState } from '../sim/types';
 import { create3DPrintBumpTexture } from '../textures/proceduralTextures';
 import { buildAllPrintedFrameParts } from './frameBuilder';
 import { buildModularPayloads, type PayloadMode } from './payloadsBuilder';
-import { buildMotors, buildPropellers, MOTOR_LAYOUT, type PropSpinnerEntry } from './motorsAndProps';
+import {
+  buildMotors,
+  buildPropellers,
+  MOTOR_LAYOUT,
+  rebuildPropellerSpinnerMeshes,
+  type PropSpinnerEntry,
+} from './motorsAndProps';
 import {
   buildPerfboardDriver,
   buildESP32Board,
@@ -85,6 +92,10 @@ export class DroneAssembly {
   motorUnits: THREE.Group[];
   propsGroup: THREE.Group;
   propSpinners: PropSpinnerEntry[];
+  propMaterials: THREE.MeshPhysicalMaterial[];
+  activePropSpec: CustomPropSpec;
+  _cadPropSpec: CustomPropSpec;
+  activePropScale: number;
   blurDiscs: THREE.Mesh[];
   thrustRings: THREE.Mesh[];
   rotationOverlay: THREE.Group;
@@ -211,9 +222,15 @@ export class DroneAssembly {
     this.motorsGroup = motorsRoot;
     this.motorUnits = motorUnits;
 
-    const { propsRoot, propSpinners, blurDiscs, thrustRings, rotationOverlay } = buildPropellers();
+    this._cadPropSpec = sanitizeCustomPropSpec(suite.layout.propSpec);
+    this.activePropSpec = { ...this._cadPropSpec };
+    this.activePropScale = THREE.MathUtils.clamp(this.activePropSpec.diameterMm / 55.0, 0.72, 1.42);
+
+    const { propsRoot, propSpinners, blurDiscs, thrustRings, rotationOverlay, propMaterials } =
+      buildPropellers(this.activePropSpec);
     this.propsGroup = propsRoot;
     this.propSpinners = propSpinners;
+    this.propMaterials = propMaterials;
     this.blurDiscs = blurDiscs;
     this.thrustRings = thrustRings;
     this.rotationOverlay = rotationOverlay;
@@ -336,6 +353,18 @@ export class DroneAssembly {
   _registerMaterialsFromPartGroups(): void {
     this._clippableMats.clear();
     this._clippableMats.add(this.cadEdgeMat);
+    for (const pm of this.propMaterials) {
+      this._clippableMats.add(pm);
+      if (!pm.transparent) pm.side = THREE.DoubleSide;
+      if (!this._materialCache.has(pm)) {
+        this._materialCache.set(pm, {
+          transparent: pm.transparent,
+          opacity: pm.opacity,
+          emissiveHex: pm.emissive ? pm.emissive.getHex() : 0,
+          emissiveIntensity: typeof pm.emissiveIntensity === 'number' ? pm.emissiveIntensity : 0,
+        });
+      }
+    }
     for (const grp of Object.values(this.partGroups)) {
       grp.traverse((obj) => {
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments) {
@@ -420,28 +449,20 @@ export class DroneAssembly {
       }
     });
 
-    // 2. Reposition & scale propellers + motion blur discs + rotation arrows to custom wheelbase & propDiameterMm!
-    const propScale = THREE.MathUtils.clamp(L.propDiameterMm / 55.0, 0.72, 1.42);
-    this.propSpinners.forEach(({ mountGroup, blades2Group, blades3Group }, idx) => {
+    // 2. Reposition propellers + motion blur discs + rotation arrows to custom wheelbase & propSpec!
+    this.propSpinners.forEach(({ mountGroup }, idx) => {
       const cfg = MOTOR_LAYOUT[idx];
       const mx = Math.sign(cfg.x) * a;
       const mz = Math.sign(cfg.z) * a;
       const base = mountGroup.userData.basePos as THREE.Vector3;
       base.set(mx, L.propHubZ, mz);
       mountGroup.position.set(mx, L.propHubZ, mz);
-      blades2Group.scale.set(propScale, 1, propScale);
-      blades3Group.scale.set(propScale, 1, propScale);
-      if (this.blurDiscs[idx]) {
-        this.blurDiscs[idx].scale.set(propScale, 1, propScale);
-      }
-      if (this.thrustRings[idx]) {
-        this.thrustRings[idx].scale.set(propScale, propScale, 1);
-      }
       const arcGroup = this.rotationOverlay.children[idx];
       if (arcGroup) {
         arcGroup.position.set(mx, L.propHubZ + 6.0, mz);
       }
     });
+    this._rebuildPropellersInternal(this._cadPropSpec, false);
 
     // 3. Coaxial vertical offsets for electronics stack & LiPo battery bay!
     this._elecBaseY = {
@@ -560,6 +581,7 @@ export class DroneAssembly {
     this.partGroups.guards = this.guardsGroup;
 
     // 5. Re-register materials & restore EVERY user visibility/selection/clipping state cleanly!
+    this._cadPropSpec = sanitizeCustomPropSpec(newSuite.layout.propSpec);
     this._registerMaterialsFromPartGroups();
     this.activeWheelbaseScale = 1.0;
     this._syncMotorsPropsAndElectronicsToLayout();
@@ -617,9 +639,40 @@ export class DroneAssembly {
     apply(this.printBedFilamentMat);
   }
 
+  _rebuildPropellersInternal(spec: Partial<CustomPropSpec>, updateCadSpec: boolean): void {
+    const clean = rebuildPropellerSpinnerMeshes(this.propSpinners, spec, {
+      blurDiscs: this.blurDiscs,
+      thrustRings: this.thrustRings,
+    });
+    this.activePropSpec = clean;
+    if (updateCadSpec) {
+      this._cadPropSpec = { ...clean };
+    }
+    this.activePropScale = THREE.MathUtils.clamp(clean.diameterMm / 55.0, 0.72, 1.42);
+
+    // Ensure shared prop & low-noise tip-stripe materials stay synced with clipping & selection/X-ray caches
+    const planes = this._activeClippingPlane ? [this._activeClippingPlane] : [];
+    for (const pm of this.propMaterials) {
+      this._clippableMats.add(pm);
+      pm.clippingPlanes = planes;
+      pm.needsUpdate = true;
+    }
+    if (this.selectedPart || this.isolateMode || this.wiringHighlight) {
+      this._refreshVisualStates();
+    }
+  }
+
+  /**
+   * Instantly rebuilds all 4 3D propeller blade meshes (< 5ms) for any custom propeller specification
+   * (Standard vs Stealth Low-Noise Scimitar, 2/3/4 blades, diameter, pitch, chord, hub bore)
+   * without triggering a full frame Manifold WASM rebuild, disposing old blade BufferGeometries cleanly.
+   */
+  rebuildPropellersForSpec(spec: CustomPropSpec): void {
+    this._rebuildPropellersInternal(spec, true);
+  }
+
   _applyCadHardwareVisuals(applyColor: boolean): void {
     const motor = getMotorPreset(this.cadHardware.motorId);
-    const prop = getPropPreset(this.cadHardware.propId);
     const filament = getFilamentPreset(this.cadHardware.filamentId);
     const isBrushless =
       Boolean(motor.isBrushless) || this.suite.params.motorMountType === 'brushless';
@@ -631,10 +684,7 @@ export class DroneAssembly {
       }
     });
 
-    this.propSpinners.forEach(({ blades2Group, blades3Group }) => {
-      blades2Group.visible = prop.blades === 2;
-      blades3Group.visible = prop.blades === 3;
-    });
+    this._rebuildPropellersInternal(this._cadPropSpec, false);
 
     const isNonStockFilament = this.cadHardware.filamentId !== 'hyper_pla';
     const swatchCfg =
@@ -675,21 +725,31 @@ export class DroneAssembly {
   }
 
   /**
-   * Previews active CAD hardware selections (2/3-blade propeller, brushless bell, filament finish)
+   * Previews active CAD hardware selections (propeller preset, brushless bell, filament finish)
    * inside CAD 3D Mode without clobbering the chosen CAD swatch color unless `applyColor` is true.
    */
   applyCadHardwarePreview(hw: CadHardwareParams, applyColor = false): void {
+    const prevPropId = this.cadHardware.propId;
     this.cadHardware = sanitizeCadHardware(hw);
     if (applyColor) {
       this._cadFilamentColorSynced = this.cadHardware.filamentId !== 'hyper_pla';
+    }
+    if (this.cadHardware.propId !== prevPropId) {
+      const prop = getPropPreset(this.cadHardware.propId);
+      this._cadPropSpec = sanitizeCustomPropSpec({
+        ...this._cadPropSpec,
+        profile: prop.profile,
+        blades: prop.blades,
+        diameterMm: prop.diameterMm,
+      });
     }
     this._applyCadHardwareVisuals(applyColor);
   }
 
   /**
-   * Morphs the 3D drone assembly live to match Parametric Component Workbench settings:
-   * 3D filament material, 2/3-blade propeller & diameter scaling, motor size/brushless bell,
-   * wheelbase arm expansion (95..140mm), and Part 5A FPV camera tilt angle (0°..30°).
+   * Morphs the 3D drone assembly live to match Parametric Component Workbench / CAD Build settings:
+   * 3D filament material, Standard vs Low-Noise 2/3/4-blade custom propeller geometry, motor size/brushless bell,
+   * wheelbase arm expansion (90..160mm), and Part 5A FPV camera tilt angle (0°..30°).
    */
   applyComponentCustomization(cfg: SimConfig): void {
     const filament = getFilamentPreset(cfg.filamentId);
@@ -704,7 +764,16 @@ export class DroneAssembly {
     const heightScale = THREE.MathUtils.clamp(motor.canHeightMm / 20.0, 0.45, 1.3);
 
     const prop = getPropPreset(cfg.propId);
-    const propScale = THREE.MathUtils.clamp(prop.diameterMm / 55.0, 0.72, 1.35);
+    const simPropSpec: CustomPropSpec = cfg.customProp
+      ? sanitizeCustomPropSpec(cfg.customProp)
+      : sanitizeCustomPropSpec({
+          profile: prop.profile,
+          blades: prop.blades,
+          diameterMm: prop.diameterMm,
+          pitchDeg: 22,
+          chordScale: 1.0,
+          hubBoreMm: 1.0,
+        });
 
     const baseWb = this.suite.layout.wheelbaseMm || 110.0;
     const wbScale = THREE.MathUtils.clamp((cfg.wheelbaseMm || baseWb) / baseWb, 0.72, 1.48);
@@ -733,17 +802,11 @@ export class DroneAssembly {
       }
     });
 
-    this.propSpinners.forEach(({ mountGroup, blades2Group, blades3Group }, idx) => {
+    this.propSpinners.forEach(({ mountGroup }) => {
       const base = mountGroup.userData.basePos as THREE.Vector3;
       mountGroup.position.set(base.x * wbScale, base.y, base.z * wbScale);
-      blades2Group.visible = prop.blades === 2;
-      blades3Group.visible = prop.blades === 3;
-      blades2Group.scale.set(propScale, 1, propScale);
-      blades3Group.scale.set(propScale, 1, propScale);
-      if (this.blurDiscs[idx]) {
-        this.blurDiscs[idx].scale.set(propScale, 1, propScale);
-      }
     });
+    this._rebuildPropellersInternal(simPropSpec, false);
 
     this.camUnit.rotation.x = THREE.MathUtils.degToRad(
       THREE.MathUtils.clamp(cfg.fpvCameraTiltDeg ?? 12, 0, 35)
@@ -993,7 +1056,7 @@ export class DroneAssembly {
       if (mOut > 0.2 && e < 0.05) {
         const phase = (this._time * (2.4 + mOut * 2.5) + idx * 0.37) % 1.0;
         wash.position.y = -3.0 - phase * 22.0;
-        const s = 0.72 + phase * 0.42;
+        const s = (0.72 + phase * 0.42) * this.activePropScale;
         wash.scale.set(s, s, 1);
         (wash.material as THREE.MeshBasicMaterial).opacity = (1.0 - phase) * mOut * 0.26;
       } else {
@@ -1089,7 +1152,7 @@ export class DroneAssembly {
       if (mOut > 0.18) {
         const phase = (this._time * (2.4 + mOut * 2.6) + idx * 0.37) % 1.0;
         wash.position.y = -3.0 - phase * 22.0;
-        const s = 0.72 + phase * 0.42;
+        const s = (0.72 + phase * 0.42) * this.activePropScale;
         wash.scale.set(s, s, 1);
         (wash.material as THREE.MeshBasicMaterial).opacity = (1.0 - phase) * mOut * 0.28;
       } else {
@@ -1151,6 +1214,6 @@ export class DroneAssembly {
   }
 
   exportSTL(mode = 'plate'): string {
-    return exportManifoldCadFile(this.suite, mode);
+    return exportManifoldCadFile(this.suite, mode, this.activePropSpec);
   }
 }

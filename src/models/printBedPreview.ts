@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import type { Manifold } from 'manifold-3d';
 import {
   CAD_LAYOUT,
+  buildCustomPropSetSolid,
   buildNamedPlateObjects11,
   isDefaultCadParams,
+  sanitizeCustomPropSpec,
+  type CustomPropSpec,
   type GeneratedCadSuite,
 } from '../cad/manifoldParts';
 import {
@@ -228,8 +231,28 @@ export function buildPrintBedScene(
 /**
  * Exports 100% Watertight Manifold Binary .STL or Lossless Centered Multi-Object .3MF directly from the browser!
  * Automatically tags custom filenames when the user has modified CAD structural parameters.
+ * Supports `mode === 'propellers'` for on-demand 4-propeller (2×CW + 2×CCW) custom watertight STL export.
  */
-export function exportManifoldCadFile(suite: GeneratedCadSuite, mode = 'plate'): string {
+export function exportManifoldCadFile(
+  suite: GeneratedCadSuite,
+  mode = 'plate',
+  propSpecOverride?: CustomPropSpec
+): string {
+  if (mode === 'propellers') {
+    const spec = sanitizeCustomPropSpec(propSpecOverride ?? suite.layout.propSpec);
+    const profileTag = spec.profile === 'low_noise' ? 'LowNoise' : 'Standard';
+    const filename = `MICRO-X110_Propellers_${Math.round(spec.diameterMm)}mm_${spec.blades}B_${profileTag}.stl`;
+    const header = `MICRO-X110 Propellers 4x ${Math.round(spec.diameterMm)}mm ${spec.blades}B ${profileTag} P${Math.round(spec.pitchDeg)} Bore${spec.hubBoreMm}mm`;
+    const propSetSolid = buildCustomPropSetSolid(suite.wasm, suite.layout, spec);
+    try {
+      const stlBytes = manifoldToBinarySTL(propSetSolid, header);
+      triggerBrowserDownload(stlBytes, filename);
+      return filename;
+    } finally {
+      propSetSolid.delete();
+    }
+  }
+
   const isCustom = !isDefaultCadParams(suite.params);
   const tag = isCustom
     ? `_Custom_${Math.round(suite.params.wheelbaseMm)}mm${suite.params.motorMountType === 'brushless' ? '_BL' : ''}`

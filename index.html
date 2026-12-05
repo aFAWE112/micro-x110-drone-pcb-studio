@@ -231,7 +231,7 @@
               </button>
               <button class="cad-preset-btn" data-cad-preset="brushless_ld19">
                 <strong>Brushless LD19</strong>
-                <span>125mm • 1103 BL • 55×3B</span>
+                <span>125mm • 1103 BL • 60×3B 🔇</span>
               </button>
               <button class="cad-preset-btn" data-cad-preset="whoop_95_716">
                 <strong>Whoop 95</strong>
@@ -239,12 +239,12 @@
               </button>
               <button class="cad-preset-btn" data-cad-preset="longrange_140">
                 <strong>Long-Range 140</strong>
-                <span>140mm • 1020 • 65×2B</span>
+                <span>140mm • 1020 • 65×2B 🔇</span>
               </button>
             </div>
           </section>
 
-          <!-- Live Flight Performance Preview Card (6-DOF Physics) -->
+          <!-- Live Flight Performance Preview Card (6-DOF Physics + Acoustics) -->
           <section class="control-block cad-block cad-perf-card" id="cad-perf-summary">
             <div class="block-head">
               <span>📊 สมรรถนะบินจริง (Live Physics)</span>
@@ -258,23 +258,101 @@
               </div>
               <div class="sim-sum-item">
                 <span>คันเร่งลอยตัว</span>
-                <strong id="cad-perf-hover">49%</strong>
+                <strong id="cad-perf-hover">62% คันเร่ง</strong>
               </div>
               <div class="sim-sum-item">
                 <span>เวลาบินโดยประมาณ</span>
-                <strong id="cad-perf-flight">~6.2 นาที</strong>
+                <strong id="cad-perf-flight">~7.5 นาที</strong>
               </div>
               <div class="sim-sum-item">
                 <span>งบประเมินรวม</span>
                 <strong id="cad-perf-cost">฿375</strong>
               </div>
+              <div class="sim-sum-item cad-noise-item" id="cad-noise-card">
+                <span>เสียง (1m)</span>
+                <strong id="cad-sum-noise">67.0 dBA (ปกติ)</strong>
+              </div>
+            </div>
+          </section>
+
+          <!-- DEDICATED PROPELLER STUDIO (Standard vs Stealth Low-Noise, 2/3/4 Blades, Pitch, Chord, Bore) -->
+          <section class="control-block cad-block cad-prop-studio" id="cad-prop-studio">
+            <div class="block-head">
+              <span>🌀 ปรับแต่งใบพัด (Propeller Studio)</span>
+              <span id="cad-prop-live-badge" class="cad-part-tag">55mm • 2B Std</span>
+            </div>
+
+            <div class="segmented cad-prop-profile-seg" id="cad-prop-profile">
+              <button class="seg-btn active" data-prop-profile="standard">
+                <span class="prop-seg-title">มาตรฐาน</span>
+                <span class="prop-seg-sub">Standard</span>
+              </button>
+              <button class="seg-btn" data-prop-profile="low_noise">
+                <span class="prop-seg-title">🔇 เสียงเบา</span>
+                <span class="prop-seg-sub">Low-Noise</span>
+              </button>
+            </div>
+            <div id="cad-prop-profile-note" class="cad-prop-note">
+              ใบทรงมาตรฐาน: แรงดีดคม ตอบสนองคันเร่งไว เหมาะบินคล่องตัวทั่วไป
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-prop-select">พรีเซ็ตใบพัดด่วน (Quick Preset)</label>
+              </div>
+              <select id="cad-prop-select" class="sim-select"></select>
+            </div>
+
+            <div class="cad-prop-row-head">
+              <span class="cad-sub-divider">จำนวนใบพัด (Blade Count)</span>
+              <span id="cad-val-prop-blades" class="mono-val">2 แฉก</span>
+            </div>
+            <div class="cad-chip-row" id="cad-prop-blades">
+              <button class="cad-mini-chip active" data-prop-blades="2">2 แฉก</button>
+              <button class="cad-mini-chip" data-prop-blades="3">3 แฉก</button>
+              <button class="cad-mini-chip" data-prop-blades="4">4 แฉก</button>
+            </div>
+
+            <div class="slider-item">
+              <div class="slider-meta">
+                <label for="cad-prop-dia">เส้นผ่านศูนย์กลาง (Prop Ø • ซิงก์การ์ด)</label>
+                <span id="cad-val-prop-dia" class="mono-val">55.0 mm</span>
+              </div>
+              <input id="cad-prop-dia" type="range" min="40" max="76" step="1" value="55" />
+            </div>
+
+            <div class="cad-grid-2">
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-prop-pitch">มุมบิด (Pitch)</label>
+                  <span id="cad-val-prop-pitch" class="mono-val">22°</span>
+                </div>
+                <input id="cad-prop-pitch" type="range" min="12" max="32" step="1" value="22" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-meta">
+                  <label for="cad-prop-chord">กว้างใบ (Chord)</label>
+                  <span id="cad-val-prop-chord" class="mono-val">100%</span>
+                </div>
+                <input id="cad-prop-chord" type="range" min="75" max="135" step="5" value="100" />
+              </div>
+            </div>
+
+            <div class="cad-prop-row-head">
+              <span class="cad-sub-divider">รูแกนมอเตอร์ (Shaft Bore)</span>
+              <span id="cad-val-prop-bore" class="mono-val">Ø1.0mm</span>
+            </div>
+            <div class="cad-chip-row cad-bore-chips" id="cad-prop-bore">
+              <button class="cad-mini-chip" data-prop-bore="0.8"><strong>0.8mm</strong><span>716</span></button>
+              <button class="cad-mini-chip active" data-prop-bore="1.0"><strong>1.0mm</strong><span>8520/1020</span></button>
+              <button class="cad-mini-chip" data-prop-bore="1.5"><strong>1.5mm</strong><span>Brushless</span></button>
             </div>
           </section>
 
           <!-- PROPULSION, BATTERY & 3D PRINT FILAMENT MATERIAL -->
           <section class="control-block cad-block" id="cad-propulsion-section">
             <div class="block-head">
-              <span>⚡ ชุดขับเคลื่อน แบตเตอรี่ &amp; วัสดุ</span>
+              <span>⚡ มอเตอร์ แบตเตอรี่ &amp; วัสดุพิมพ์</span>
               <span class="cad-part-tag">Propulsion</span>
             </div>
 
@@ -292,13 +370,6 @@
                 <span id="cad-val-thrust-trim" class="mono-val">100%</span>
               </div>
               <input id="cad-thrust-trim" type="range" min="70" max="140" step="2" value="100" />
-            </div>
-
-            <div class="slider-item">
-              <div class="slider-meta">
-                <label for="cad-prop-select">ใบพัด 2/3 แฉก (Propeller)</label>
-              </div>
-              <select id="cad-prop-select" class="sim-select"></select>
             </div>
 
             <div class="slider-item">
@@ -497,13 +568,7 @@
               <span>Part 4 • การ์ดกันใบพัด 360°</span>
               <span class="cad-part-tag">PropGuards</span>
             </div>
-            <div class="slider-item">
-              <div class="slider-meta">
-                <label for="cad-prop-dia">ขนาดใบพัด (Prop Ø)</label>
-                <span id="cad-val-prop-dia" class="mono-val">55.0 mm</span>
-              </div>
-              <input id="cad-prop-dia" type="range" min="40" max="76" step="1" value="55" />
-            </div>
+            <div id="cad-guard-prop-sync" class="cad-micro-note">ซิงก์อัตโนมัติกับใบพัด Ø55.0mm (วงใน Ø59.0mm • ปรับขนาดใบได้ใน Propeller Studio)</div>
             <div class="cad-grid-2">
               <div class="slider-item">
                 <div class="slider-meta">
@@ -692,7 +757,7 @@
             <div class="sim-cad-spec-grid">
               <div class="sim-sum-item">
                 <span>ฐานล้อ &amp; ใบพัด</span>
-                <strong id="sim-cad-spec-frame">110mm • 55×2B</strong>
+                <strong id="sim-cad-spec-frame">110mm • 55×2B Std</strong>
               </div>
               <div class="sim-sum-item">
                 <span>มอเตอร์ &amp; วัสดุพิมพ์</span>
@@ -704,7 +769,11 @@
               </div>
               <div class="sim-sum-item">
                 <span>น้ำหนัก / TWR / บิน</span>
-                <strong id="sim-cad-spec-perf">64.7g • 1.92:1 • ~6.2m</strong>
+                <strong id="sim-cad-spec-perf">64.7g • 1.92:1 • ~7.5m</strong>
+              </div>
+              <div class="sim-sum-item sim-cad-noise-item" id="sim-cad-noise-row">
+                <span>ใบพัด &amp; เสียง</span>
+                <strong id="sim-cad-spec-noise">Standard • 22° • 67.0 dBA</strong>
               </div>
             </div>
             <button id="sim-btn-back-to-cad" class="btn btn-cad-custom sim-back-cad-btn" title="กลับไปยังโหมด CAD 3D เพื่อปรับโครงสร้าง มอเตอร์ ใบพัด วัสดุ หรือแบตเตอรี่">
@@ -917,7 +986,7 @@
             </div>
           </div>
 
-          <div id="sim-read-endurance" class="sim-endurance-strip">Hover 49% • บิน ~6.2 นาที • 8520 + 55×2B</div>
+          <div id="sim-read-endurance" class="sim-endurance-strip">Hover 62% • ~7.5m • 8520 + 55×2B</div>
 
           <div class="sim-motor-telemetry">
             <div class="sim-m-row">
@@ -1381,6 +1450,14 @@
               <span id="stl-meta-guards">ซุ้มโค้ง Gothic 12 ซุ้ม • 6.4g • 12,496 Tris</span>
             </button>
           </div>
+
+          <button class="stl-card primary stl-prop-accent" data-stl="propellers" style="margin-top:2px;">
+            <div>
+              <strong>🌀 Export ใบพัดที่ปรับแต่ง .STL (Custom Propellers Set — 4 ใบ)</strong>
+              <span id="stl-meta-propellers">4 ใบ (2×CW + 2×CCW) • 55mm • 2 แฉก • Standard • Pitch 22° • Chord 100% • แกน Ø1.0mm</span>
+            </div>
+            <span id="stl-badge-propellers" class="stl-badge green-bg">4× .STL</span>
+          </button>
 
           <button class="stl-card primary stl-secondary-accent" data-stl="payloadKit" style="margin-top:2px;">
             <div>
