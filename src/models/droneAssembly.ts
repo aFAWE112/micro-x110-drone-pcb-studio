@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { FILAMENT_COLORS } from '../data/partsData';
-import { CAD_LAYOUT, type GeneratedCadSuite } from '../cad/manifoldParts';
+import {
+  disposeCadSuite,
+  type CadDesignParams,
+  type DerivedCadLayout,
+  type GeneratedCadSuite,
+} from '../cad/manifoldParts';
 import { getFilamentPreset, getMotorPreset, getPropPreset } from '../sim/componentCatalog';
 import type { SimConfig, SimState } from '../sim/types';
 import { create3DPrintBumpTexture } from '../textures/proceduralTextures';
@@ -87,6 +92,16 @@ export class DroneAssembly {
   partGroups: Record<string, THREE.Group>;
   _materialCache: Map<THREE.Material, CachedMatState>;
   _clippableMats: Set<THREE.Material>;
+  _activeClippingPlane: THREE.Plane | null;
+  _elecBaseY: {
+    perfboard: number;
+    esp32: number;
+    mpu6050: number;
+    vl53l0x: number;
+    battery: number;
+    wiring: number;
+  };
+  dimensionsEnabled: boolean;
   explodeFactor: number;
   targetExplode: number;
   selectedPart: string | null;
@@ -197,9 +212,9 @@ export class DroneAssembly {
     this.wiringGroup = wiringGroup;
     this.wiringMats = highlightableMats;
 
-    this.dimensionOverlay = buildDimensionOverlay();
+    this.dimensionOverlay = buildDimensionOverlay(suite.layout);
 
-    // Virtual 3D Print Bed Layout (supports toggling 7-part Core Plate vs Full 10-part .3MF Kit!)
+    // Virtual 3D Print Bed Layout (supports toggling 7-part Core Plate vs Full 11-part .3MF Kit!)
     this.printBedGroup = buildPrintBedScene(suite, this.printBedFilamentMat, { includePayloads: false });
     this.root.add(this.printBedGroup);
 
@@ -221,7 +236,7 @@ export class DroneAssembly {
     this.sectionPlaneHelper.visible = false;
     this.root.add(this.sectionPlaneHelper);
 
-    this.guideLines = this._buildExplodeGuideLines();
+    this.guideLines = this._buildExplodeGuideLines(suite.layout);
     this.guideLines.visible = false;
 
     this.flightGroup.add(
@@ -268,7 +283,49 @@ export class DroneAssembly {
     // Enable DoubleSide on solid parts, cache original material states for X-Ray Isolate, and collect clippable drone materials
     this._materialCache = new Map();
     this._clippableMats = new Set<THREE.Material>([this.cadEdgeMat]);
+    this._activeClippingPlane = null;
+    this._elecBaseY = { perfboard: 0, esp32: 0, mpu6050: 0, vl53l0x: 0, battery: 0, wiring: 0 };
+    this._registerMaterialsFromPartGroups();
 
+    this.dimensionsEnabled = false;
+    this.explodeFactor = 0;
+    this.targetExplode = 0;
+    this.selectedPart = null;
+    this.isolateMode = false;
+    this.wiringHighlight = false;
+    this.cadEdgesEnabled = false;
+    this.guardsEnabled = true;
+    this.canopyEnabled = true;
+    this.ledsEnabled = true;
+    this.tofEnabled = false;
+    this.printBedMode = false;
+    this.printBedShowPayloads = false;
+
+    this.motorOutputs = [0, 0, 0, 0];
+    this._time = 0;
+
+    this._syncMotorsPropsAndElectronicsToLayout();
+  }
+
+  get cadParams(): CadDesignParams {
+    return this.suite.params;
+  }
+
+  get cadLayout(): DerivedCadLayout {
+    return this.suite.layout;
+  }
+
+  _getFilamentMat(partId: string): THREE.Material {
+    const mat = this.partFilamentMats.get(partId);
+    if (mat) return mat;
+    const base = this.printBedFilamentMat.clone();
+    this.partFilamentMats.set(partId, base);
+    return base;
+  }
+
+  _registerMaterialsFromPartGroups(): void {
+    this._clippableMats.clear();
+    this._clippableMats.add(this.cadEdgeMat);
     for (const grp of Object.values(this.partGroups)) {
       grp.traverse((obj) => {
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments) {
@@ -291,25 +348,221 @@ export class DroneAssembly {
         }
       });
     }
-
-    this.explodeFactor = 0;
-    this.targetExplode = 0;
-    this.selectedPart = null;
-    this.isolateMode = false;
-    this.wiringHighlight = false;
-    this.cadEdgesEnabled = false;
-    this.guardsEnabled = true;
-    this.canopyEnabled = true;
-    this.ledsEnabled = true;
-    this.tofEnabled = false;
-    this.printBedMode = false;
-    this.printBedShowPayloads = false;
-
-    this.motorOutputs = [0, 0, 0, 0];
-    this._time = 0;
   }
 
-  _buildExplodeGuideLines(): THREE.Group {
+  _disposeObject3D(obj: THREE.Object3D, protectedMats: Set<THREE.Material>): void {
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
+    obj.traverse((child) => {
+      if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.LineSegments || child instanceof THREE.Sprite) {
+        const g = (child as THREE.Mesh).geometry;
+        if (g && !disposedGeos.has(g)) {
+          disposedGeos.add(g);
+          g.dispose();
+        }
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const m of mats) {
+          if (!m || protectedMats.has(m) || disposedMats.has(m)) continue;
+          disposedMats.add(m);
+          this._materialCache.delete(m);
+          const withMap = m as THREE.MeshStandardMaterial & { map?: THREE.Texture | null };
+          if (withMap.map) withMap.map.dispose();
+          m.dispose();
+        }
+      }
+    });
+  }
+
+  _syncMotorsPropsAndElectronicsToLayout(): void {
+    const L = this.suite.layout;
+    const p = L.params;
+    const isBrushless = p.motorMountType === 'brushless';
+    const a = L.armHalfSpanMm;
+
+    // 1. Reposition & size all 4 motors to match custom wheelbase, bore Ø / brushless BCD, and pod Z-stack!
+    const canMidY = (L.motorCanBottomZ + L.motorCanTopZ) / 2;
+    const diaScale = isBrushless
+      ? (p.brushlessBcdMm >= 12 ? 1.56 : 1.28)
+      : THREE.MathUtils.clamp((p.motorBoreDiaMm - 0.1) / 8.5, 0.72, 1.38);
+    const heightScale = isBrushless ? 0.38 : 1.0;
+
+    this.motorUnits.forEach((unit, idx) => {
+      const cfg = MOTOR_LAYOUT[idx];
+      const mx = Math.sign(cfg.x) * a;
+      const mz = Math.sign(cfg.z) * a;
+      const base = unit.userData.basePos as THREE.Vector3;
+      base.set(mx, 0, mz);
+      unit.position.set(mx, 0, mz);
+
+      const bodyGroup = unit.userData.bodyGroup as THREE.Group | undefined;
+      if (bodyGroup) {
+        bodyGroup.position.y = canMidY;
+        bodyGroup.scale.set(diaScale, heightScale, diaScale);
+      }
+      const shaft = unit.userData.shaft as THREE.Mesh | undefined;
+      if (shaft) {
+        shaft.position.y = L.motorCanTopZ + (isBrushless ? 0.8 : 2.7);
+        shaft.scale.set(1, isBrushless ? 0.52 : 1.0, 1);
+      }
+      const brushlessRing = unit.userData.brushlessRing as THREE.Group | undefined;
+      if (brushlessRing) {
+        brushlessRing.visible = isBrushless;
+      }
+    });
+
+    // 2. Reposition & scale propellers + motion blur discs + rotation arrows to custom wheelbase & propDiameterMm!
+    const propScale = THREE.MathUtils.clamp(L.propDiameterMm / 55.0, 0.72, 1.42);
+    this.propSpinners.forEach(({ mountGroup, blades2Group, blades3Group }, idx) => {
+      const cfg = MOTOR_LAYOUT[idx];
+      const mx = Math.sign(cfg.x) * a;
+      const mz = Math.sign(cfg.z) * a;
+      const base = mountGroup.userData.basePos as THREE.Vector3;
+      base.set(mx, L.propHubZ, mz);
+      mountGroup.position.set(mx, L.propHubZ, mz);
+      blades2Group.scale.set(propScale, 1, propScale);
+      blades3Group.scale.set(propScale, 1, propScale);
+      if (this.blurDiscs[idx]) {
+        this.blurDiscs[idx].scale.set(propScale, 1, propScale);
+      }
+      if (this.thrustRings[idx]) {
+        this.thrustRings[idx].scale.set(propScale, propScale, 1);
+      }
+      const arcGroup = this.rotationOverlay.children[idx];
+      if (arcGroup) {
+        arcGroup.position.set(mx, L.propHubZ + 6.0, mz);
+      }
+    });
+
+    // 3. Coaxial vertical offsets for electronics stack & LiPo battery bay!
+    this._elecBaseY = {
+      perfboard: L.zShiftStackMm,
+      esp32: L.zShiftStackMm,
+      mpu6050: L.zShiftStackMm,
+      vl53l0x: Number((L.framePlateTopZ - 15.9).toFixed(3)),
+      battery: Number((L.lipoCavity.recommendedCenterZ - 6.75).toFixed(3)),
+      wiring: L.zShiftStackMm,
+    };
+
+    // Scale LiPo battery visual slightly if user narrows/widens bay beyond stock 26.6×40mm
+    const batScaleX = THREE.MathUtils.clamp((p.batteryBayWidthMm - 1.6) / 25.0, 0.68, 1.28);
+    const batScaleZ = THREE.MathUtils.clamp((p.batteryBayLengthMm - 3.0) / 37.0, 0.68, 1.32);
+    this.batteryGroup.scale.set(batScaleX, 1, batScaleZ);
+
+    // Hide VL53L0X sensor cleanly if front prow was turned OFF
+    this.vl53l0xGroup.visible = this.tofEnabled && p.includeVl53l0xProw;
+
+    // Sync Part 5A FPV Camera preview tilt angle
+    this.camUnit.rotation.x = THREE.MathUtils.degToRad(p.camTiltDeg);
+  }
+
+  /**
+   * Hot-swaps the entire 3D CAD assembly, feature edges, dimension callouts, and Virtual Print Bed
+   * from a newly synthesized Parametric Manifold `GeneratedCadSuite` with ZERO WASM or GPU memory leaks!
+   */
+  rebuildFromCadSuite(newSuite: GeneratedCadSuite): void {
+    const oldSuite = this.suite;
+    this.suite = newSuite;
+
+    // 1. Collect shared materials that must survive the hot-swap
+    const protectedMats = new Set<THREE.Material>([
+      this.printBedFilamentMat,
+      this.cadEdgeMat,
+      ...this.partFilamentMats.values(),
+    ]);
+
+    // 2. Remove & dispose old printed groups, overlays, and print bed
+    const oldFlightObjs = [
+      this.frameGroup,
+      this.skidCradleGroup,
+      this.canopyGroup,
+      this.guardsGroup,
+      this.camPayloadGroup,
+      this.lidarPayloadGroup,
+      this.deckPayloadGroup,
+      this.omniLidarPayloadGroup,
+      this.dimensionOverlay,
+      this.guideLines,
+    ];
+    for (const obj of oldFlightObjs) {
+      this.flightGroup.remove(obj);
+      this._disposeObject3D(obj, protectedMats);
+    }
+    this.root.remove(this.printBedGroup);
+    this._disposeObject3D(this.printBedGroup, protectedMats);
+
+    // 3. Free old custom WASM solids (safe no-op if oldSuite is the cached stock default!)
+    if (oldSuite !== newSuite) {
+      disposeCadSuite(oldSuite);
+    }
+
+    // 4. Rebuild all 3D printed parts, payloads, dimensions, explode guide lines, and print bed
+    const getFilamentMat = (partId: string) => this._getFilamentMat(partId);
+    const printed = buildAllPrintedFrameParts(newSuite, getFilamentMat, this.cadEdgeMat);
+    this.frameGroup = printed.frameGroup;
+    this.skidCradleGroup = printed.skidCradleGroup;
+    this.canopyGroup = printed.canopyGroup;
+    this.coaxMesh = printed.coaxMesh;
+    this.guardsGroup = printed.guardsGroup;
+    this.frontLedMat = printed.frontLedMat;
+    this.rearLedMat = printed.rearLedMat;
+    this.cadEdgeOverlays = [...printed.allEdgeOverlays];
+
+    const payloads = buildModularPayloads(newSuite, getFilamentMat, this.cadEdgeMat);
+    this.camPayloadGroup = payloads.camPayloadGroup;
+    this.camUnit = payloads.camUnit;
+    this.lidarPayloadGroup = payloads.lidarPayloadGroup;
+    this.deckPayloadGroup = payloads.deckPayloadGroup;
+    this.omniLidarPayloadGroup = payloads.omniLidarPayloadGroup;
+    this.omniLidarRotor = payloads.omniLidarRotor;
+    this.omniCadScanHalo = payloads.omniCadScanHalo;
+    this.cadEdgeOverlays.push(...payloads.edgeOverlays);
+
+    this.dimensionOverlay = buildDimensionOverlay(newSuite.layout);
+    this.guideLines = this._buildExplodeGuideLines(newSuite.layout);
+    this.printBedGroup = buildPrintBedScene(newSuite, this.printBedFilamentMat, {
+      includePayloads: this.printBedShowPayloads,
+    });
+    this.root.add(this.printBedGroup);
+
+    this.flightGroup.add(
+      this.frameGroup,
+      this.skidCradleGroup,
+      this.canopyGroup,
+      this.camPayloadGroup,
+      this.lidarPayloadGroup,
+      this.deckPayloadGroup,
+      this.omniLidarPayloadGroup,
+      this.guardsGroup,
+      this.dimensionOverlay,
+      this.guideLines
+    );
+
+    this.partGroups.frame = this.frameGroup;
+    this.partGroups.skidCradle = this.skidCradleGroup;
+    this.partGroups.canopy = this.canopyGroup;
+    this.partGroups.camPod = this.camPayloadGroup;
+    this.partGroups.lidarPod = this.lidarPayloadGroup;
+    this.partGroups.universalDeck = this.deckPayloadGroup;
+    this.partGroups.omniLidarPod = this.omniLidarPayloadGroup;
+    this.partGroups.guards = this.guardsGroup;
+
+    // 5. Re-register materials & restore EVERY user visibility/selection/clipping state cleanly!
+    this._registerMaterialsFromPartGroups();
+    this.activeWheelbaseScale = 1.0;
+    this._syncMotorsPropsAndElectronicsToLayout();
+
+    this.setGuardsVisible(this.guardsEnabled);
+    this.setCanopyVisible(this.canopyEnabled);
+    this.setPayloadMode(this.payloadMode);
+    this.setCadEdgesVisible(this.cadEdgesEnabled);
+    this.setDimensionsVisible(this.dimensionsEnabled);
+    this.setPrintBedMode(this.printBedMode);
+    this.setPrintBedShowPayloads(this.printBedShowPayloads);
+    this.setLocalClippingPlane(this._activeClippingPlane);
+    this._refreshVisualStates();
+  }
+
+  _buildExplodeGuideLines(layout: DerivedCadLayout): THREE.Group {
     const group = new THREE.Group();
     const lineMat = new THREE.LineDashedMaterial({
       color: 0x38bdf8,
@@ -329,10 +582,13 @@ export class DroneAssembly {
       group.add(line);
     };
 
-    // Extended up to y=180 to cleanly span Part 5A/5B/5C/5D (LD19 turret) modular payloads when exploded!
-    addLine([0, -42, 0], [0, 180, 0]);
+    const a = layout.armHalfSpanMm;
+    const topGuideY = Math.max(180, layout.part5D.topZ + 115);
+    addLine([0, -42, 0], [0, topGuideY, 0]);
     for (const m of MOTOR_LAYOUT) {
-      addLine([m.x, -18, m.z], [m.x, 84, m.z]);
+      const mx = Math.sign(m.x) * a;
+      const mz = Math.sign(m.z) * a;
+      addLine([mx, -18, mz], [mx, layout.propHubZ + 52, mz]);
     }
     return group;
   }
@@ -369,15 +625,16 @@ export class DroneAssembly {
     const prop = getPropPreset(cfg.propId);
     const propScale = THREE.MathUtils.clamp(prop.diameterMm / 55.0, 0.72, 1.35);
 
-    const wbScale = THREE.MathUtils.clamp((cfg.wheelbaseMm || 110) / 110.0, 0.84, 1.32);
+    const baseWb = this.suite.layout.wheelbaseMm || 110.0;
+    const wbScale = THREE.MathUtils.clamp((cfg.wheelbaseMm || baseWb) / baseWb, 0.72, 1.48);
     this.activeWheelbaseScale = wbScale;
 
     this.frameGroup.scale.set(wbScale, 1, wbScale);
 
-    // Slide each 360° prop guard radially along its 45° arm to match wheelbaseMm
-    const deltaRadiusMm = (wbScale - 1.0) * 55.0;
+    // Slide each 360° prop guard radially along its 45° arm to match Simulator wheelbase override
+    const deltaRadiusMm = (wbScale - 1.0) * this.suite.layout.armLengthMm;
     this.guardsGroup.children.forEach((podGuard, idx) => {
-      const deg = CAD_LAYOUT.armAnglesDeg[idx] ?? 45 + idx * 90;
+      const deg = this.suite.layout.armAnglesDeg[idx] ?? 45 + idx * 90;
       const rad = (deg * Math.PI) / 180;
       podGuard.position.set(Math.cos(rad) * deltaRadiusMm, 0, -Math.sin(rad) * deltaRadiusMm);
     });
@@ -424,6 +681,7 @@ export class DroneAssembly {
    * sectionPlaneHelper, dimension overlays, rotation arrows, and guide lines completely unclipped!).
    */
   setLocalClippingPlane(plane: THREE.Plane | null): void {
+    this._activeClippingPlane = plane;
     const planes = plane ? [plane] : [];
     this._clippableMats.forEach((mat) => {
       mat.clippingPlanes = planes;
@@ -466,7 +724,7 @@ export class DroneAssembly {
 
   setTofVisible(visible: boolean): void {
     this.tofEnabled = visible;
-    this.vl53l0xGroup.visible = visible;
+    this.vl53l0xGroup.visible = visible && this.suite.params.includeVl53l0xProw;
   }
 
   setPayloadMode(mode: PayloadMode): void {
@@ -490,6 +748,7 @@ export class DroneAssembly {
   }
 
   setDimensionsVisible(visible: boolean): void {
+    this.dimensionsEnabled = visible;
     this.dimensionOverlay.visible = visible;
   }
 
@@ -582,11 +841,11 @@ export class DroneAssembly {
     this.frameGroup.position.set(0, 0, 0);
     this.skidCradleGroup.position.set(0, -e * 18, 0);
     // VL53L0X sits on TOP of nose prow -> lifts cleanly up & forward in Exploded View!
-    this.vl53l0xGroup.position.set(0, e * 14, -e * 12);
-    this.batteryGroup.position.set(0, -e * 38, 0);
-    this.perfboardGroup.position.set(0, e * 16, 0);
-    this.esp32Group.position.set(0, e * 34, 0);
-    this.mpu6050Group.position.set(0, e * 52, 0);
+    this.vl53l0xGroup.position.set(0, this._elecBaseY.vl53l0x + e * 14, -e * 12);
+    this.batteryGroup.position.set(0, this._elecBaseY.battery - e * 38, 0);
+    this.perfboardGroup.position.set(0, this._elecBaseY.perfboard + e * 16, 0);
+    this.esp32Group.position.set(0, this._elecBaseY.esp32 + e * 34, 0);
+    this.mpu6050Group.position.set(0, this._elecBaseY.mpu6050 + e * 52, 0);
     this.canopyGroup.position.set(0, e * 68, 0);
     this.coaxMesh.visible = e < 0.14;
     this.camPayloadGroup.position.set(0, e * 92, 0);
@@ -599,7 +858,7 @@ export class DroneAssembly {
       this.omniLidarRotor.rotation.y -= dt * Math.PI * 4.4;
     }
     this.guardsGroup.position.set(0, e * 22, 0);
-    this.wiringGroup.position.set(0, e * 4, 0);
+    this.wiringGroup.position.set(0, this._elecBaseY.wiring + e * 4, 0);
     this.wiringGroup.visible = e < 0.25;
 
     this.motorUnits.forEach((unit) => {
@@ -698,11 +957,11 @@ export class DroneAssembly {
 
     this.frameGroup.position.set(0, 0, 0);
     this.skidCradleGroup.position.set(0, 0, 0);
-    this.vl53l0xGroup.position.set(0, 0, 0);
-    this.batteryGroup.position.set(0, 0, 0);
-    this.perfboardGroup.position.set(0, 0, 0);
-    this.esp32Group.position.set(0, 0, 0);
-    this.mpu6050Group.position.set(0, 0, 0);
+    this.vl53l0xGroup.position.set(0, this._elecBaseY.vl53l0x, 0);
+    this.batteryGroup.position.set(0, this._elecBaseY.battery, 0);
+    this.perfboardGroup.position.set(0, this._elecBaseY.perfboard, 0);
+    this.esp32Group.position.set(0, this._elecBaseY.esp32, 0);
+    this.mpu6050Group.position.set(0, this._elecBaseY.mpu6050, 0);
     this.canopyGroup.position.set(0, 0, 0);
     this.coaxMesh.visible = true;
     this.camPayloadGroup.position.set(0, 0, 0);
@@ -716,7 +975,7 @@ export class DroneAssembly {
       this.omniLidarRotor.rotation.y -= dt * Math.PI * 13.0;
     }
     this.guardsGroup.position.set(0, 0, 0);
-    this.wiringGroup.position.set(0, 0, 0);
+    this.wiringGroup.position.set(0, this._elecBaseY.wiring, 0);
     this.wiringGroup.visible = true;
 
     const wbScale = this.activeWheelbaseScale;
@@ -792,24 +1051,10 @@ export class DroneAssembly {
     this.frameGroup.scale.set(1, 1, 1);
     this.guardsGroup.children.forEach((podGuard) => podGuard.position.set(0, 0, 0));
 
-    this.motorUnits.forEach((unit) => {
-      const base = unit.userData.basePos as THREE.Vector3;
-      unit.position.set(base.x, 0, base.z);
-      const bodyGroup = unit.userData.bodyGroup as THREE.Group | undefined;
-      if (bodyGroup) bodyGroup.scale.set(1, 1, 1);
-      const brushlessRing = unit.userData.brushlessRing as THREE.Group | undefined;
-      if (brushlessRing) brushlessRing.visible = false;
-    });
-
-    this.propSpinners.forEach(({ mountGroup, blades2Group, blades3Group }, idx) => {
-      const base = mountGroup.userData.basePos as THREE.Vector3;
-      mountGroup.position.set(base.x, base.y, base.z);
+    this.propSpinners.forEach(({ blades2Group, blades3Group }, idx) => {
       blades2Group.visible = true;
       blades3Group.visible = false;
-      blades2Group.scale.set(1, 1, 1);
-      blades3Group.scale.set(1, 1, 1);
       if (this.blurDiscs[idx]) {
-        this.blurDiscs[idx].scale.set(1, 1, 1);
         (this.blurDiscs[idx].material as THREE.MeshBasicMaterial).opacity = 0;
       }
       if (this.thrustRings[idx]) {
@@ -817,7 +1062,8 @@ export class DroneAssembly {
       }
     });
 
-    this.camUnit.rotation.x = 0.26;
+    // Restore exact current custom CAD layout (motor type/diameter, prop size, wheelbase, electronics Z, cam tilt)!
+    this._syncMotorsPropsAndElectronicsToLayout();
     this.setFilamentColor(this.currentCadFilamentId);
   }
 
