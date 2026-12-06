@@ -674,34 +674,55 @@
     <aside class="panel panel-right" id="panel-right">
       <div class="panel-header">
         <span>รายการชิ้นส่วน (BOM) & สเปก CAD</span>
-        <button class="icon-btn" id="toggle-right" title="ย่อ/ขยายแผงขวา">▶</button>
+        <div class="panel-header-actions">
+          <button class="bom-copy-btn" id="btn-copy-bom" title="คัดลอกรายการ BOM ที่ปรับแต่งปัจจุบันลงคลิปบอร์ด">📋 คัดลอก</button>
+          <button class="icon-btn" id="toggle-right" title="ย่อ/ขยายแผงขวา">▶</button>
+        </div>
       </div>
       <div class="panel-body">
-        <!-- Budget & Weight Health Meters -->
+        <!-- Budget & Weight Health Meters + Live Build Summary -->
         <div class="budget-meters">
+          <div class="bom-profile-summary" id="bom-profile-summary">
+            <span class="bom-profile-label">Stock X110</span>
+            <span class="bom-profile-meta">11 ชิ้นใช้งาน</span>
+          </div>
           <div class="meter-row">
             <span>งบจัดซื้อออนไลน์ (เป้า ≤ ฿600)</span>
             <strong id="bom-cost-label" class="green">฿375 / ฿600</strong>
           </div>
           <div class="meter-track"><div id="bom-cost-bar" class="meter-fill green" style="width: 62.5%"></div></div>
-          <div class="meter-row" style="margin-top: 6px;">
+          <div class="meter-row" style="margin-top: 5px;">
             <span id="bom-weight-title">น้ำหนักบินรวม (MTOW ≤ 80g)</span>
             <strong id="bom-weight-label" class="cyan">64.7g / 80g MTOW</strong>
           </div>
           <div class="meter-track"><div id="bom-weight-bar" class="meter-fill cyan" style="width: 80.9%"></div></div>
         </div>
 
-        <!-- Clickable Parts List -->
+        <!-- Quick Category / State Filter Pills -->
+        <div id="bom-filter-bar" class="bom-filter-bar" role="tablist" aria-label="ตัวกรองรายการชิ้นส่วน BOM">
+          <button class="bom-filter-btn active" data-bom-filter="active" role="tab" aria-selected="true">ใช้งาน <span id="bom-cnt-active">11</span></button>
+          <button class="bom-filter-btn" data-bom-filter="custom" role="tab" aria-selected="false">ที่แต่ง <span id="bom-cnt-custom">0</span></button>
+          <button class="bom-filter-btn" data-bom-filter="printed" role="tab" aria-selected="false">พิมพ์ 3D <span id="bom-cnt-printed">5</span></button>
+          <button class="bom-filter-btn" data-bom-filter="all" role="tab" aria-selected="false">ทั้งหมด <span id="bom-cnt-all">16</span></button>
+        </div>
+
+        <!-- Grouped Full-Height Scrollable Parts List -->
         <div id="parts-list" class="parts-list"></div>
 
-        <!-- Selected Part Detail Card -->
-        <div id="part-detail" class="part-detail">
+        <!-- Selected Part Detail Card (Compact docked bar when idle, expands smoothly on selection) -->
+        <div id="part-detail" class="part-detail compact">
           <div class="detail-head">
-            <div>
-              <span id="detail-cat" class="detail-cat">CAD INSPECTOR</span>
-              <h2 id="detail-name">คลิกชิ้นส่วนบนโมเดล 3D</h2>
+            <div class="detail-title-wrap">
+              <div class="detail-cat-row">
+                <span id="detail-cat" class="detail-cat">CAD INSPECTOR</span>
+                <span id="detail-custom-badge" class="bom-badge custom" style="display:none;">แต่งแล้ว</span>
+              </div>
+              <h2 id="detail-name">คลิกชิ้นส่วนบนโดรนหรือรายการเพื่อดูสเปก</h2>
             </div>
-            <button id="btn-isolate" class="mini-pill-btn" style="display:none;">X-Ray เฉพาะชิ้น</button>
+            <div class="detail-actions">
+              <button id="btn-isolate" class="mini-pill-btn" style="display:none;">X-Ray</button>
+              <button id="btn-close-detail" class="detail-close-btn" style="display:none;" title="ปิดหน้าต่างสเปกชิ้นส่วน">✕</button>
+            </div>
           </div>
           <div id="detail-metrics" class="detail-metrics" style="display:none;">
             <span id="detail-price"></span>
@@ -709,7 +730,7 @@
             <span id="detail-qty"></span>
           </div>
           <div id="detail-body" class="detail-body">
-            <p class="hint-text">คลิกที่ส่วนใดก็ได้ของโดรน หรือเลือกรายการด้านบนเพื่อดูสเปกความละเอียดระดับ CAD, ขาต่อวงจร (Pinout) และดาวน์โหลดไฟล์ .STL แยกชิ้นครับ</p>
+            <p class="hint-text">ดูสเปก CAD, Pinout และดาวน์โหลดไฟล์ .STL แยกชิ้น</p>
           </div>
         </div>
       </div>
