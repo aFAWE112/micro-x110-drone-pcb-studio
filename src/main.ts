@@ -1411,15 +1411,72 @@ async function initStudio() {
   const elCadBadge = $('cad-custom-badge');
   const cadPresetBtns = document.querySelectorAll<HTMLElement>('#cad-preset-grid .cad-preset-btn');
 
-  // Live Flight Performance & Acoustic Preview Card DOM refs
+  // Sticky Live Flight Performance & Acoustic Dashboard DOM refs
+  const elCadPerfDock = $('cad-perf-summary');
+  const elCadPerfVerdict = $('cad-perf-verdict');
+  const btnCadPerfDetail = $('btn-cad-perf-detail');
+  const btnCadPerfCollapse = $('btn-cad-perf-collapse');
+  const elCadPerfDrawer = $('cad-perf-drawer');
+  const elCadMiniTwr = $('cad-mini-twr');
+  const elCadMiniHover = $('cad-mini-hover');
+  const elCadMiniFlight = $('cad-mini-flight');
+  const elCadMiniNoise = $('cad-mini-noise');
+  const elCadMiniMass = $('cad-mini-mass');
+
   const elCadPerfTwrBadge = $('cad-perf-twr-badge');
+  const elCadDeltaTwr = $('cad-delta-twr');
   const elCadPerfMassPill = $('cad-perf-mass-pill');
+  const elCadPerfMassText = $('cad-perf-mass-text');
+  const elCadPerfHeadroom = $('cad-perf-headroom');
+  const elCadPerfMassBar = $('cad-perf-mass-bar');
   const elCadPerfThrust = $('cad-perf-thrust');
+  const elCadDeltaThrust = $('cad-delta-thrust');
   const elCadPerfHover = $('cad-perf-hover');
+  const elCadBarHover = $('cad-bar-hover');
   const elCadPerfFlight = $('cad-perf-flight');
+  const elCadDeltaFlight = $('cad-delta-flight');
   const elCadPerfCost = $('cad-perf-cost');
+  const elCadDeltaCost = $('cad-delta-cost');
   const elCadNoiseCard = $('cad-noise-card');
   const elCadSumNoise = $('cad-sum-noise');
+  const elCadDeltaNoise = $('cad-delta-noise');
+
+  const elCadGTwrLbl = $('cad-g-twr-lbl');
+  const elCadGTwrBar = $('cad-g-twr-bar');
+  const elCadGResLbl = $('cad-g-res-lbl');
+  const elCadGResBar = $('cad-g-res-bar');
+  const elCadGAmpLbl = $('cad-g-amp-lbl');
+  const elCadGAmpBar = $('cad-g-amp-bar');
+  const elCadGTipGap = $('cad-g-tipgap');
+  const btnCadPerfFly = $('btn-cad-perf-fly');
+
+  const stockPerfBaseline = computeBuildSummary(createDefaultSimConfig());
+  const STOCK_BOM_COST_THB = 375;
+  let cadPerfMini = false;
+  let cadPerfDetailOpen = false;
+
+  btnCadPerfCollapse.addEventListener('click', () => {
+    cadPerfMini = !cadPerfMini;
+    elCadPerfDock.classList.toggle('is-mini', cadPerfMini);
+    btnCadPerfCollapse.textContent = cadPerfMini ? '▾' : '▴';
+    btnCadPerfDetail.style.display = cadPerfMini ? 'none' : 'inline-flex';
+  });
+
+  btnCadPerfDetail.addEventListener('click', () => {
+    cadPerfDetailOpen = !cadPerfDetailOpen;
+    elCadPerfDrawer.style.display = cadPerfDetailOpen ? 'flex' : 'none';
+    btnCadPerfDetail.classList.toggle('active', cadPerfDetailOpen);
+    btnCadPerfDetail.textContent = cadPerfDetailOpen ? 'มิเตอร์ ▴' : 'มิเตอร์ ▾';
+  });
+
+  // Clicking the mini ticker expands the KPI dashboard right back open!
+  $('cad-perf-mini-strip').addEventListener('click', () => {
+    if (!cadPerfMini) return;
+    cadPerfMini = false;
+    elCadPerfDock.classList.remove('is-mini');
+    btnCadPerfCollapse.textContent = '▴';
+    btnCadPerfDetail.style.display = 'inline-flex';
+  });
 
   // Propeller Studio DOM refs (CAD 3D Mode Only!)
   const elCadPropStudio = $('cad-prop-studio');
@@ -1479,6 +1536,8 @@ async function initStudio() {
       ...buildSimConfigPatchFromCad(),
     };
     const summary = computeBuildSummary(previewCfg);
+    const motor = getMotorPreset(cadHardware.motorId);
+    const effProp = resolveEffectivePropSpec(cadHardware.propId, getActiveCustomPropSpec());
     const bat = resolveBatteryPreset(
       cadHardware.batteryId,
       BATTERY_PRESETS,
@@ -1489,35 +1548,193 @@ async function initStudio() {
       cadParams.motorMountType
     );
 
-    elCadPerfTwrBadge.textContent = `TWR ${summary.twrMax.toFixed(2)}:1`;
+    const massG = summary.totalMassGrams;
+    const headroomG = limitG - massG;
+    const overMtow = massG > limitG;
+    const nearMtow = !overMtow && massG > warnG;
+    const hoverPct = Math.round(summary.hoverThrottlePct);
+    const reservePct = Math.max(0, 100 - hoverPct);
+    const peakAmps = 4 * motor.maxAmpsEach * effProp.currentScale * cadHardware.thrustTrimScale;
+    const ampRatioPct = bat.isBenchSupply
+      ? Math.min(100, (peakAmps / 20) * 100)
+      : (peakAmps / Math.max(0.1, bat.maxContAmps)) * 100;
+    const batUnderRated = !bat.isBenchSupply && peakAmps > bat.maxContAmps * 1.05;
 
-    elCadPerfMassPill.classList.remove('warn', 'danger');
-    if (summary.totalMassGrams > limitG) {
-      elCadPerfMassPill.classList.add('danger');
-      elCadPerfMassPill.textContent = `⚠ เกิน MTOW! ${summary.totalMassGrams.toFixed(1)}g / ${limitG}g • TWR ${summary.twrMax.toFixed(2)}:1`;
-    } else if (summary.totalMassGrams > warnG) {
-      elCadPerfMassPill.classList.add('warn');
-      elCadPerfMassPill.textContent = `น้ำหนักรวม ${summary.totalMassGrams.toFixed(1)}g / ${limitG}g MTOW • TWR ${summary.twrMax.toFixed(2)}:1`;
+    // Helper for clean delta badges vs Stock X110
+    const setDelta = (el: HTMLElement, text: string, tone: '' | 'good' | 'warn' | 'bad') => {
+      el.textContent = text;
+      el.classList.remove('good', 'warn', 'bad');
+      if (tone) el.classList.add(tone);
+    };
+
+    const setTone = (el: HTMLElement, tone: 'cyan' | 'green' | 'amber' | 'red') => {
+      el.classList.remove('cyan', 'green', 'amber', 'red');
+      el.classList.add(tone);
+    };
+
+    // Overall flight verdict pill & dock status border
+    let verdictText = 'สมดุลดี';
+    let verdictCls: 'ok' | 'great' | 'warn' | 'danger' = 'ok';
+    if (summary.propOverlap) {
+      verdictText = '⚠ ใบพัดชนกัน';
+      verdictCls = 'danger';
+    } else if (overMtow) {
+      verdictText = '⚠ เกิน MTOW';
+      verdictCls = 'danger';
+    } else if (batUnderRated) {
+      verdictText = '⚠ แบตจ่ายไม่พอ';
+      verdictCls = 'danger';
+    } else if (summary.twrMax < 1.35) {
+      verdictText = '⚠ แรงยกต่ำ';
+      verdictCls = 'danger';
+    } else if (summary.twrMax >= 3.0) {
+      verdictText = '🚀 แรงมาก';
+      verdictCls = 'great';
+    } else if (summary.twrMax >= 2.2) {
+      verdictText = '⚡ คล่องตัวสูง';
+      verdictCls = 'great';
+    } else if (summary.twrMax >= 1.75) {
+      verdictText = nearMtow ? '⚖ ใกล้ MTOW' : '✓ สมดุลดี';
+      verdictCls = nearMtow ? 'warn' : 'ok';
     } else {
-      elCadPerfMassPill.textContent = `น้ำหนักรวม ${summary.totalMassGrams.toFixed(1)}g / ${limitG}g MTOW • TWR ${summary.twrMax.toFixed(2)}:1`;
+      verdictText = '⚖ บินนุ่ม/หนัก';
+      verdictCls = 'warn';
+    }
+    elCadPerfVerdict.textContent = verdictText;
+    elCadPerfVerdict.className = `cad-perf-verdict ${verdictCls}`;
+    elCadPerfDock.classList.toggle('warn', verdictCls === 'warn');
+    elCadPerfDock.classList.toggle('danger', verdictCls === 'danger');
+
+    // Tile 1: TWR
+    const twrTone =
+      summary.twrMax < 1.55
+        ? 'red'
+        : summary.twrMax < 1.75
+          ? 'amber'
+          : summary.twrMax >= 2.25
+            ? 'green'
+            : 'cyan';
+    elCadPerfTwrBadge.textContent = `${summary.twrMax.toFixed(2)}:1`;
+    setTone(elCadPerfTwrBadge, twrTone);
+    const dTwr = summary.twrMax - stockPerfBaseline.twrMax;
+    if (Math.abs(dTwr) < 0.03) setDelta(elCadDeltaTwr, 'เทียบ Stock', '');
+    else setDelta(elCadDeltaTwr, `${dTwr > 0 ? '+' : ''}${dTwr.toFixed(2)} vs X110`, dTwr > 0 ? 'good' : dTwr < -0.25 ? 'bad' : 'warn');
+
+    // Tile 2: Max Thrust
+    elCadPerfThrust.textContent = `${summary.maxThrustGrams.toFixed(1)}g`;
+    const dThrust = summary.maxThrustGrams - stockPerfBaseline.maxThrustGrams;
+    if (Math.abs(dThrust) < 1.0) setDelta(elCadDeltaThrust, 'มาตรฐาน', '');
+    else setDelta(elCadDeltaThrust, `${dThrust > 0 ? '+' : ''}${Math.round(dThrust)}g`, dThrust > 0 ? 'good' : 'warn');
+
+    // Tile 3: Hover Throttle + inline mini bar
+    const hoverTone =
+      hoverPct > 80 ? 'red' : hoverPct > 68 ? 'amber' : hoverPct <= 46 ? 'green' : 'cyan';
+    elCadPerfHover.textContent = `${hoverPct}%`;
+    setTone(elCadPerfHover, hoverTone);
+    elCadBarHover.style.width = `${Math.min(100, Math.max(4, hoverPct))}%`;
+    setTone(elCadBarHover, hoverTone);
+
+    // Tile 4: Estimated Flight Time
+    if (bat.isBenchSupply) {
+      elCadPerfFlight.textContent = '∞ Bench';
+      setDelta(elCadDeltaFlight, 'ไฟโต๊ะ 4.0V', 'good');
+    } else {
+      elCadPerfFlight.textContent = `~${summary.estHoverFlightMin.toFixed(1)} น.`;
+      const dMin = summary.estHoverFlightMin - stockPerfBaseline.estHoverFlightMin;
+      if (Math.abs(dMin) < 0.15) setDelta(elCadDeltaFlight, 'มาตรฐาน', '');
+      else setDelta(elCadDeltaFlight, `${dMin > 0 ? '+' : ''}${dMin.toFixed(1)} น.`, dMin > 0 ? 'good' : dMin < -2.0 ? 'bad' : 'warn');
     }
 
-    elCadPerfThrust.textContent = `${summary.maxThrustGrams.toFixed(1)} g (${summary.twrMax.toFixed(2)}:1)`;
-    elCadPerfHover.textContent = `${Math.round(summary.hoverThrottlePct)}% คันเร่ง`;
-    elCadPerfFlight.textContent = bat.isBenchSupply
-      ? '∞ (DC Bench)'
-      : `~${summary.estHoverFlightMin.toFixed(1)} นาที`;
-    elCadPerfCost.textContent = `฿${bomCostThb}`;
-
+    // Tile 5: Noise (1m)
     elCadNoiseCard.classList.remove('low-noise', 'loud');
+    elCadSumNoise.textContent = `${summary.estHoverNoiseDbA.toFixed(1)} dB`;
     if (summary.noiseDeltaDbA <= -1.0) {
       elCadNoiseCard.classList.add('low-noise');
-      elCadSumNoise.textContent = `${summary.estHoverNoiseDbA.toFixed(1)} dBA (${summary.noiseDeltaDbA.toFixed(1)} dBA 🔇)`;
+      setDelta(elCadDeltaNoise, `${summary.noiseDeltaDbA.toFixed(1)} dB 🔇`, 'good');
     } else if (summary.noiseDeltaDbA >= 1.5) {
       elCadNoiseCard.classList.add('loud');
-      elCadSumNoise.textContent = `${summary.estHoverNoiseDbA.toFixed(1)} dBA (+${summary.noiseDeltaDbA.toFixed(1)} dBA)`;
+      setDelta(elCadDeltaNoise, `+${summary.noiseDeltaDbA.toFixed(1)} dB`, 'warn');
     } else {
-      elCadSumNoise.textContent = `${summary.estHoverNoiseDbA.toFixed(1)} dBA (ปกติ)`;
+      setDelta(elCadDeltaNoise, 'ระดับปกติ', '');
+    }
+
+    // Tile 6: Budget Cost
+    const costTone = bomCostThb > 800 ? 'red' : bomCostThb > DRONE_SPECS.budgetTargetThb ? 'amber' : 'green';
+    elCadPerfCost.textContent = `฿${bomCostThb}`;
+    setTone(elCadPerfCost, costTone);
+    const dCost = bomCostThb - STOCK_BOM_COST_THB;
+    if (dCost === 0) setDelta(elCadDeltaCost, 'มาตรฐาน', '');
+    else setDelta(elCadDeltaCost, `${dCost > 0 ? '+' : ''}฿${dCost}`, dCost < 0 ? 'good' : dCost > 425 ? 'bad' : 'warn');
+
+    // Slim MTOW Health Bar + Headroom
+    const massTone = overMtow ? 'red' : nearMtow ? 'amber' : massG <= limitG * 0.6 ? 'green' : 'cyan';
+    elCadPerfMassPill.classList.toggle('warn', nearMtow);
+    elCadPerfMassPill.classList.toggle('danger', overMtow);
+    const dMass = massG - stockPerfBaseline.totalMassGrams;
+    const dMassStr = Math.abs(dMass) >= 0.2 ? ` (${dMass > 0 ? '+' : ''}${dMass.toFixed(1)}g)` : '';
+    elCadPerfMassText.innerHTML = `น้ำหนัก <strong>${massG.toFixed(1)}g</strong> / ${limitG}g${escapeHtml(dMassStr)}`;
+    elCadPerfHeadroom.textContent = overMtow
+      ? `เกิน +${Math.abs(headroomG).toFixed(1)}g!`
+      : `เหลือ +${headroomG.toFixed(1)}g`;
+    elCadPerfMassBar.style.width = `${Math.min(100, (massG / Math.max(1, limitG)) * 100)}%`;
+    setTone(elCadPerfMassBar, massTone);
+
+    // Collapsed 1-Line Mini Ticker Sync
+    elCadMiniTwr.textContent = `${summary.twrMax.toFixed(2)}:1`;
+    setTone(elCadMiniTwr, twrTone);
+    elCadMiniHover.textContent = `${hoverPct}%`;
+    setTone(elCadMiniHover, hoverTone);
+    elCadMiniFlight.textContent = bat.isBenchSupply ? '∞' : `~${summary.estHoverFlightMin.toFixed(1)}น.`;
+    elCadMiniNoise.textContent = `${summary.estHoverNoiseDbA.toFixed(1)}dB`;
+    elCadMiniNoise.classList.toggle('green', summary.noiseDeltaDbA <= -1.0);
+    elCadMiniMass.textContent = `${massG.toFixed(1)}g`;
+    setTone(elCadMiniMass, massTone);
+
+    // Expandable Engineering Gauges Drawer
+    const agilityLabel =
+      summary.twrMax >= 3.2
+        ? 'Acro / พุ่งแรง'
+        : summary.twrMax >= 2.25
+          ? 'คล่องตัวสูง'
+          : summary.twrMax >= 1.75
+            ? 'สมดุล'
+            : summary.twrMax >= 1.45
+              ? 'บินนุ่ม'
+              : 'อืด/หนัก';
+    elCadGTwrLbl.textContent = `${agilityLabel} (${summary.twrMax.toFixed(2)}:1)`;
+    elCadGTwrLbl.className = twrTone === 'red' ? 'bad' : twrTone === 'amber' ? 'warn' : twrTone === 'green' ? 'good' : '';
+    elCadGTwrBar.style.width = `${Math.min(100, Math.max(6, (summary.twrMax / 4.2) * 100))}%`;
+    setTone(elCadGTwrBar, twrTone);
+
+    elCadGResLbl.textContent = `เหลือ ${reservePct}% (ลอย ${hoverPct}%)`;
+    elCadGResLbl.className = reservePct < 20 ? 'bad' : reservePct < 32 ? 'warn' : reservePct >= 50 ? 'good' : '';
+    elCadGResBar.style.width = `${Math.min(100, Math.max(4, reservePct))}%`;
+    setTone(elCadGResBar, hoverTone);
+
+    if (bat.isBenchSupply) {
+      elCadGAmpLbl.textContent = `${peakAmps.toFixed(1)}A / DC Bench`;
+      elCadGAmpLbl.className = 'good';
+      elCadGAmpBar.style.width = `${Math.min(100, ampRatioPct)}%`;
+      setTone(elCadGAmpBar, 'green');
+    } else {
+      const pctRound = Math.round(ampRatioPct);
+      elCadGAmpLbl.textContent = `${peakAmps.toFixed(1)}A / ${bat.maxContAmps.toFixed(1)}A (${pctRound}%)`;
+      const ampTone = pctRound > 105 ? 'red' : pctRound > 82 ? 'amber' : pctRound <= 60 ? 'green' : 'cyan';
+      elCadGAmpLbl.className = ampTone === 'red' ? 'bad' : ampTone === 'amber' ? 'warn' : ampTone === 'green' ? 'good' : '';
+      elCadGAmpBar.style.width = `${Math.min(100, Math.max(4, ampRatioPct))}%`;
+      setTone(elCadGAmpBar, ampTone);
+    }
+
+    const gap = drone.cadLayout.propTipGapMm;
+    elCadGTipGap.classList.remove('warn', 'danger');
+    if (gap <= 0) {
+      elCadGTipGap.classList.add('danger');
+      elCadGTipGap.textContent = `❌ ปลายใบชน ${gap.toFixed(1)}mm`;
+    } else if (gap < 6) {
+      elCadGTipGap.classList.add('warn');
+      elCadGTipGap.textContent = `⚠ ปลายใบชิด +${gap.toFixed(1)}mm`;
+    } else {
+      elCadGTipGap.textContent = `✓ ปลายใบห่าง +${gap.toFixed(1)}mm`;
     }
   }
 
@@ -1577,6 +1794,7 @@ async function initStudio() {
   function setCadLeftTab(tabId: string) {
     cadLeftTabBtns.forEach((b) => b.classList.toggle('active', b.dataset.cadTab === tabId));
     cadLeftPanes.forEach((p) => p.classList.toggle('active', p.id === tabId));
+    elCadPerfDock.style.display = tabId === 'tab-cad-custom' ? 'flex' : 'none';
     if ($('panel-left').classList.contains('collapsed')) {
       $('panel-left').classList.remove('collapsed');
       $('toggle-left').textContent = '◀';
@@ -3153,6 +3371,7 @@ async function initStudio() {
   };
   btnCadLaunchSim.addEventListener('click', launchSimFromCad);
   btnCadCustomLaunchSim.addEventListener('click', launchSimFromCad);
+  btnCadPerfFly.addEventListener('click', launchSimFromCad);
 
   btnSimBackToCad.addEventListener('click', () => {
     setSimulatorMode(false);

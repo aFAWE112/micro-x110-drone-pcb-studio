@@ -81,6 +81,110 @@
         <button class="cad-left-tab active" data-cad-tab="tab-cad-view" role="tab">👁 มุมมอง &amp; จำลอง</button>
         <button class="cad-left-tab" data-cad-tab="tab-cad-custom" role="tab">📐 แต่งโครงสร้าง &amp; ชิ้นส่วน</button>
       </div>
+
+      <!-- Sticky Live Flight Performance Dock (Pinned when Customizer Tab is active — stays visible while scrolling sliders!) -->
+      <section class="cad-perf-dock" id="cad-perf-summary" style="display:none;" aria-label="สมรรถนะบินจริงแบบเรียลไทม์">
+        <div class="cad-perf-head">
+          <div class="cad-perf-title-row">
+            <span class="cad-perf-title">📊 สมรรถนะบินจริง</span>
+            <span id="cad-perf-verdict" class="cad-perf-verdict ok">สมดุลดี</span>
+          </div>
+          <div class="cad-perf-actions">
+            <button id="btn-cad-perf-detail" class="cad-perf-act-btn" type="button" title="เปิด/ปิดมิเตอร์วิเคราะห์ละเอียด">มิเตอร์ ▾</button>
+            <button id="btn-cad-perf-collapse" class="cad-perf-act-btn icon-only" type="button" title="ย่อ/ขยายแถบสมรรถนะ">▴</button>
+          </div>
+        </div>
+
+        <!-- Collapsed 1-Line Mini Ticker (shown only when .is-mini is active) -->
+        <div class="cad-perf-mini-strip" id="cad-perf-mini-strip">
+          <span class="mini-kpi cyan" id="cad-mini-twr">1.92:1</span>
+          <span class="mini-sep">•</span>
+          <span class="mini-kpi" id="cad-mini-hover">62%</span>
+          <span class="mini-sep">•</span>
+          <span class="mini-kpi" id="cad-mini-flight">~7.5น.</span>
+          <span class="mini-sep">•</span>
+          <span class="mini-kpi" id="cad-mini-noise">67.0dB</span>
+          <span class="mini-sep">•</span>
+          <span class="mini-kpi" id="cad-mini-mass">64.7g</span>
+        </div>
+
+        <!-- Main Compact 3×2 KPI Grid + Live MTOW Progress Bar -->
+        <div class="cad-perf-body" id="cad-perf-body">
+          <div class="cad-kpi-grid">
+            <div class="cad-kpi-tile" id="cad-tile-twr" title="อัตราส่วนแรงยกต่อน้ำหนักสูงสุด (Thrust-to-Weight Ratio)">
+              <span class="cad-kpi-lbl">TWR</span>
+              <strong class="cad-kpi-val cyan" id="cad-perf-twr-badge">1.92:1</strong>
+              <span class="cad-kpi-delta" id="cad-delta-twr">Stock</span>
+            </div>
+            <div class="cad-kpi-tile" title="แรงยกรวมสูงสุดทั้ง 4 มอเตอร์">
+              <span class="cad-kpi-lbl">แรงยกสูงสุด</span>
+              <strong class="cad-kpi-val" id="cad-perf-thrust">124.0g</strong>
+              <span class="cad-kpi-delta" id="cad-delta-thrust">Stock</span>
+            </div>
+            <div class="cad-kpi-tile" title="คันเร่งที่ใช้ลอยตัวนิ่ง (ยิ่งต่ำยิ่งประหยัดและเหลือกำลังสำรองมาก)">
+              <span class="cad-kpi-lbl">ลอยตัว</span>
+              <strong class="cad-kpi-val" id="cad-perf-hover">62%</strong>
+              <div class="cad-kpi-minibar"><div id="cad-bar-hover" class="cad-kpi-minibar-fill cyan" style="width:62%"></div></div>
+            </div>
+            <div class="cad-kpi-tile" title="เวลาบินลอยตัวโดยประมาณ">
+              <span class="cad-kpi-lbl">เวลาบิน</span>
+              <strong class="cad-kpi-val" id="cad-perf-flight">~7.5 น.</strong>
+              <span class="cad-kpi-delta" id="cad-delta-flight">Stock</span>
+            </div>
+            <div class="cad-kpi-tile cad-noise-item" id="cad-noise-card" title="ระดับเสียงที่ระยะ 1 เมตรเทียบ Stock X110 (67.0 dBA)">
+              <span class="cad-kpi-lbl">เสียง (1m)</span>
+              <strong class="cad-kpi-val" id="cad-sum-noise">67.0 dBA</strong>
+              <span class="cad-kpi-delta" id="cad-delta-noise">ปกติ</span>
+            </div>
+            <div class="cad-kpi-tile" title="งบประมาณจัดซื้อรวมตามรายการ BOM ปัจจุบัน">
+              <span class="cad-kpi-lbl">งบรวม</span>
+              <strong class="cad-kpi-val green" id="cad-perf-cost">฿375</strong>
+              <span class="cad-kpi-delta" id="cad-delta-cost">Stock</span>
+            </div>
+          </div>
+
+          <!-- Slim Live MTOW Bar + Remaining Payload Headroom -->
+          <div class="cad-mtow-strip" id="cad-perf-mass-pill">
+            <div class="cad-mtow-meta">
+              <span id="cad-perf-mass-text">น้ำหนัก <strong>64.7g</strong> / 80g</span>
+              <span id="cad-perf-headroom" class="cad-mtow-headroom">เหลือ +15.3g</span>
+            </div>
+            <div class="cad-mtow-track">
+              <div id="cad-perf-mass-bar" class="cad-mtow-fill cyan" style="width:80.9%"></div>
+            </div>
+          </div>
+
+          <!-- Expandable Engineering Gauges Drawer -->
+          <div class="cad-perf-drawer" id="cad-perf-drawer" style="display:none;">
+            <div class="cad-gauge-row">
+              <div class="cad-gauge-meta">
+                <span>ความคล่องตัว (TWR)</span>
+                <strong id="cad-g-twr-lbl">สมดุล (1.92:1)</strong>
+              </div>
+              <div class="cad-gauge-track"><div id="cad-g-twr-bar" class="cad-gauge-fill cyan" style="width:48%"></div></div>
+            </div>
+            <div class="cad-gauge-row">
+              <div class="cad-gauge-meta">
+                <span>กำลังสำรอง (Hover Reserve)</span>
+                <strong id="cad-g-res-lbl">เหลือ 38%</strong>
+              </div>
+              <div class="cad-gauge-track"><div id="cad-g-res-bar" class="cad-gauge-fill green" style="width:38%"></div></div>
+            </div>
+            <div class="cad-gauge-row">
+              <div class="cad-gauge-meta">
+                <span>กระแสพีค / พิกัดแบต</span>
+                <strong id="cad-g-amp-lbl">5.8A / 16.5A (35%)</strong>
+              </div>
+              <div class="cad-gauge-track"><div id="cad-g-amp-bar" class="cad-gauge-fill cyan" style="width:35%"></div></div>
+            </div>
+            <div class="cad-drawer-foot">
+              <span id="cad-g-tipgap" class="cad-drawer-chip ok">ช่องไฟปลายใบ +22.8mm</span>
+              <button id="btn-cad-perf-fly" class="cad-drawer-fly-btn" type="button" title="ส่งลำนี้ไปทดลองบินใน Simulator 3D ทันที">🎮 ทดลองบิน</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <div class="panel-body">
         <!-- TAB 1: CAD View, Layers, Section Cut & Quick Hover -->
         <div class="cad-left-pane active" id="tab-cad-view">
@@ -241,37 +345,6 @@
                 <strong>Long-Range 140</strong>
                 <span>140mm • 1020 • 65×2B 🔇</span>
               </button>
-            </div>
-          </section>
-
-          <!-- Live Flight Performance Preview Card (6-DOF Physics + Acoustics) -->
-          <section class="control-block cad-block cad-perf-card" id="cad-perf-summary">
-            <div class="block-head">
-              <span>📊 สมรรถนะบินจริง (Live Physics)</span>
-              <span id="cad-perf-twr-badge" class="cad-part-tag">TWR 1.92:1</span>
-            </div>
-            <div id="cad-perf-mass-pill" class="sim-mass-pill">น้ำหนักรวม 64.7g / 80g MTOW • TWR 1.92:1</div>
-            <div class="sim-summary-grid">
-              <div class="sim-sum-item">
-                <span>แรงยกรวมสูงสุด</span>
-                <strong id="cad-perf-thrust">124.0 g</strong>
-              </div>
-              <div class="sim-sum-item">
-                <span>คันเร่งลอยตัว</span>
-                <strong id="cad-perf-hover">62% คันเร่ง</strong>
-              </div>
-              <div class="sim-sum-item">
-                <span>เวลาบินโดยประมาณ</span>
-                <strong id="cad-perf-flight">~7.5 นาที</strong>
-              </div>
-              <div class="sim-sum-item">
-                <span>งบประเมินรวม</span>
-                <strong id="cad-perf-cost">฿375</strong>
-              </div>
-              <div class="sim-sum-item cad-noise-item" id="cad-noise-card">
-                <span>เสียง (1m)</span>
-                <strong id="cad-sum-noise">67.0 dBA (ปกติ)</strong>
-              </div>
             </div>
           </section>
 
