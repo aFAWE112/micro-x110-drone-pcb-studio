@@ -24,6 +24,7 @@ import type { PayloadMode } from './models/payloadsBuilder';
 import {
   FILAMENT_COLORS,
   WIRING_CONNECTIONS,
+  WIRING_CONNECTIONS_BRUSHLESS,
   SLICER_PROFILE_02MM,
   DRONE_SPECS,
 } from './data/partsData';
@@ -909,6 +910,12 @@ async function initStudio() {
     updateBOMTotals();
     renderPartsList();
     refreshSelectedPartDetail();
+    const isBl =
+      cadHardware.motorId === '1103_brushless' || cadParams.motorMountType === 'brushless';
+    const panelRightEl = $('panel-right');
+    panelRightEl.dataset.powertrain = isBl ? 'brushless' : 'coreless';
+    panelRightEl.dataset.motorWires = String(drone.wiringGroup.userData.wiresPerMotor ?? (isBl ? 3 : 2));
+    panelRightEl.dataset.motorWireTotal = String(drone.wiringGroup.userData.motorWireCount ?? (isBl ? 12 : 8));
   }
 
   function selectPart(partId: string | null, focusCamera = false) {
@@ -1090,6 +1097,15 @@ async function initStudio() {
     el.classList.toggle('active', next);
     drone.setWiringHighlight(next);
     if (next && Number(sliderExplode.value) > 20) setExplodeUI(0);
+    if (next) {
+      const isBl =
+        cadHardware.motorId === '1103_brushless' || cadParams.motorMountType === 'brushless';
+      showToast(
+        isBl
+          ? '⚡ แนวเดินสาย 3 เฟส (4×3 = 12 เส้น: U ส้ม / V ฟ้า / W เงิน + 4 สาย DShot/PWM + BT2.0)'
+          : '🔌 แนวเดินสาย Coreless 2 สาย (4×2 = 8 เส้น: แดง/น้ำเงิน CW • ขาว/ดำ CCW + PH2.0)'
+      );
+    }
   });
 
   // Live CAD Cross-Section Inspection Controls (Local Clipping Plane — never clips floor/overlays/helper!)
@@ -1241,18 +1257,54 @@ async function initStudio() {
     (e.currentTarget as HTMLElement).textContent = col ? '◀' : '▶';
   });
 
-  // 5-Tab Engineering Guide Modal
+  // 5-Tab Engineering Guide Modal (Dynamic Coreless 2-Wire <-> Brushless 3-Wire 4-in-1 ESC!)
   const guideModal = $('schematic-modal');
   const tbody = $('pinout-tbody');
-  WIRING_CONNECTIONS.forEach((row) => {
-    const tr = document.createElement('tr');
-    tr.innerHTML = `
-      <td><span class="sig-dot" style="background:${row.color}"></span>${row.signal}</td>
-      <td><span class="pin-badge">${row.espPin}</span></td>
-      <td>${row.target}</td>
-    `;
-    tbody.appendChild(tr);
+  const guideModeBtns = document.querySelectorAll<HTMLButtonElement>('#guide-mode-bar .guide-mode-btn');
+  const elGuideModeHint = $('guide-mode-hint');
+  const elAsmCoreless = $('assembly-steps-coreless');
+  const elAsmBrushless = $('assembly-steps-brushless');
+  const elSchCoreless = $('schematic-box-coreless');
+  const elSchBrushless = $('schematic-box-brushless');
+  const elSolCoreless = $('solder-steps-coreless');
+  const elSolBrushless = $('solder-steps-brushless');
+
+  function renderGuideForMode(mode: 'coreless' | 'brushless') {
+    const isBl = mode === 'brushless';
+    const buildIsBl =
+      cadHardware.motorId === '1103_brushless' || cadParams.motorMountType === 'brushless';
+    guideModeBtns.forEach((b) => b.classList.toggle('active', b.dataset.guideMode === mode));
+    elGuideModeHint.textContent =
+      isBl === buildIsBl
+        ? `ผังชุดขับ (ตรงกับลำที่แต่งอยู่):`
+        : `ผังชุดขับ (โหมดเปรียบเทียบ):`;
+
+    elAsmCoreless.style.display = isBl ? 'none' : 'flex';
+    elAsmBrushless.style.display = isBl ? 'flex' : 'none';
+    elSchCoreless.style.display = isBl ? 'none' : 'block';
+    elSchBrushless.style.display = isBl ? 'block' : 'none';
+    elSolCoreless.style.display = isBl ? 'none' : 'flex';
+    elSolBrushless.style.display = isBl ? 'flex' : 'none';
+
+    const rows = isBl ? WIRING_CONNECTIONS_BRUSHLESS : WIRING_CONNECTIONS;
+    tbody.innerHTML = '';
+    rows.forEach((row) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><span class="sig-dot" style="background:${row.color}"></span>${row.signal}</td>
+        <td><span class="pin-badge">${row.espPin}</span></td>
+        <td>${row.target}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  guideModeBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      renderGuideForMode(btn.dataset.guideMode === 'brushless' ? 'brushless' : 'coreless');
+    });
   });
+  renderGuideForMode('coreless');
 
   const slicerTbody = $('slicer-tbody');
   SLICER_PROFILE_02MM.forEach((row) => {
@@ -1273,7 +1325,12 @@ async function initStudio() {
     });
   });
 
-  $('btn-schematic').addEventListener('click', () => (guideModal.style.display = 'grid'));
+  $('btn-schematic').addEventListener('click', () => {
+    const isBl =
+      cadHardware.motorId === '1103_brushless' || cadParams.motorMountType === 'brushless';
+    renderGuideForMode(isBl ? 'brushless' : 'coreless');
+    guideModal.style.display = 'grid';
+  });
   $('btn-close-modal').addEventListener('click', () => (guideModal.style.display = 'none'));
   guideModal.addEventListener('click', (e) => {
     if (e.target === guideModal) guideModal.style.display = 'none';

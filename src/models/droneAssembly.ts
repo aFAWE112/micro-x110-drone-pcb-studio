@@ -101,6 +101,7 @@ export class DroneAssembly {
   rotationOverlay: THREE.Group;
   wiringGroup: THREE.Group;
   wiringMats: { mat: THREE.MeshStandardMaterial; group: string }[];
+  _wiringSignature: string;
   dimensionOverlay: THREE.Group;
   printBedGroup: THREE.Group;
   guideLines: THREE.Group;
@@ -235,9 +236,11 @@ export class DroneAssembly {
     this.thrustRings = thrustRings;
     this.rotationOverlay = rotationOverlay;
 
-    const { wiringGroup, highlightableMats } = buildWiringHarness();
+    const initialBrushless = suite.params.motorMountType === 'brushless';
+    const { wiringGroup, highlightableMats } = buildWiringHarness(suite.layout, initialBrushless);
     this.wiringGroup = wiringGroup;
     this.wiringMats = highlightableMats;
+    this._wiringSignature = this._computeWiringSignature(suite.layout, initialBrushless);
 
     this.dimensionOverlay = buildDimensionOverlay(suite.layout);
 
@@ -412,19 +415,115 @@ export class DroneAssembly {
     });
   }
 
+  _computeWiringSignature(L: DerivedCadLayout, isBrushless: boolean): string {
+    return [
+      isBrushless ? 'BL3' : 'BR2',
+      L.armLengthMm.toFixed(2),
+      L.params.armWidthMm.toFixed(2),
+      L.params.brushlessBcdMm.toFixed(1),
+      L.motorPodOuterR.toFixed(2),
+      L.motorPodTopZ.toFixed(2),
+      L.motorCanBottomZ.toFixed(2),
+      L.framePlateTopZ.toFixed(2),
+      L.frameStandoffTopZ.toFixed(2),
+      L.perfboardTopZ.toFixed(2),
+      L.xiaoPcbTopZ.toFixed(2),
+      L.mpuPcbTopZ.toFixed(2),
+      L.lipoCavity.recommendedCenterZ.toFixed(2),
+      L.params.batteryBayLengthMm.toFixed(1),
+      L.canopyLeds.rearStrobe[2].toFixed(2),
+    ].join('|');
+  }
+
+  _rebuildWiringHarness(isBrushless: boolean): void {
+    const L = this.suite.layout;
+    const sig = this._computeWiringSignature(L, isBrushless);
+    if (sig === this._wiringSignature) return;
+    this._wiringSignature = sig;
+
+    const oldWiring = this.wiringGroup;
+    const protectedMats = new Set<THREE.Material>([
+      this.printBedFilamentMat,
+      this.cadEdgeMat,
+      ...this.partFilamentMats.values(),
+    ]);
+    this.flightGroup.remove(oldWiring);
+    this._disposeObject3D(oldWiring, protectedMats);
+
+    const { wiringGroup, highlightableMats } = buildWiringHarness(L, isBrushless);
+    this.wiringGroup = wiringGroup;
+    this.wiringMats = highlightableMats;
+    this.partGroups.wiring = wiringGroup;
+    this.flightGroup.add(wiringGroup);
+
+    this._registerMaterialsFromPartGroups();
+    this.setLocalClippingPlane(this._activeClippingPlane);
+    this._refreshVisualStates();
+  }
+
+  _syncPowertrainVisuals(isBrushless: boolean): void {
+    const L = this.suite.layout;
+    const p = L.params;
+    const motor = getMotorPreset(this.cadHardware.motorId);
+    const corelessDiaScale = THREE.MathUtils.clamp((p.motorBoreDiaMm - 0.1) / 8.5, 0.72, 1.38);
+    const corelessHeightScale = THREE.MathUtils.clamp(motor.canHeightMm / 20.0, 0.78, 1.08);
+    const blBcdScale = p.brushlessBcdMm >= 12 ? 1.24 : 1.0;
+    const canMidY = (L.motorCanBottomZ + L.motorCanTopZ) / 2;
+    const shaftDiaScale = isBrushless ? 1.5 : this.cadHardware.motorId === '716_coreless' ? 0.8 : 1.0;
+
+    this.motorUnits.forEach((unit) => {
+      const corelessGroup = unit.userData.corelessGroup as THREE.Group | undefined;
+      if (corelessGroup) {
+        corelessGroup.visible = !isBrushless;
+        corelessGroup.position.y = canMidY;
+        corelessGroup.scale.set(corelessDiaScale, corelessHeightScale, corelessDiaScale);
+      }
+      const brushlessGroup = unit.userData.brushlessGroup as THREE.Group | undefined;
+      if (brushlessGroup) {
+        brushlessGroup.visible = isBrushless;
+        brushlessGroup.position.y = L.motorCanBottomZ;
+        brushlessGroup.scale.set(blBcdScale, 1.0, blBcdScale);
+      }
+      const shaft = unit.userData.shaft as THREE.Mesh | undefined;
+      if (shaft) {
+        shaft.position.y = L.motorCanTopZ + (isBrushless ? 1.15 : 2.7);
+        shaft.scale.set(shaftDiaScale, isBrushless ? 0.56 : 1.0, shaftDiaScale);
+      }
+    });
+
+    // Toggle center electronics board: 4-Ch SI2302 MOSFET (Brushed) <-> 4-in-1 12A Brushless ESC (12× U/V/W pads + BT2.0)
+    const brushedOnly = this.perfboardGroup.userData.brushedOnlyGroup as THREE.Group | undefined;
+    const brushlessEsc = this.perfboardGroup.userData.brushlessEscGroup as THREE.Group | undefined;
+    if (brushedOnly) brushedOnly.visible = !isBrushless;
+    if (brushlessEsc) brushlessEsc.visible = isBrushless;
+
+    // Switch mated battery plug between White PH2.0 (Brushed) and Royal-Blue BT2.0/A30 (Brushless)
+    const plugMat = this.batteryGroup.userData.plugMat as THREE.MeshStandardMaterial | undefined;
+    const plugMesh = this.batteryGroup.userData.plugMesh as THREE.Mesh | undefined;
+    if (plugMat) {
+      plugMat.color.setHex(isBrushless ? 0x1d4ed8 : 0xf8fafc);
+    }
+    if (plugMesh) {
+      const targetWorldY = L.perfboardTopZ + (isBrushless ? 1.85 : 1.7);
+      plugMesh.position.y = targetWorldY - this._elecBaseY.battery;
+      const sx = Math.max(0.5, this.batteryGroup.scale.x);
+      const sz = Math.max(0.5, this.batteryGroup.scale.z);
+      plugMesh.scale.set((isBrushless ? 1.18 : 1.0) / sx, isBrushless ? 1.15 : 1.0, 1.0 / sz);
+      plugMesh.position.z = 18.2 / sz;
+    }
+
+    // Rebuild 3D wiring harness to exact live wheelbase & 2-wire (brushed) vs 3-wire U/V/W (brushless)
+    this._rebuildWiringHarness(isBrushless);
+  }
+
   _syncMotorsPropsAndElectronicsToLayout(): void {
     const L = this.suite.layout;
     const p = L.params;
-    const isBrushless = p.motorMountType === 'brushless';
+    const motor = getMotorPreset(this.cadHardware.motorId);
+    const isBrushless = Boolean(motor.isBrushless) || p.motorMountType === 'brushless';
     const a = L.armHalfSpanMm;
 
-    // 1. Reposition & size all 4 motors to match custom wheelbase, bore Ø / brushless BCD, and pod Z-stack!
-    const canMidY = (L.motorCanBottomZ + L.motorCanTopZ) / 2;
-    const diaScale = isBrushless
-      ? (p.brushlessBcdMm >= 12 ? 1.56 : 1.28)
-      : THREE.MathUtils.clamp((p.motorBoreDiaMm - 0.1) / 8.5, 0.72, 1.38);
-    const heightScale = isBrushless ? 0.38 : 1.0;
-
+    // 1. Reposition all 4 motors to match custom wheelbase
     this.motorUnits.forEach((unit, idx) => {
       const cfg = MOTOR_LAYOUT[idx];
       const mx = Math.sign(cfg.x) * a;
@@ -432,21 +531,6 @@ export class DroneAssembly {
       const base = unit.userData.basePos as THREE.Vector3;
       base.set(mx, 0, mz);
       unit.position.set(mx, 0, mz);
-
-      const bodyGroup = unit.userData.bodyGroup as THREE.Group | undefined;
-      if (bodyGroup) {
-        bodyGroup.position.y = canMidY;
-        bodyGroup.scale.set(diaScale, heightScale, diaScale);
-      }
-      const shaft = unit.userData.shaft as THREE.Mesh | undefined;
-      if (shaft) {
-        shaft.position.y = L.motorCanTopZ + (isBrushless ? 0.8 : 2.7);
-        shaft.scale.set(1, isBrushless ? 0.52 : 1.0, 1);
-      }
-      const brushlessRing = unit.userData.brushlessRing as THREE.Group | undefined;
-      if (brushlessRing) {
-        brushlessRing.visible = isBrushless;
-      }
     });
 
     // 2. Reposition propellers + motion blur discs + rotation arrows to custom wheelbase & propSpec!
@@ -465,13 +549,14 @@ export class DroneAssembly {
     this._rebuildPropellersInternal(this._cadPropSpec, false);
 
     // 3. Coaxial vertical offsets for electronics stack & LiPo battery bay!
+    //    (Note: wiringGroup is synthesized directly at absolute `L` heights -> base Y = 0!)
     this._elecBaseY = {
       perfboard: L.zShiftStackMm,
       esp32: L.zShiftStackMm,
       mpu6050: L.zShiftStackMm,
       vl53l0x: Number((L.framePlateTopZ - 15.9).toFixed(3)),
       battery: Number((L.lipoCavity.recommendedCenterZ - 6.75).toFixed(3)),
-      wiring: L.zShiftStackMm,
+      wiring: 0,
     };
 
     // Scale LiPo battery visual slightly if user narrows/widens bay beyond stock 26.6×40mm
@@ -485,7 +570,10 @@ export class DroneAssembly {
     // Sync Part 5A FPV Camera preview tilt angle
     this.camUnit.rotation.x = THREE.MathUtils.degToRad(p.camTiltDeg);
 
-    // Re-apply active CAD hardware visuals (2/3-blade prop visibility & brushless motor bell)
+    // Sync motors, 4-in-1 ESC vs MOSFET driver, BT2.0 vs PH2.0 plug, and 2-wire vs 3-phase wiring harness
+    this._syncPowertrainVisuals(isBrushless);
+
+    // Re-apply active CAD hardware visuals (propellers & filament finish)
     this._applyCadHardwareVisuals(false);
   }
 
@@ -677,12 +765,7 @@ export class DroneAssembly {
     const isBrushless =
       Boolean(motor.isBrushless) || this.suite.params.motorMountType === 'brushless';
 
-    this.motorUnits.forEach((unit) => {
-      const brushlessRing = unit.userData.brushlessRing as THREE.Group | undefined;
-      if (brushlessRing) {
-        brushlessRing.visible = isBrushless;
-      }
-    });
+    this._syncPowertrainVisuals(isBrushless);
 
     this._rebuildPropellersInternal(this._cadPropSpec, false);
 
@@ -789,16 +872,17 @@ export class DroneAssembly {
       podGuard.position.set(Math.cos(rad) * deltaRadiusMm, 0, -Math.sin(rad) * deltaRadiusMm);
     });
 
+    const isBrushless = Boolean(motor.isBrushless) || this.suite.params.motorMountType === 'brushless';
+    this._syncPowertrainVisuals(isBrushless);
+
     this.motorUnits.forEach((unit) => {
       const base = unit.userData.basePos as THREE.Vector3;
       unit.position.set(base.x * wbScale, 0, base.z * wbScale);
-      const bodyGroup = unit.userData.bodyGroup as THREE.Group | undefined;
-      if (bodyGroup) {
-        bodyGroup.scale.set(diaScale, heightScale, diaScale);
-      }
-      const brushlessRing = unit.userData.brushlessRing as THREE.Group | undefined;
-      if (brushlessRing) {
-        brushlessRing.visible = Boolean(motor.isBrushless);
+      if (!isBrushless) {
+        const bodyGroup = unit.userData.bodyGroup as THREE.Group | undefined;
+        if (bodyGroup) {
+          bodyGroup.scale.set(diaScale, heightScale, diaScale);
+        }
       }
     });
 
@@ -1048,6 +1132,12 @@ export class DroneAssembly {
       const dir = cfg.cw ? -1 : 1;
       spinner.rotation.y += dir * radPerSec * dt;
 
+      // Spin 1103 brushless outrunner rotor bell together with the propeller shaft!
+      const blRotor = this.motorUnits[idx]?.userData.brushlessRotor as THREE.Group | undefined;
+      if (blRotor && this.motorUnits[idx]?.userData.brushlessGroup?.visible) {
+        blRotor.rotation.y += dir * radPerSec * dt;
+      }
+
       const blur = this.blurDiscs[idx];
       (blur.material as THREE.MeshBasicMaterial).opacity =
         mOut > 0.15 ? Math.min(0.32, (mOut - 0.15) * 0.42) : 0;
@@ -1143,6 +1233,11 @@ export class DroneAssembly {
       const radPerSec = mOut * 88.0;
       const dir = cfg.cw ? -1 : 1;
       spinner.rotation.y += dir * radPerSec * dt;
+
+      const blRotor = this.motorUnits[idx]?.userData.brushlessRotor as THREE.Group | undefined;
+      if (blRotor && this.motorUnits[idx]?.userData.brushlessGroup?.visible) {
+        blRotor.rotation.y += dir * radPerSec * dt;
+      }
 
       const blur = this.blurDiscs[idx];
       (blur.material as THREE.MeshBasicMaterial).opacity =

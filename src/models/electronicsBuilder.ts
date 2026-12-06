@@ -5,9 +5,24 @@ import {
   createVL53L0XTexture,
   createMPU6050Texture,
   createPerfboardTexture,
+  createBrushlessEscTexture,
   createLiPoLabelTexture,
   createFoamTexture,
 } from '../textures/proceduralTextures';
+import { BRUSHLESS_PHASE_COLORS } from './motorsAndProps';
+
+/**
+ * Exact 3-phase U / V / W solder pad centers on the 4-in-1 Brushless ESC PCB (M1..M4).
+ * Ordered along each arm's perpendicular (px, pz) = (-uz, +ux) so 3-phase leads never cross!
+ */
+export const ESC_PHASE_PAD_CENTERS: readonly { cx: number; cz: number }[] = [
+  { cx: -11.4, cz: -12.0 }, // M1 Front-Left (D4 / S1)
+  { cx: 11.4, cz: -12.0 },  // M2 Front-Right (D2 / S2)
+  { cx: -11.4, cz: 11.4 },  // M3 Rear-Left (D3 / S3)
+  { cx: 11.4, cz: 11.4 },   // M4 Rear-Right (D10 / S4)
+] as const;
+
+export const ESC_PHASE_PAD_PITCH_MM = 1.85;
 
 /**
  * Helper to tag all child meshes with partId for raycasting inspection
@@ -53,6 +68,12 @@ export function buildPerfboardDriver(): THREE.Group {
   const diodeBandMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7, roughness: 0.3 });
   const resistorBodyMat = new THREE.MeshStandardMaterial({ color: 0xd6b588, roughness: 0.55 });
   const plasticWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45 });
+
+  // Brushed-Only MOSFET Driver Components (hidden automatically in Brushless 1103 mode!)
+  const brushedOnlyGroup = new THREE.Group();
+  brushedOnlyGroup.name = 'BrushedMosfetChannels';
+  group.add(brushedOnlyGroup);
+  group.userData.brushedOnlyGroup = brushedOnlyGroup;
 
   // 4× MOSFET Driver Channels positioned cleanly within X ≤ ±12.5mm zero-collision envelope!
   const channels = [
@@ -146,10 +167,143 @@ export function buildPerfboardDriver(): THREE.Group {
       chGroup.add(joint);
     }
 
-    group.add(chGroup);
+    brushedOnlyGroup.add(chGroup);
   }
 
-  // 470µF 10V Electrolytic Bulk Capacitor (Anti-Voltage-Sag Filter, horizontal at front center)
+  // White PH2.0 2-pin Battery Receptacle on rear edge (Brushed Mode)
+  const phSocket = new THREE.Group();
+  phSocket.position.set(0, topY + 1.7, 14.8);
+  const phOuter = new THREE.Mesh(new THREE.BoxGeometry(6.2, 3.6, 4.4), plasticWhiteMat);
+  phSocket.add(phOuter);
+  const phCavity = new THREE.Mesh(
+    new THREE.BoxGeometry(4.6, 2.4, 2.2),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 })
+  );
+  phCavity.position.z = 1.2;
+  phSocket.add(phCavity);
+  for (const px of [-1.0, 1.0]) {
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 2.5, 8), silverLeadMat);
+    pin.rotation.x = Math.PI / 2;
+    pin.position.set(px, 0, 1.0);
+    phSocket.add(pin);
+  }
+  brushedOnlyGroup.add(phSocket);
+
+  // -------------------------------------------------------------------------
+  // Brushless-Only 4-in-1 12A BLHeli_S / Bluejay ESC Sub-Assembly (12× U/V/W Pads + BT2.0/A30!)
+  // Replaces SI2302 MOSFETs + 1N5819 Diodes + R 10kΩ + PH2.0 when 1103 Brushless is active!
+  // -------------------------------------------------------------------------
+  const brushlessEscGroup = new THREE.Group();
+  brushlessEscGroup.name = 'Brushless4in1EscModule';
+  brushlessEscGroup.visible = false;
+  group.add(brushlessEscGroup);
+  group.userData.brushlessEscGroup = brushlessEscGroup;
+
+  const escTex = createBrushlessEscTexture();
+  const escSideMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55 });
+  const escTopMat = new THREE.MeshStandardMaterial({ map: escTex, roughness: 0.36, metalness: 0.18 });
+  const escGoldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.94, roughness: 0.18 });
+  const escMcuMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.12 });
+  const escMlccMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.38, metalness: 0.2 });
+  const bt20BlueMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4, metalness: 0.08 });
+
+  // Matte-black ENIG 4-in-1 ESC carrier overlay (28.6 × 0.85 × 30.2mm seated cleanly above perfboard PDB)
+  const escDeckY = topY + 0.48;
+  const escTopY = escDeckY + 0.425;
+  const escBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(28.6, 0.85, 30.2),
+    [escSideMat, escSideMat, escTopMat, escSideMat, escSideMat, escSideMat]
+  );
+  escBoard.position.set(0, escDeckY, -0.3);
+  brushlessEscGroup.add(escBoard);
+
+  // 4 corner clusters × 3 gold U / V / W 3-phase solder pads (12 motor pads total!) + 12 QFN half-bridge FETs
+  const padGeo = new THREE.BoxGeometry(1.32, 0.22, 2.15);
+  const domeGeo = new THREE.SphereGeometry(0.46, 10, 8);
+  const qfnGeo = new THREE.BoxGeometry(1.85, 0.55, 1.85);
+  const mcuGeo = new THREE.BoxGeometry(2.6, 0.58, 2.6);
+  const mlccGeo = new THREE.BoxGeometry(1.3, 0.65, 0.72);
+  const phaseMarkerMats = BRUSHLESS_PHASE_COLORS.map(
+    (col) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.38, metalness: 0.1 })
+  );
+
+  const invSqrt2 = Math.SQRT1_2;
+  ESC_PHASE_PAD_CENTERS.forEach((corner) => {
+    const ux = Math.sign(corner.cx) * invSqrt2;
+    const uz = Math.sign(corner.cz) * invSqrt2;
+    const px = -uz;
+    const pz = ux;
+    const padYaw = Math.atan2(ux, uz);
+
+    for (let pIdx = 0; pIdx < 3; pIdx++) {
+      const offset = (pIdx - 1) * ESC_PHASE_PAD_PITCH_MM;
+      const wx = corner.cx + px * offset;
+      const wz = corner.cz + pz * offset;
+
+      // Gold ENIG U/V/W solder pad
+      const pad = new THREE.Mesh(padGeo, escGoldMat);
+      pad.position.set(wx, escTopY + 0.08, wz);
+      pad.rotation.y = padYaw;
+      brushlessEscGroup.add(pad);
+
+      // Shiny tin solder fillet dome + tiny colored phase ring dot
+      const fillet = new THREE.Mesh(domeGeo, solderMat);
+      fillet.scale.set(1.0, 0.55, 1.0);
+      fillet.position.set(wx, escTopY + 0.22, wz);
+      brushlessEscGroup.add(fillet);
+
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.55), phaseMarkerMats[pIdx]);
+      dot.position.set(wx - ux * 1.15, escTopY + 0.08, wz - uz * 1.15);
+      dot.rotation.y = padYaw;
+      brushlessEscGroup.add(dot);
+
+      // Dedicated QFN-3×3 3-phase half-bridge MOSFET inward of each U/V/W pad (3 × 4 = 12 FETs!)
+      const fet = new THREE.Mesh(qfnGeo, epoxyMat);
+      fet.position.set(wx - ux * 2.55, escTopY + 0.26, wz - uz * 2.55);
+      fet.rotation.y = padYaw;
+      brushlessEscGroup.add(fet);
+    }
+
+    // Dedicated EF8 / BB21 ESC MCU IC beside each corner's 3-phase inverter
+    const mcu = new THREE.Mesh(mcuGeo, escMcuMat);
+    mcu.position.set(corner.cx - Math.sign(corner.cx) * 2.8, escTopY + 0.28, corner.cz - Math.sign(corner.cz) * 4.4);
+    brushlessEscGroup.add(mcu);
+
+    // High-frequency SMD MLCC power filter capacitor
+    const mlcc = new THREE.Mesh(mlccGeo, escMlccMat);
+    mlcc.position.set(corner.cx - Math.sign(corner.cx) * 0.5, escTopY + 0.32, corner.cz - Math.sign(corner.cz) * 4.6);
+    brushlessEscGroup.add(mlcc);
+  });
+
+  // 4× Gold DShot/PWM Signal Pads (S1..S4) along center edge facing XIAO headers
+  const sigPadXs = [-3.0, -1.0, 1.0, 3.0];
+  for (const sx of sigPadXs) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 1.5), escGoldMat);
+    sp.position.set(sx, escTopY + 0.1, 10.6);
+    brushlessEscGroup.add(sp);
+  }
+
+  // Royal-Blue High-Current BT2.0 / A30 1S Battery Receptacle (replaces low-current PH2.0!)
+  const btSocket = new THREE.Group();
+  btSocket.position.set(0, topY + 1.85, 14.9);
+  const btOuter = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.1, 4.8), bt20BlueMat);
+  btSocket.add(btOuter);
+  const btCavity = new THREE.Mesh(
+    new THREE.BoxGeometry(5.6, 2.7, 2.4),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 })
+  );
+  btCavity.position.z = 1.3;
+  btSocket.add(btCavity);
+  // Chunky 1.0mm gold banana-bullet contacts (15A+ continuous!)
+  for (const px of [-1.4, 1.4]) {
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 2.7, 12), escGoldMat);
+    pin.rotation.x = Math.PI / 2;
+    pin.position.set(px, 0, 1.1);
+    btSocket.add(pin);
+  }
+  brushlessEscGroup.add(btSocket);
+
+  // 470µF 10V Low-ESR Electrolytic Bulk Capacitor (Anti-Voltage-Sag Filter, shared front center)
   const capGroup = new THREE.Group();
   capGroup.position.set(0, topY + 2.5, -12.6);
   const capCanMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.28, metalness: 0.2 });
@@ -178,25 +332,6 @@ export function buildPerfboardDriver(): THREE.Group {
     capGroup.add(new THREE.Mesh(new THREE.TubeGeometry(capLead, 8, 0.26, 6, false), silverLeadMat));
   }
   group.add(capGroup);
-
-  // White PH2.0 2-pin Battery Receptacle on rear edge
-  const phSocket = new THREE.Group();
-  phSocket.position.set(0, topY + 1.7, 14.8);
-  const phOuter = new THREE.Mesh(new THREE.BoxGeometry(6.2, 3.6, 4.4), plasticWhiteMat);
-  phSocket.add(phOuter);
-  const phCavity = new THREE.Mesh(
-    new THREE.BoxGeometry(4.6, 2.4, 2.2),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 })
-  );
-  phCavity.position.z = 1.2;
-  phSocket.add(phCavity);
-  for (const px of [-1.0, 1.0]) {
-    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 2.5, 8), silverLeadMat);
-    pin.rotation.x = Math.PI / 2;
-    pin.position.set(px, 0, 1.0);
-    phSocket.add(pin);
-  }
-  group.add(phSocket);
 
   // Dual 7-Pin Female Header Strips for Seeed Studio XIAO ESP32-C3 (y = 19.60 .. 24.00mm)
   const headerBlackMat = new THREE.MeshStandardMaterial({ color: 0x14171d, roughness: 0.65 });
@@ -585,11 +720,13 @@ export function buildLiPoBattery(): THREE.Group {
   buckle.position.set(0, 2.4, 0);
   group.add(buckle);
 
-  // Mated White PH2.0 Plug at rear of driver board
+  // Mated Battery Plug at rear of driver board (switches White PH2.0 <-> Royal-Blue BT2.0/A30!)
   const plugMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
   const plug = new THREE.Mesh(new THREE.BoxGeometry(5.6, 3.1, 4.2), plugMat);
   plug.position.set(0, CAD_LAYOUT.perfboardTopZ + 1.7, 18.2);
   group.add(plug);
+  group.userData.plugMat = plugMat;
+  group.userData.plugMesh = plug;
 
   return tagPart(group, 'battery');
 }

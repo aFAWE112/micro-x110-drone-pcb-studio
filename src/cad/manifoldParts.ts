@@ -551,19 +551,39 @@ function buildMainFrameSolid(wasm: ManifoldToplevel, layout: DerivedCadLayout): 
   }
 
   // Per-arm wire pass-through slots, parametric elliptical weight-relief cutouts, and motor bores
+  // In Brushless mode, widen the center spine channel & root slot to fit 3× 26–28AWG 3-phase U/V/W leads side-by-side!
+  const blTrenchW = Math.min(2.25, Math.max(1.65, p.armWidthMm - 3.6));
+  const blRibHalfW = 0.38;
+  const blRibCenterY = blTrenchW / 2 + blRibHalfW;
+  const blRibOuterY = blRibCenterY + blRibHalfW;
+  const blSlotW = Math.min(2.35, Math.max(1.75, blTrenchW + 0.10));
+
   const maxEllipR = armLen - podOuterR - 6.0;
   for (const deg of armAnglesDeg) {
     const rad = (deg * Math.PI) / 180;
-    cutouts2D.push(sc.track(roundedSlot2D(wasm, sc, 24.0, 0, 3.0, 1.5).rotate(deg)));
+    cutouts2D.push(
+      sc.track(
+        roundedSlot2D(wasm, sc, 24.0, 0, isBrushless ? 3.2 : 3.0, isBrushless ? blSlotW : 1.5).rotate(deg)
+      )
+    );
     if (p.frameStyle === 'honeycomb') {
       for (let rPos = 30.2; rPos <= maxEllipR + 1e-4; rPos += 8.0) {
         const t = (rPos - 12.0) / Math.max(1.0, armLen - 12.0);
         const localHalfW = halfRootW + (halfTipW - halfRootW) * t;
-        if (localHalfW >= 2.65) {
-          const ellipY = localHalfW >= 3.15 ? 2.04 : 1.84;
-          const ellipRy = localHalfW >= 3.15 ? 0.42 : 0.28;
+        if (!isBrushless) {
+          if (localHalfW >= 2.65) {
+            const ellipY = localHalfW >= 3.15 ? 2.04 : 1.84;
+            const ellipRy = localHalfW >= 3.15 ? 0.42 : 0.28;
+            for (const side of [-1, 1]) {
+              const wHole = sc.track(poly2D(wasm, sc, ellipsePoly(rPos, side * ellipY, 2.7, ellipRy, 0, 24)).rotate(deg));
+              cutouts2D.push(wHole);
+            }
+          }
+        } else if (localHalfW >= blRibOuterY + 1.45) {
+          const ellipRy = Math.min(0.36, (localHalfW - blRibOuterY - 1.0) * 0.5);
+          const ellipY = blRibOuterY + 0.35 + ellipRy;
           for (const side of [-1, 1]) {
-            const wHole = sc.track(poly2D(wasm, sc, ellipsePoly(rPos, side * ellipY, 2.7, ellipRy, 0, 24)).rotate(deg));
+            const wHole = sc.track(poly2D(wasm, sc, ellipsePoly(rPos, side * ellipY, 2.6, ellipRy, 0, 24)).rotate(deg));
             cutouts2D.push(wHole);
           }
         }
@@ -627,7 +647,7 @@ function buildMainFrameSolid(wasm: ManifoldToplevel, layout: DerivedCadLayout): 
         addParts.push(ribSolid);
       }
     } else {
-      // Brushless Mode: Slim Twin T-Stiffening Ribs seamlessly tapering into the +1.4mm stiffened brushless flange!
+      // Brushless Mode: Twin T-Stiffening Ribs spaced cleanly around the widened 3-phase U/V/W wire trench!
       const ribH = 1.45;
       const rBlEnd = Math.max(29.0, armLen - podOuterR + 1.0);
       for (const side of [-1, 1]) {
@@ -640,8 +660,8 @@ function buildMainFrameSolid(wasm: ManifoldToplevel, layout: DerivedCadLayout): 
         const ribSolid = sc.track(
           sc.track(
             sc.track(
-              sc.track(ribXZ.extrude(0.76, 0, 0, [1, 1], true)).rotate([90, 0, 0])
-            ).translate([0, side * 1.08, z0 + plateH - 0.05])
+              sc.track(ribXZ.extrude(blRibHalfW * 2, 0, 0, [1, 1], true)).rotate([90, 0, 0])
+            ).translate([0, side * blRibCenterY, z0 + plateH - 0.05])
           ).rotate([0, 0, deg])
         );
         addParts.push(ribSolid);
@@ -777,12 +797,12 @@ function buildMainFrameSolid(wasm: ManifoldToplevel, layout: DerivedCadLayout): 
         subParts.push(bHole, bChamf);
       }
 
-      // Open-Top 3-Phase Brushless Wire Trench along arm (stops cleanly 1.0mm before brushless flange!)
+      // Open-Top 3-Phase Brushless Wire Trench along arm (widened to fit 3× 26–28AWG U/V/W leads side-by-side!)
       const rTrenchStart = 24.375;
-      const rTrenchEnd = Math.max(28.5, armLen - podOuterR - 0.9);
+      const rTrenchEnd = Math.max(28.5, armLen - podOuterR - 0.7);
       const wireTrench = sc.track(
         sc.track(
-          sc.track(Manifold.cube([rTrenchEnd - rTrenchStart, 1.40, 1.30], true)).translate([(rTrenchStart + rTrenchEnd) / 2, 0, z0 + plateH - 0.45])
+          sc.track(Manifold.cube([rTrenchEnd - rTrenchStart, blTrenchW, 1.30], true)).translate([(rTrenchStart + rTrenchEnd) / 2, 0, z0 + plateH - 0.45])
         ).rotate([0, 0, deg])
       );
       subParts.push(wireTrench);

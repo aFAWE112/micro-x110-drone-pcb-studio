@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { sanitizeCustomPropSpec, type CustomPropSpec } from '../cad/cadParams';
 import { CAD_LAYOUT } from '../cad/manifoldParts';
-import { createBrushedMetalTexture, createLabelSprite } from '../textures/proceduralTextures';
+import {
+  createBrushedMetalTexture,
+  createBrushlessBellTexture,
+  createLabelSprite,
+} from '../textures/proceduralTextures';
+
+/** Shared 3-Phase BLDC wire & terminal color coding: U (Orange), V (Cyan), W (Silver-White) */
+export const BRUSHLESS_PHASE_COLORS = [0xf97316, 0x38bdf8, 0xe2e8f0] as const;
 
 export interface MotorConfig {
   id: string;
@@ -231,14 +238,22 @@ export function createTwistedBladeGeometry(
 }
 
 /**
- * Builds 4x Coreless 8520 Brushed Motors (Ø 8.5mm × 20.0mm) aligned to CAD_LAYOUT.motorCanBottomZ..motorCanTopZ
+ * Builds 4x parametric motor assemblies containing BOTH:
+ * - `corelessGroup`: Coreless Brushed aluminum cans (716 / 8520 / 1020) with 2 bottom solder tabs
+ * - `brushlessGroup`: Authentic 1103 8000KV 9N12P 3-Phase CNC Outrunner BLDC motors with:
+ *     • Stationary anodized spider base + 4× M2 button-head bolts on BCD 9mm (scalable to 12mm)
+ *     • Visible 9-tooth wound copper stator coils inside vented bell
+ *     • Inboard 3-wire silicone exit grommet with U (Orange), V (Cyan), W (Silver) phase sleeves
+ *     • Spinning CNC anodized rotor bell with laser-etched `1103 8000KV` markings + Ø1.5mm steel shaft
  */
 export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Group[] } {
   const motorsRoot = new THREE.Group();
-  motorsRoot.name = 'Motors8520Group';
+  motorsRoot.name = 'MotorsGroup';
   motorsRoot.userData.partId = 'motors';
 
   const metalTex = createBrushedMetalTexture();
+  const blBellTex = createBrushlessBellTexture();
+
   const canMat = new THREE.MeshStandardMaterial({
     map: metalTex,
     color: 0xdbe3ec,
@@ -258,17 +273,57 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
     roughness: 0.25,
   });
 
-  const brushlessGoldMat = new THREE.MeshStandardMaterial({
-    color: 0xeab308,
-    metalness: 0.9,
-    roughness: 0.22,
+  const blBaseMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    metalness: 0.84,
+    roughness: 0.32,
   });
 
-  const brushlessCopperMat = new THREE.MeshStandardMaterial({
-    color: 0xd97706,
-    metalness: 0.85,
-    roughness: 0.3,
+  const blBellSideMat = new THREE.MeshStandardMaterial({
+    map: blBellTex,
+    metalness: 0.78,
+    roughness: 0.26,
   });
+
+  const blBellCapMat = new THREE.MeshStandardMaterial({
+    color: 0x1e2530,
+    metalness: 0.86,
+    roughness: 0.24,
+  });
+
+  const blGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xeab308,
+    metalness: 0.92,
+    roughness: 0.2,
+  });
+
+  const blStatorSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x475569,
+    metalness: 0.72,
+    roughness: 0.45,
+  });
+
+  const blCopperMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    metalness: 0.88,
+    roughness: 0.24,
+  });
+
+  const blBoltMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.94,
+    roughness: 0.18,
+  });
+
+  const blGrommetMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.82,
+    metalness: 0.04,
+  });
+
+  const phaseSleeveMats = BRUSHLESS_PHASE_COLORS.map(
+    (col) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.42, metalness: 0.08 })
+  );
 
   const canBotY = CAD_LAYOUT.motorCanBottomZ; // 8.50mm
   const canTopY = CAD_LAYOUT.motorCanTopZ;    // 28.50mm
@@ -283,11 +338,15 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
     unit.userData.basePos = new THREE.Vector3(cfg.x, 0, cfg.z);
     unit.userData.config = cfg;
 
-    // Centered body sub-group so parametric diameter/height scaling stays centered on canMidY
+    // -----------------------------------------------------------------------
+    // A. Coreless Brushed Motor Sub-Assembly (2-wire bottom exit)
+    // -----------------------------------------------------------------------
     const bodyGroup = new THREE.Group();
+    bodyGroup.name = `Coreless_${cfg.id}`;
     bodyGroup.position.y = canMidY;
     unit.add(bodyGroup);
     unit.userData.bodyGroup = bodyGroup;
+    unit.userData.corelessGroup = bodyGroup;
 
     // Main brushed aluminum cylinder can: y = 8.50 .. 28.50mm (20mm tall, r = 4.25mm)
     const canGeo = new THREE.CylinderGeometry(4.25, 4.25, 19.6, 32);
@@ -305,37 +364,11 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
       bodyGroup.add(crimp);
     }
 
-    // Optional anodized gold/copper brushless bell & stator ring (toggled for 1103 brushless)
-    const brushlessRing = new THREE.Group();
-    brushlessRing.visible = false;
-    const goldBellBand = new THREE.Mesh(
-      new THREE.CylinderGeometry(4.42, 4.42, 7.6, 28),
-      brushlessGoldMat
-    );
-    goldBellBand.position.y = 4.8;
-    brushlessRing.add(goldBellBand);
-    const copperStator = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.85, 3.85, 5.2, 20),
-      brushlessCopperMat
-    );
-    copperStator.position.y = -2.2;
-    brushlessRing.add(copperStator);
-    bodyGroup.add(brushlessRing);
-    unit.userData.brushlessRing = brushlessRing;
-
     // Top sintered brass bearing boss
     const bossGeo = new THREE.CylinderGeometry(1.65, 1.85, 1.0, 20);
     const boss = new THREE.Mesh(bossGeo, brassMat);
     boss.position.y = canTopY + 0.35 - canMidY;
     bodyGroup.add(boss);
-
-    // 1.0mm Hardened steel motor shaft (y = 28.50 .. 33.90mm)
-    const shaftGeo = new THREE.CylinderGeometry(0.5, 0.5, 5.4, 16);
-    const shaft = new THREE.Mesh(shaftGeo, shaftMat);
-    shaft.position.y = canTopY + 2.7;
-    shaft.castShadow = true;
-    unit.add(shaft);
-    unit.userData.shaft = shaft;
 
     // Bottom plastic colored end-bell (Blue for CW, Dark Charcoal for CCW)
     const endbellMat = new THREE.MeshStandardMaterial({
@@ -349,13 +382,13 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
     endbell.castShadow = true;
     bodyGroup.add(endbell);
 
-    // Strain-relief nub where motor wires exit endbell
+    // Strain-relief nub where 2 brushed motor wires exit endbell
     const nubGeo = new THREE.BoxGeometry(2.8, 1.1, 1.5);
     const nub = new THREE.Mesh(nubGeo, endbellMat);
     nub.position.y = canBotY - 1.45 - canMidY;
     bodyGroup.add(nub);
 
-    // Little solder pad tabs on motor bottom
+    // 2× Solder pad tabs on coreless motor bottom
     const tabGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.4, 10);
     const matA = new THREE.MeshStandardMaterial({ color: cfg.wireA, roughness: 0.5 });
     const matB = new THREE.MeshStandardMaterial({ color: cfg.wireB, roughness: 0.5 });
@@ -364,6 +397,151 @@ export function buildMotors(): { motorsRoot: THREE.Group; motorUnits: THREE.Grou
     const tabB = new THREE.Mesh(tabGeo, matB);
     tabB.position.set(0.75, canBotY - 1.9 - canMidY, 0);
     bodyGroup.add(tabA, tabB);
+
+    // -----------------------------------------------------------------------
+    // B. Authentic 1103 8000KV 3-Phase Brushless Outrunner Sub-Assembly (3-wire!)
+    // Local y = 0 sits flush on top of motor mounting plane (`L.motorCanBottomZ`)
+    // Total stack height = 7.20mm (matches `motorCanTopZ - motorCanBottomZ`)
+    // -----------------------------------------------------------------------
+    const brushlessGroup = new THREE.Group();
+    brushlessGroup.name = `Brushless1103_${cfg.id}`;
+    brushlessGroup.visible = false;
+    unit.add(brushlessGroup);
+    unit.userData.brushlessGroup = brushlessGroup;
+    unit.userData.brushlessRing = brushlessGroup;
+
+    // Orient stationary base so local +Z points radially INWARD toward center hub (0,0),
+    // and local +X aligns identically with wiringBuilder perpendicular (px, pz) = (-uz, +ux)!
+    const ux = Math.sign(cfg.x) * Math.SQRT1_2;
+    const uz = Math.sign(cfg.z) * Math.SQRT1_2;
+    const inwardYaw = Math.atan2(-ux, -uz);
+
+    const statorBase = new THREE.Group();
+    statorBase.rotation.y = inwardYaw;
+    brushlessGroup.add(statorBase);
+
+    // Stationary anodized CNC aluminum 4-arm mounting base plate (r = 5.8mm, y = 0..1.35mm)
+    const baseHub = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 1.45, 24), blBaseMat);
+    baseHub.position.y = 0.72;
+    statorBase.add(baseHub);
+
+    const bcdR = 4.5; // BCD 9.0mm nominal (scaled proportionally for 12mm BCD)
+    for (const bDeg of [45, 135, 225, 315]) {
+      const bRad = (bDeg * Math.PI) / 180;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.2, bcdR + 1.4), blBaseMat);
+      spoke.rotation.y = bRad;
+      spoke.position.set(Math.sin(bRad) * (bcdR * 0.52), 0.6, Math.cos(bRad) * (bcdR * 0.52));
+      statorBase.add(spoke);
+
+      const lug = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 1.2, 16), blBaseMat);
+      lug.position.set(Math.sin(bRad) * bcdR, 0.6, Math.cos(bRad) * bcdR);
+      statorBase.add(lug);
+
+      // Stainless M2 button-head bolt head visible below/in the flange lug
+      const boltHead = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.55, 12), blBoltMat);
+      boltHead.position.set(Math.sin(bRad) * bcdR, -0.25, Math.cos(bRad) * bcdR);
+      statorBase.add(boltHead);
+    }
+
+    // Center stator PCB ring + 9N12P laminated steel core + 9 wound copper coils (y = 1.45..4.95mm)
+    const statorPcb = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.6, 5.6, 0.55, 28),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.1 })
+    );
+    statorPcb.position.y = 1.55;
+    statorBase.add(statorPcb);
+
+    const statorCore = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.4, 3.2, 24), blStatorSteelMat);
+    statorCore.position.y = 3.35;
+    statorBase.add(statorCore);
+
+    const coilGeo = new THREE.CylinderGeometry(0.92, 0.92, 2.2, 12);
+    for (let k = 0; k < 9; k++) {
+      const a = (k / 9) * Math.PI * 2;
+      const coil = new THREE.Mesh(coilGeo, blCopperMat);
+      coil.position.set(Math.cos(a) * 4.55, 3.35, Math.sin(a) * 4.55);
+      coil.rotation.z = Math.PI / 2;
+      coil.rotation.y = -a;
+      statorBase.add(coil);
+    }
+
+    // Inboard rubber strain-relief grommet facing +Z (toward center hub) with 3× U / V / W phase terminals!
+    const grommet = new THREE.Mesh(new THREE.BoxGeometry(2.65, 1.25, 2.0), blGrommetMat);
+    grommet.position.set(0, 1.15, 5.55);
+    statorBase.add(grommet);
+
+    const phaseOffsetsX = [-0.68, 0.0, 0.68];
+    const collarGeo = new THREE.CylinderGeometry(0.36, 0.36, 1.15, 10);
+    for (let pIdx = 0; pIdx < 3; pIdx++) {
+      const collar = new THREE.Mesh(collarGeo, phaseSleeveMats[pIdx]);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(phaseOffsetsX[pIdx], 1.15, 6.75);
+      statorBase.add(collar);
+    }
+
+    // Spinning CNC Anodized Outrunner Rotor Bell (Ø 13.8mm outer, y = 2.05..7.20mm)
+    // Open lower gap exposes the wound copper stator coils; top cap has 5 CNC cooling spokes!
+    const rotorBell = new THREE.Group();
+    rotorBell.name = `BrushlessRotor_${cfg.id}`;
+    brushlessGroup.add(rotorBell);
+    unit.userData.brushlessRotor = rotorBell;
+
+    // Outer cylindrical laser-etched rotor skirt (open-ended cylinder so copper coils gleam through bottom/top!)
+    const bellOuterR = 6.9;
+    const bellSkirt = new THREE.Mesh(
+      new THREE.CylinderGeometry(bellOuterR, bellOuterR, 4.3, 36, 1, true),
+      blBellSideMat
+    );
+    bellSkirt.position.y = 4.55;
+    rotorBell.add(bellSkirt);
+
+    // Top & bottom machined gold chamfer rings around rotor bell
+    const goldRingGeo = new THREE.TorusGeometry(bellOuterR - 0.14, 0.24, 10, 36);
+    for (const ry of [2.5, 6.65]) {
+      const gr = new THREE.Mesh(goldRingGeo, blGoldMat);
+      gr.rotation.x = Math.PI / 2;
+      gr.position.y = ry;
+      rotorBell.add(gr);
+    }
+
+    // Inner magnetic flux ring inside skirt for solid look from angled views
+    const bellRimTop = new THREE.Mesh(
+      new THREE.TorusGeometry(bellOuterR - 0.55, 0.42, 8, 32),
+      blBellCapMat
+    );
+    bellRimTop.rotation.x = Math.PI / 2;
+    bellRimTop.position.y = 6.8;
+    rotorBell.add(bellRimTop);
+
+    // 5-Spoke CNC vented cooling top cap (shows copper windings underneath as bell spins!)
+    for (let s = 0; s < 5; s++) {
+      const sa = (s / 5) * Math.PI * 2;
+      const armSpoke = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.65, bellOuterR - 1.1), blBellCapMat);
+      armSpoke.rotation.y = sa;
+      armSpoke.position.set(
+        Math.sin(sa) * (bellOuterR * 0.46),
+        6.82,
+        Math.cos(sa) * (bellOuterR * 0.46)
+      );
+      rotorBell.add(armSpoke);
+    }
+
+    // Center bearing hub & gold circlip accent on top of bell
+    const bellHub = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.75, 0.95, 24), blBellCapMat);
+    bellHub.position.y = 6.9;
+    rotorBell.add(bellHub);
+
+    const bellBoss = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.75, 0.45, 20), brassMat);
+    bellBoss.position.y = 7.35;
+    rotorBell.add(bellBoss);
+
+    // Hardened steel motor shaft (Ø1.0mm coreless, scaled radially to Ø1.5mm for brushless in droneAssembly!)
+    const shaftGeo = new THREE.CylinderGeometry(0.5, 0.5, 5.4, 16);
+    const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+    shaft.position.y = canTopY + 2.7;
+    shaft.castShadow = true;
+    unit.add(shaft);
+    unit.userData.shaft = shaft;
 
     unit.traverse((c) => {
       if (c instanceof THREE.Mesh) c.userData.partId = 'motors';

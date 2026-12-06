@@ -1098,6 +1098,14 @@
           <button id="btn-close-modal" class="icon-btn" aria-label="ปิดหน้าต่าง">✕</button>
         </div>
 
+        <div class="guide-mode-bar" id="guide-mode-bar">
+          <span class="guide-mode-hint" id="guide-mode-hint">ผังชุดขับที่แสดง:</span>
+          <div class="guide-mode-switch" role="tablist" aria-label="เลือกรูปแบบชุดขับในคู่มือ">
+            <button class="guide-mode-btn active" data-guide-mode="coreless" type="button">🔧 Coreless 2 สาย (MOSFET SI2302)</button>
+            <button class="guide-mode-btn" data-guide-mode="brushless" type="button">⚡ Brushless 3 สาย (1103 + 4-in-1 ESC)</button>
+          </div>
+        </div>
+
         <div class="modal-tabs" id="guide-tabs">
           <button class="tab-btn active" data-tab="tab-assembly">1. สอนประกอบ 10 ขั้น</button>
           <button class="tab-btn" data-tab="tab-wiring">2. ผังต่อสาย & Pinout</button>
@@ -1112,24 +1120,37 @@
             <div class="slicer-banner" style="margin-bottom:10px;">
               คู่มือฉบับเต็มพร้อมผัง Perfboard, ภาพ Exploded/X-Ray และตารางแก้ปัญหา 10 อาการ อยู่ในไฟล์ <strong>ASSEMBLY_TUTORIAL.md</strong> บน GitHub Repo
             </div>
-            <div class="guide-steps">
+            <div class="guide-steps" id="assembly-steps-coreless">
               <div class="guide-step"><span class="step-num">1</span><div><h3>พิมพ์โครง 3D หัวฉีด 0.2mm & Dry-Fit น็อต Captive Nut</h3><p>พิมพ์จาก <code>.3MF</code> (Support: OFF • <strong>Canopy พิมพ์คว่ำหลังคาเรียบลงฐาน Z=0</strong>) ลองสวมมอเตอร์ 8520 เข้าเบ้า <code>Ø 8.60mm</code> และกด<strong>น็อตหกเหลี่ยม DIN 934 M2</strong> 4 ตัวเข้าเบ้าใน <code>SkidCradle</code> ให้แน่นก่อนประกอบ (น้ำหนักโครงหลัก 7 ชิ้น ~18.3g)</p></div></div>
               <div class="guide-step"><span class="step-num">2</span><div><h3>ตัด Perfboard 32×34mm + รางไฟ +3.7V/GND + Cap 470µF</h3><p>เจาะรู M2 4 มุม บัดกรีปลั๊ก <code>PH2.0</code> หลังบอร์ด เดินรางทองแดงหนาใต้บอร์ด วาง <code>Cap 470µF</code> นอนราบด้านหน้า และแถว Header 1×7 คู่สำหรับ XIAO (หันพอร์ต <strong>USB-C ไปทางท้ายลำ</strong>)</p></div></div>
               <div class="guide-step"><span class="step-num">3</span><div><h3>บัดกรี SI2302 (SOT-23) + 1N5819 + R 10kΩ + วงจรวัดแบต D1 + LED + พอร์ตขยาย</h3><p>ขา SOT-23: <code>1=Gate(+10kΩ→GND)</code>, <code>2=Source(→GND)</code>, <code>3=Drain(→M-)</code> ขับมอเตอร์ <code>M1=D4, M2=D2, M3=D3, M4=D10</code> • ไดโอด <code>1N5819</code> หันแถบเงินเข้า <code>+3.7V</code> • แบ่งไฟ <code>100kΩ/100kΩ + 0.1µF</code> เข้า <code>D1 (GPIO3)</code> • ไฟนำร่อง <code>D7</code> ใช้ <strong>3× LED แยก R 220Ω ดวงละ 1 ตัว</strong> • พอร์ตซ้าย <code>I2C-EXP (D0/D5)</code> / ขวา <code>UART/AUX-EXP (D6/D7)</code></p></div></div>
               <div class="guide-step"><span class="step-num">4</span><div><h3>ด่านตรวจมัลติมิเตอร์ 5 จุด (ห้ามข้ามเด็ดขาด!)</h3><p>1) PH2.0 ไม่ร้องช็อต • 2) Gate–GND = ~10kΩ ทุกช่อง • 3) ไดโอด 1N5819 = ~0.25V • 4) เสียบแบต <code>402030</code> วัดรางหลักได้ 3.7–4.2V • 5) วัดขา <code>D1</code> ได้ครึ่งหนึ่ง (~1.85–2.10V)</p></div></div>
               <div class="guide-step"><span class="step-num">5</span><div><h3>ติด XIAO ESP32-C3 + สาย BAT+/BAT- + เสา U.FL + MPU6050</h3><p>จั๊มสายเล็กจากรางหลักเข้าแผ่น <code>BAT+/BAT-</code> ใต้บอร์ด XIAO (ห้ามดึงกระแสมอเตอร์ผ่านบอร์ด XIAO) กดหัว <code>U.FL</code> ให้ดังคลิก แล้วแปะ <code>MPU6050</code> บนโฟม 3M หนา 2mm (ลูกศร +Y ชี้หน้าลำ) ต่อสายอ่อนเข้า <code>D0 (SDA) / D5 (SCL) / 3V3 / GND</code></p></div></div>
-              <div class="guide-step"><span class="step-num">6</span><div><h3>สวมมอเตอร์ 8520 (CW/CCW) & ฝังสายในร่องแขน 1.26mm</h3><p>ดูขีดนูน <code>I–IV</code> บนเฟรม: <code>M1(D4)</code> / <code>M4(D10)</code> = CW (แดง/น้ำเงิน), <code>M2(D2)</code> / <code>M3(D3)</code> = CCW (ขาว/ดำ) สวมเข้าเบ้า <code>Ø 8.60mm</code> กดสายลงร่องกลางแขนแล้วลอดช่องโคนแขนขึ้นมาบัดกรี</p></div></div>
+              <div class="guide-step"><span class="step-num">6</span><div><h3>สวมมอเตอร์ 8520 (CW/CCW) & ฝังสายในร่องแขน 1.30mm</h3><p>ดูขีดนูน <code>I–IV</code> บนเฟรม: <code>M1(D4)</code> / <code>M4(D10)</code> = CW (แดง/น้ำเงิน), <code>M2(D2)</code> / <code>M3(D3)</code> = CCW (ขาว/ดำ) สวมเข้าเบ้า <code>Ø 8.60mm</code> กดสาย 2 เส้นลงร่องกลางแขนแล้วลอดช่องโคนแขนขึ้นมาบัดกรี</p></div></div>
               <div class="guide-step"><span class="step-num">7</span><div><h3>ประกบโครง 4 ชั้น + สกรู M2×10mm + Captive Nut + แปะเสา U.FL บนหลังคา</h3><p>ร้อยสายรัดแบต → เช็กน็อตหกเหลี่ยม <code>DIN 934 M2</code> ในเบ้า <code>SkidCradle</code> → วาง MainFrame + Perfboard → ครอบ Canopy (ร้อยสาย Coax ออกร่องซ้าย) → ขันสกรู <code>M2×10mm</code> 4 มุมลง Captive Nut → ลอกกาวแปะแผ่นเสา <code>U.FL</code> ลงหลุมหลังคา (20.0×7.4mm)</p></div></div>
               <div class="guide-step"><span class="step-num">8</span><div><h3>แฟลช Firmware & Bench Test บนโต๊ะ (ถอดใบพัด! ใช้แบต 402030 ได้)</h3><p>อัปโหลด <code>micro_x110_fc.ino</code> → ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> → กด <code>Scan I2C</code> เช็ก <code>MPU6050 (0x68)</code> / Roll-Pitch แล้วกด <code>Test M1</code>–<code>Test M4</code> เช็กทิศหมุนทีละตัว (ห้ามเทสต์มอเตอร์บนไฟ USB ที่ไม่มีแบต LiPo)</p></div></div>
-              <div class="guide-step"><span class="step-num">9</span><div><h3>ใส่ใบพัด 55mm + การ์ด 360° + แบต 30C + จูน PID บนเชือก 1 แกน</h3><p>ขอบใบด้านสูงต้องนำหน้าทิศหมุน ใส่แบต <code>600mAh 30C</code> จูน <code>Kp → Kd → Ki</code> บนเชือกขึงตึง ทดสอบด้วย <code>Step +10°</code> กด <code>Save Flash</code> (หรือ <code>Reset Defaults</code>) แล้วค่อยทดสอบบินจริง</p></div></div>
+              <div class="guide-step"><span class="step-num">9</span><div><h3>ใส่ใบพัด 55mm + การ์ด 360° + แบต 30C + จูน PID บนเชือก 1 แกน</h3><p>ขอบใบด้านสูงต้องนำหน้าทิศหมุน ใส่แบต <code>550–600mAh 30C</code> จูน <code>Kp → Kd → Ki</code> บนเชือกขึงตึง ทดสอบด้วย <code>Step +10°</code> กด <code>Save Flash</code> (หรือ <code>Reset Defaults</code>) แล้วค่อยทดสอบบินจริง</p></div></div>
               <div class="guide-step"><span class="step-num">10</span><div><h3>ต่อยอดโมดูลเสริม (VL53L0X / กล้อง 14mm / LiDAR / Servo)</h3><p>ยึด <code>Part 5A / 5B / 5C</code> บนหลังคาด้วยสกรู <code>4× M2×4mm</code> เสียบสายเข้า <code>I2C-EXP (D0/D5)</code> หรือ <code>UART/AUX-EXP (D6/D7)</code> แล้วเปิด <code>#define</code> ที่ต้องการใน <code>config.h</code></p></div></div>
+            </div>
+
+            <div class="guide-steps" id="assembly-steps-brushless" style="display:none;">
+              <div class="guide-step"><span class="step-num">1</span><div><h3>พิมพ์โครง Brushless 4×M2 (ร่องสาย 3 เฟสกว้างขึ้น) & Dry-Fit น็อต M2</h3><p>Export <code>.STL/.3MF</code> จากโปรไฟล์ Brushless (Support: OFF • รูยึดมอเตอร์ <code>4×M2 BCD 9/12mm</code> + รูหลบ C-Clip <code>Ø4.2mm</code> + ร่องสายกลางแขนขยายรองรับ <strong>3 สาย U/V/W เรียงขนาน</strong>) แนะนำวัสดุ <code>PETG / PA-CF / ABS</code> เพื่อทนความร้อนมอเตอร์และแรงสั่นสูง</p></div></div>
+              <div class="guide-step"><span class="step-num">2</span><div><h3>เตรียมแผ่นฐาน PDB + วาง 4-in-1 ESC 12A + ปลั๊กกระแสสูง BT2.0 / A30</h3><p><strong>ไม่ต้องบัดกรี</strong> <code>SI2302</code>, <code>1N5819</code> หรือ <code>R 10kΩ</code>! บัดกรีปลั๊ก <code>BT2.0 / A30</code> (แทน PH2.0 ที่ทนแค่ ~5A) ด้วยสายซิลิโคน <code>18–20AWG</code> เข้าแพด <code>BAT+ / GND</code> ของ <strong>4-in-1 ESC (BLHeli_S / Bluejay)</strong> พร้อม Low-ESR Cap <code>330–470µF</code> ชิดขั้วไฟ</p></div></div>
+              <div class="guide-step"><span class="step-num">3</span><div><h3>บัดกรีวงจรวัดแบต D1 + ไฟนำร่อง D7 + สายสัญญาณ DShot/PWM (S1–S4)</h3><p>ต่อสายสัญญาณ <code>30AWG</code> 4 เส้นจาก XIAO เข้าแพด ESC: <code>D4→S1(M1)</code>, <code>D2→S2(M2)</code>, <code>D3→S3(M3)</code>, <code>D10→S4(M4)</code> • บัดกรี VBAT Divider <code>100kΩ/100kΩ + 0.1µF</code> เข้า <code>D1</code> • ไฟ <code>D7</code> แยก <code>R 220Ω</code> ดวงละตัว • พอร์ต <code>I2C-EXP / UART-EXP</code></p></div></div>
+              <div class="guide-step"><span class="step-num">4</span><div><h3>ขันยึดมอเตอร์ 1103 8000KV (4 ตัวเหมือนกันหมด) ด้วย 16× M2×3–4mm</h3><p>วางการ์ดใบพัดประกบบนแฟลงจ์มอเตอร์แล้วขันสกรู <code>M2×3–4mm</code> (4 ตัว/มอเตอร์ • รวม 16 ตัว) <strong>⚠ เช็กด้วยตาเปล่าและมัลติมิเตอร์!</strong> ปลายสกรูต้อง<strong>ห้ามแตะขดลวดทองแดงสเตเตอร์</strong> หันช่องออกสาย 3 เส้นชี้เข้าหาโคนแขน</p></div></div>
+              <div class="guide-step"><span class="step-num">5</span><div><h3>เดินสาย 3 เฟส U/V/W (4×3 = 12 เส้น) ลงร่องแขน → บัดกรีเข้า 4-in-1 ESC</h3><p>เรียงสาย 3 เส้น (<code>U</code> ส้ม / <code>V</code> ฟ้า / <code>W</code> เงิน) ขนานลงร่องแขน ลอดช่องโคนแขนขึ้นมาบัดกรีเข้า 12 แพดทองบน 4-in-1 ESC ให้เนียนไม่ติดกัน <strong>⚠ ห้ามบัดกรีไดโอด 1N5819 คร่อมสาย 3 เฟสเด็ดขาด!</strong> (ESC จะช็อตพังทันที)</p></div></div>
+              <div class="guide-step"><span class="step-num">6</span><div><h3>ด่านตรวจมัลติมิเตอร์ + Smoke Stopper (ห้ามข้ามเด็ดขาด!)</h3><p>1) ขั้ว <code>BT2.0 (+/-)</code> ไม่ร้องช็อต • 2) วัดแต่ละแพด <code>U-V-W</code> ไม่ช็อตลง <code>GND/BAT+</code> • 3) วัดสกรู <code>M2</code> กับสายเฟสต้องได้ <code>OL</code> (ไม่ชนขดลวด) • 4) เสียบไฟครั้งแรกผ่าน <strong>Smoke Stopper</strong> • 5) วัดขา <code>D1</code> ได้ ~ครึ่งหนึ่งของ VBAT</p></div></div>
+              <div class="guide-step"><span class="step-num">7</span><div><h3>ติด XIAO ESP32-C3 (แท็ป BAT+/-) + เสา U.FL + MPU6050 บนโฟมซับสั่น</h3><p>สำหรับ <strong>1S LiHV</strong>: จั๊มสายเล็กจากรางหลักเข้า <code>BAT+/BAT-</code> ใต้ XIAO (<strong>⚠ หากใช้ 2S ต้องผ่าน 5V BEC ห้ามต่อตรง!</strong>) กดหัว <code>U.FL</code> และติด <code>MPU6050</code> บนโฟม 3M หนา 2–3mm เพื่อซับความถี่สูงของมอเตอร์ Brushless</p></div></div>
+              <div class="guide-step"><span class="step-num">8</span><div><h3>ประกบโครง 4 ชั้น (เช็กความยาวน็อต M2×12mm ถ้าฐานหนาขึ้น)</h3><p>ร้อยสายรัดแบต → เช็กน็อตหกเหลี่ยม <code>M2</code> ใน <code>SkidCradle</code> → วาง MainFrame + PDB/ESC → ครอบ Canopy (ร้อยสาย Coax ซ้าย) → ขันสกรู <code>M2</code> 4 มุม (ดูความยาวแนะนำอัตโนมัติในแถบ BOM เช่น <code>M2×12mm</code> เมื่อฐานหนา 2.8mm)</p></div></div>
+              <div class="guide-step"><span class="step-num">9</span><div><h3>เช็กทิศหมุน CW/CCW (ถอดใบพัด!) & สลับสายหรือตั้งค่าใน Bluejay</h3><p>ทดสอบหมุนทีละตัว (ตั้ง ESC เป็น DShot300 / PWM 48kHz) — <code>M1/M4</code> ต้องหมุน <strong>CW</strong>, <code>M2/M3</code> ต้องหมุน <strong>CCW</strong> • ถ้าตัวไหนหมุนกลับทาง ให้<strong>สลับสายเฟสคู่ใดก็ได้ 2 จาก 3 เส้น</strong> หรือกด Reverse ใน <strong>BLHeli_S / Bluejay Configurator</strong></p></div></div>
+              <div class="guide-step"><span class="step-num">10</span><div><h3>สวมใบพัดรูแกน Ø1.5mm (3 แฉก Low-Noise) + แบต 650mAh 45C LiHV + โมดูลเสริม</h3><p>กดใบพัดแกน <code>Ø1.5mm</code> ให้แน่น (หรือขันสกรู T-Mount หากใช้ใบ 2-bolt) ติดตั้ง <code>LD19 360° LiDAR (Part 5D)</code> / กล้อง FPV และลดค่า PID เริ่มต้นลงเล็กน้อยเนื่องจาก 1103 ตอบสนองไวกว่า 8520 (~11ms vs 22ms)</p></div></div>
             </div>
           </div>
 
           <!-- TAB 2: Wiring & Schematic -->
           <div class="tab-pane" id="tab-wiring">
-            <div class="schematic-box">
-              <div class="schematic-title">ผังวงจรไฟฟ้าหลัก MICRO-X110 (มอเตอร์ ×4 ช่อง + แท็ปไฟ XIAO + VBAT Divider D1 + Nav LED D7)</div>
+            <div class="schematic-box" id="schematic-box-coreless">
+              <div class="schematic-title">ผังวงจร Coreless 2 สาย (MOSFET SI2302 ×4 + 1N5819 + แท็ปไฟ XIAO + VBAT D1 + Nav LED D7)</div>
               <svg viewBox="0 0 640 340" class="schematic-svg">
                 <defs>
                   <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
@@ -1291,6 +1312,140 @@
                 <text x="338" y="319" fill="#94a3b8" font-family="Noto Sans Thai" font-size="8.2">* D7 แชร์ UART1 RX (TF-Luna) — เปิด ENABLE_TFLUNA_LIDAR จะปิด LED อัตโนมัติ</text>
               </svg>
             </div>
+
+            <!-- Dedicated 3-Phase Brushless (1103 + 4-in-1 ESC + BT2.0/A30) Schematic -->
+            <div class="schematic-box" id="schematic-box-brushless" style="display:none;">
+              <div class="schematic-title">⚡ ผังวงจร Brushless 3 สาย (1103 8000KV ×4 • 3-Phase U/V/W + 4-in-1 ESC 12A + BT2.0/A30)</div>
+              <svg viewBox="0 0 640 340" class="schematic-svg">
+                <defs>
+                  <marker id="arr-bl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                  </marker>
+                  <marker id="arr-bl-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#4ade80" />
+                  </marker>
+                </defs>
+
+                <!-- High-Current BT2.0 / A30 Power Rails (18-20AWG) -->
+                <rect x="10" y="12" width="66" height="24" rx="4" fill="#1d4ed8" stroke="#60a5fa" stroke-width="1.4"/>
+                <text x="43" y="27" text-anchor="middle" fill="#eff6ff" font-family="JetBrains Mono" font-size="9.5" font-weight="700">BT2.0/A30</text>
+                <line x1="76" y1="24" x2="430" y2="24" stroke="#ef4444" stroke-width="3.2"/>
+                <text x="86" y="17" fill="#fca5a5" font-family="JetBrains Mono" font-size="9" font-weight="700">+VBAT 1S LiHV (18–20AWG • 15A+)</text>
+
+                <line x1="43" y1="36" x2="43" y2="182" stroke="#64748b" stroke-width="2" stroke-dasharray="3 2"/>
+                <line x1="43" y1="182" x2="430" y2="182" stroke="#94a3b8" stroke-width="3.2"/>
+                <text x="14" y="186" fill="#94a3b8" font-family="JetBrains Mono" font-size="10.5" font-weight="700">GND</text>
+
+                <!-- Low-ESR Filter Cap -->
+                <circle cx="96" cy="24" r="3.4" fill="#ef4444"/>
+                <line x1="96" y1="24" x2="96" y2="90" stroke="#ef4444" stroke-width="2"/>
+                <line x1="80" y1="90" x2="112" y2="90" stroke="#f8fafc" stroke-width="3"/>
+                <path d="M 80 103 Q 96 95 112 103" fill="none" stroke="#f8fafc" stroke-width="2.5"/>
+                <line x1="96" y1="100" x2="96" y2="182" stroke="#94a3b8" stroke-width="2"/>
+                <circle cx="96" cy="182" r="3.4" fill="#94a3b8"/>
+                <text x="115" y="93" fill="#fde68a" font-family="JetBrains Mono" font-size="8.6" font-weight="700">330–470µF</text>
+                <text x="115" y="106" fill="#94a3b8" font-family="Noto Sans Thai" font-size="7.8">Low-ESR ชิด ESC</text>
+
+                <!-- XIAO ESP32-C3 Block (Isolated Tap + 4 Signal Outputs) -->
+                <circle cx="242" cy="24" r="3" fill="#ef4444"/>
+                <line x1="242" y1="24" x2="242" y2="48" stroke="#ef4444" stroke-width="1.8" stroke-dasharray="4 2"/>
+                <rect x="188" y="48" width="130" height="106" rx="7" fill="#172033" stroke="#a855f7" stroke-width="1.8"/>
+                <text x="253" y="65" text-anchor="middle" fill="#e9d5ff" font-family="JetBrains Mono" font-size="10.2" font-weight="700">XIAO ESP32-C3</text>
+                <text x="253" y="79" text-anchor="middle" fill="#fde68a" font-family="Noto Sans Thai" font-size="7.8">BAT+/BAT- (1S • 2S ผ่าน 5V BEC)</text>
+                <text x="311" y="99" text-anchor="end" fill="#fb923c" font-family="JetBrains Mono" font-size="9" font-weight="700">D4 (M1)</text>
+                <text x="311" y="114" text-anchor="end" fill="#38bdf8" font-family="JetBrains Mono" font-size="9" font-weight="700">D2 (M2)</text>
+                <text x="311" y="129" text-anchor="end" fill="#22d3ee" font-family="JetBrains Mono" font-size="9" font-weight="700">D3 (M3)</text>
+                <text x="311" y="144" text-anchor="end" fill="#fbbf24" font-family="JetBrains Mono" font-size="9" font-weight="700">D10 (M4)</text>
+                <line x1="208" y1="154" x2="208" y2="182" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="4 2"/>
+                <circle cx="208" cy="182" r="3" fill="#94a3b8"/>
+
+                <!-- 4× DShot300 / PWM Signal Wires -->
+                <line x1="318" y1="96" x2="368" y2="96" stroke="#f97316" stroke-width="1.8" marker-end="url(#arr-bl)"/>
+                <line x1="318" y1="111" x2="368" y2="111" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr-bl)"/>
+                <line x1="318" y1="126" x2="368" y2="126" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#arr-bl)"/>
+                <line x1="318" y1="141" x2="368" y2="141" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arr-bl)"/>
+                <text x="343" y="84" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono" font-size="8">DShot300</text>
+                <text x="343" y="156" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono" font-size="7.6">/ PWM ×4</text>
+
+                <!-- 4-in-1 12A BLHeli_S / Bluejay ESC Block -->
+                <line x1="428" y1="24" x2="428" y2="46" stroke="#ef4444" stroke-width="3"/>
+                <circle cx="428" cy="24" r="3.4" fill="#ef4444"/>
+                <line x1="428" y1="156" x2="428" y2="182" stroke="#94a3b8" stroke-width="3"/>
+                <circle cx="428" cy="182" r="3.4" fill="#94a3b8"/>
+                <rect x="372" y="46" width="112" height="110" rx="7" fill="#0b1120" stroke="#f59e0b" stroke-width="2"/>
+                <text x="428" y="63" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="10.2" font-weight="700">4-in-1 ESC</text>
+                <text x="428" y="75" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono" font-size="8.2">12A 1S–2S</text>
+                <text x="428" y="86" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono" font-size="7.4">BLHeli_S / Bluejay</text>
+                <text x="379" y="99" fill="#fb923c" font-family="JetBrains Mono" font-size="7.8" font-weight="700">S1</text>
+                <text x="379" y="114" fill="#38bdf8" font-family="JetBrains Mono" font-size="7.8" font-weight="700">S2</text>
+                <text x="379" y="129" fill="#22d3ee" font-family="JetBrains Mono" font-size="7.8" font-weight="700">S3</text>
+                <text x="379" y="144" fill="#fbbf24" font-family="JetBrains Mono" font-size="7.8" font-weight="700">S4</text>
+                <text x="477" y="84" text-anchor="end" fill="#f97316" font-family="JetBrains Mono" font-size="8.8" font-weight="700">U</text>
+                <text x="477" y="104" text-anchor="end" fill="#38bdf8" font-family="JetBrains Mono" font-size="8.8" font-weight="700">V</text>
+                <text x="477" y="124" text-anchor="end" fill="#e2e8f0" font-family="JetBrains Mono" font-size="8.8" font-weight="700">W</text>
+                <rect x="396" y="132" width="76" height="16" rx="3" fill="rgba(239,68,68,0.18)" stroke="rgba(248,113,113,0.45)" stroke-width="0.9"/>
+                <text x="434" y="143" text-anchor="middle" fill="#fca5a5" font-family="Noto Sans Thai" font-size="6.8" font-weight="700">ไม่ใช้ SI2302 / 1N5819</text>
+
+                <!-- 3-Phase U / V / W Motor Wires (3 Wires per Motor = 12 Total!) -->
+                <line x1="484" y1="81" x2="546" y2="81" stroke="#f97316" stroke-width="3"/>
+                <line x1="484" y1="101" x2="543" y2="101" stroke="#38bdf8" stroke-width="3"/>
+                <line x1="484" y1="121" x2="546" y2="121" stroke="#e2e8f0" stroke-width="3"/>
+                <text x="514" y="75" text-anchor="middle" fill="#fb923c" font-family="JetBrains Mono" font-size="8.2" font-weight="700">U (ส้ม)</text>
+                <text x="514" y="95" text-anchor="middle" fill="#7dd3fc" font-family="JetBrains Mono" font-size="8.2" font-weight="700">V (ฟ้า)</text>
+                <text x="514" y="135" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono" font-size="8.2" font-weight="700">W (เงิน)</text>
+
+                <!-- 1103 8000KV 3-Phase BLDC Motor -->
+                <circle cx="578" cy="101" r="34" fill="#1e293b" stroke="#eab308" stroke-width="2.5"/>
+                <circle cx="578" cy="101" r="27" fill="none" stroke="#d97706" stroke-width="1.4" stroke-dasharray="4 3"/>
+                <text x="578" y="94" text-anchor="middle" fill="#f8fafc" font-family="JetBrains Mono" font-size="11" font-weight="700">1103</text>
+                <text x="578" y="106" text-anchor="middle" fill="#fbbf24" font-family="JetBrains Mono" font-size="8.2" font-weight="700">3-PHASE</text>
+                <text x="578" y="118" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono" font-size="7.4">×4 (12 สาย)</text>
+
+                <!-- Reversing Direction & Safety Callout -->
+                <rect x="454" y="148" width="174" height="40" rx="5" fill="rgba(56,189,248,0.1)" stroke="rgba(56,189,248,0.38)" stroke-width="1"/>
+                <text x="541" y="163" text-anchor="middle" fill="#7dd3fc" font-family="Noto Sans Thai" font-size="8.5" font-weight="700">กลับทิศหมุน CW ↔ CCW:</text>
+                <text x="541" y="176" text-anchor="middle" fill="#e2e8f0" font-family="Noto Sans Thai" font-size="8">สลับสาย 2 จาก 3 เส้น หรือตั้งใน Bluejay</text>
+                <text x="541" y="42" text-anchor="middle" fill="#fca5a5" font-family="Noto Sans Thai" font-size="8.2" font-weight="700">⚠ ห้ามใส่ 1N5819 คร่อมสายเฟส!</text>
+
+                <!-- Divider Line -->
+                <line x1="16" y1="202" x2="624" y2="202" stroke="rgba(148,163,184,0.22)" stroke-width="1" stroke-dasharray="4 4"/>
+
+                <!-- Lower Left: VBAT Voltage Divider (Shared) -->
+                <rect x="16" y="212" width="298" height="118" rx="8" fill="#0d1526" stroke="rgba(56,189,248,0.32)" stroke-width="1.2"/>
+                <text x="28" y="230" fill="#38bdf8" font-family="Noto Sans Thai" font-size="10.2" font-weight="700">วัดแรงดันแบต VBAT Divider (×0.50 → D1 ADC)</text>
+                <text x="28" y="254" fill="#ef4444" font-family="JetBrains Mono" font-size="9.5" font-weight="700">+VBAT</text>
+                <line x1="66" y1="250" x2="86" y2="250" stroke="#ef4444" stroke-width="2"/>
+                <rect x="86" y="242" width="38" height="16" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.4"/>
+                <text x="105" y="253" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="9">100kΩ</text>
+                <line x1="124" y1="250" x2="152" y2="250" stroke="#4ade80" stroke-width="2"/>
+                <circle cx="152" cy="250" r="3.2" fill="#4ade80"/>
+                <line x1="152" y1="250" x2="196" y2="250" stroke="#4ade80" stroke-width="2" marker-end="url(#arr-bl-g)"/>
+                <rect x="200" y="237" width="104" height="26" rx="4" fill="#14532d" stroke="#22c55e" stroke-width="1.5"/>
+                <text x="252" y="254" text-anchor="middle" fill="#dcfce7" font-family="JetBrains Mono" font-size="10" font-weight="700">D1 (GPIO3) ADC</text>
+                <line x1="152" y1="250" x2="152" y2="268" stroke="#4ade80" stroke-width="1.8"/>
+                <line x1="118" y1="268" x2="186" y2="268" stroke="#4ade80" stroke-width="1.6"/>
+                <line x1="118" y1="268" x2="118" y2="278" stroke="#4ade80" stroke-width="1.6"/>
+                <rect x="102" y="278" width="32" height="16" rx="2" fill="#78350f" stroke="#fbbf24" stroke-width="1.4"/>
+                <text x="118" y="289" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono" font-size="8.5">100kΩ</text>
+                <line x1="118" y1="294" x2="118" y2="306" stroke="#94a3b8" stroke-width="1.6"/>
+                <line x1="186" y1="268" x2="186" y2="280" stroke="#4ade80" stroke-width="1.6"/>
+                <line x1="176" y1="280" x2="196" y2="280" stroke="#f8fafc" stroke-width="2"/>
+                <line x1="176" y1="287" x2="196" y2="287" stroke="#f8fafc" stroke-width="2"/>
+                <line x1="186" y1="287" x2="186" y2="306" stroke="#94a3b8" stroke-width="1.6"/>
+                <text x="200" y="288" fill="#fde68a" font-family="JetBrains Mono" font-size="9.5">0.1µF</text>
+                <line x1="92" y1="306" x2="210" y2="306" stroke="#94a3b8" stroke-width="2"/>
+                <text x="28" y="322" fill="#94a3b8" font-family="Noto Sans Thai" font-size="8">* หากใช้แบต 2S (8.4V) เปลี่ยนตัวบนเป็น 220kΩ (×0.31) กันเกิน 3.3V</text>
+
+                <!-- Lower Right: Brushless Hardware Checklist Summary -->
+                <rect x="326" y="212" width="298" height="118" rx="8" fill="#0d1526" stroke="rgba(249,115,22,0.4)" stroke-width="1.2"/>
+                <text x="338" y="230" fill="#fb923c" font-family="Noto Sans Thai" font-size="10.2" font-weight="700">ข้อแตกต่างสำคัญของชุด Brushless 1103 (3 สาย)</text>
+                <text x="338" y="249" fill="#e2e8f0" font-family="Noto Sans Thai" font-size="9">• มอเตอร์มี <tspan fill="#fbbf24" font-weight="700">3 สาย (U/V/W)</tspan> × 4 ตัว = <tspan fill="#fbbf24" font-weight="700">12 เส้น</tspan> (เหมือนกันหมด)</text>
+                <text x="338" y="266" fill="#e2e8f0" font-family="Noto Sans Thai" font-size="9">• ร่องสายกลางแขน CAD ขยายเป็น <tspan fill="#38bdf8" font-weight="700">1.65–2.25 mm</tspan> อัตโนมัติ</text>
+                <text x="338" y="283" fill="#e2e8f0" font-family="Noto Sans Thai" font-size="9">• อัปเกรดปลั๊กเป็น <tspan fill="#60a5fa" font-weight="700">BT2.0 / A30</tspan> + สายแบต 18–20AWG (แทน PH2.0)</text>
+                <text x="338" y="300" fill="#e2e8f0" font-family="Noto Sans Thai" font-size="9">• น็อตยึดฐานมอเตอร์ <tspan fill="#f8fafc" font-weight="700">16× M2×3–4mm</tspan> (ระวังปลายชนขดลวด!)</text>
+                <text x="338" y="317" fill="#86efac" font-family="Noto Sans Thai" font-size="8.6">• ไฟ Nav LED (D7) &amp; I2C (D0/D5) ต่อเหมือนรุ่น Stock X110</text>
+              </svg>
+            </div>
             <table class="pinout-table" style="margin-top:12px;">
               <thead>
                 <tr><th>สัญญาณ / หน้าที่</th><th>ขา XIAO ESP32-C3</th><th>ปลายทางที่เชื่อมต่อ</th></tr>
@@ -1301,7 +1456,7 @@
 
           <!-- TAB 3: Soldering Order & Multimeter Safety Check -->
           <div class="tab-pane" id="tab-solder">
-            <div class="guide-steps">
+            <div class="guide-steps" id="solder-steps-coreless">
               <div class="guide-step">
                 <span class="step-num">1</span>
                 <div>
@@ -1326,8 +1481,39 @@
               <div class="guide-step">
                 <span class="step-num">4</span>
                 <div>
-                  <h3>เดินสายมอเตอร์ลงร่องแขน 1.26mm + ทดสอบหมุนทีละตัว (ถอดใบพัด!)</h3>
+                  <h3>เดินสายมอเตอร์ 2 เส้นลงร่องแขน 1.30mm + ทดสอบหมุนทีละตัว (ถอดใบพัด!)</h3>
                   <p>สวมมอเตอร์เข้าเบ้า <code>Ø 8.60mm</code> กดสายลงร่องกลางแขนทั้ง 4 ข้าง ลอดช่องโคนแขนขึ้นมาบัดกรี แฟลชโค้ดใน <code>firmware/micro_x110_fc</code> ต่อ Wi-Fi <code>MICRO-X110-DRONE</code> เปิด <code>192.168.4.1</code> กด <code>Scan I2C</code> และ <code>Test M1</code>–<code>Test M4</code> เช็กทิศหมุนก่อนใส่ใบพัดจริง (ห้ามเทสต์มอเตอร์บน USB โดยไม่เสียบแบต LiPo)</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="guide-steps" id="solder-steps-brushless" style="display:none;">
+              <div class="guide-step">
+                <span class="step-num">1</span>
+                <div>
+                  <h3>บัดกรีปลั๊กกระแสสูง BT2.0 / A30 + Low-ESR Cap 330–470µF + XIAO BAT+/-</h3>
+                  <p>เคลือบตะกั่ว (Pre-tin) แพด <code>BAT+ / GND</code> บน <strong>4-in-1 ESC 12A</strong> ด้วยหัวแร้งอุณหภูมิ ~<code>360–380°C</code> บัดกรีสายแบต <code>18–20AWG</code> ต่อหัว <strong>BT2.0 / A30</strong> (แทน PH2.0 กันขั้วร้อน/ไฟตก) พร้อม Low-ESR Cap ชิดแพดไฟ • แท็ปสายเล็กเข้า <code>BAT+/BAT-</code> ของ XIAO (1S ตรง / 2S ต้องผ่าน 5V BEC)</p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">2</span>
+                <div>
+                  <h3>บัดกรีสายมอเตอร์ 3 เฟส U/V/W (12 แพดทอง) — ⚠ ห้ามใส่ SI2302 / 1N5819!</h3>
+                  <p>Pre-tin แพด <code>U / V / W</code> ทั้ง 4 มุม (12 แพด) และปลายสายซิลิโคน <code>26–28AWG</code> ยาวพอดี <code>~2mm</code> ป้องกันตะกั่วไหลติดแพดข้างเคียง • บัดกรีสายสัญญาณ <code>30AWG</code> <code>D4→S1, D2→S2, D3→S3, D10→S4</code> • <strong>ห้ามบัดกรีไดโอด 1N5819 คร่อมสาย 3 เฟสเด็ดขาด!</strong></p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">3</span>
+                <div>
+                  <h3>ด่านตรวจมัลติมิเตอร์ 5 จุด + Smoke Stopper (ชุด Brushless 3 เฟส)</h3>
+                  <p>1) ขั้ว <code>BT2.0 (+/-)</code> ต้อง<strong>ไม่ร้องช็อต</strong> (ค่า Cap ขึ้นแล้วค้างสูง) • 2) วัดแต่ละแพด <code>U, V, W</code> เทียบ <code>GND</code> และ <code>BAT+</code> ต้องไม่ช็อต • 3) วัด <strong>หัวน็อต M2 ฐานมอเตอร์</strong> เทียบสายเฟสต้องได้ <code>OL</code> (ยืนยันปลายสกรูไม่แทงขดลวด!) • 4) เสียบไฟครั้งแรกผ่าน <strong>Smoke Stopper</strong> • 5) วัดขา <code>D1</code> ได้ ~ครึ่งหนึ่งของ VBAT</p>
+                </div>
+              </div>
+              <div class="guide-step">
+                <span class="step-num">4</span>
+                <div>
+                  <h3>จัดสาย 3 เส้นขนานลงร่องแขน & เช็กทิศหมุน CW/CCW (ถอดใบพัด!)</h3>
+                  <p>เรียงสาย <code>U</code>(ส้ม) / <code>V</code>(ฟ้า) / <code>W</code>(เงิน) ขนานในร่องแขนกว้าง <code>1.65–2.25mm</code> (แต้มกาวซิลิโคนหรือพันเทปผ้าบางๆ กันหลุด) • เมื่อทดสอบหมุนแล้วได้ยินเสียง Beep ครบ <code>3+2 โทน</code> ของ ESC แต่ตัวไหนหมุนกลับทาง ให้<strong>สลับสายเฟสคู่ใดก็ได้ 2 จาก 3 เส้น</strong> หรือ Reverse ใน <strong>Bluejay / BLHeli_S</strong></p>
                 </div>
               </div>
             </div>
