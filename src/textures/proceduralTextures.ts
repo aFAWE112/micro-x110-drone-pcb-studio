@@ -77,6 +77,110 @@ export function createBrushedMetalTexture() {
 }
 
 /**
+ * CNC Anodized Titanium + Gold Accent Brushless 1103 8000KV Outrunner Rotor Bell Texture
+ */
+export function createBrushlessBellTexture() {
+  const { canvas, ctx } = createCanvas(512, 160);
+  const grad = ctx.createLinearGradient(0, 0, 0, 160);
+  grad.addColorStop(0, '#1e242e');
+  grad.addColorStop(0.18, '#2b3342');
+  grad.addColorStop(0.5, '#171c25');
+  grad.addColorStop(0.84, '#272f3d');
+  grad.addColorStop(1, '#11151d');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 160);
+
+  // Fine lathe-turned micro-grooves
+  for (let y = 0; y < 160; y += 2) {
+    ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+    ctx.fillRect(0, y, 512, 1);
+  }
+
+  // Twin CNC diamond-cut gold anodized bevel pinstripes
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(0, 14, 512, 10);
+  ctx.fillRect(0, 134, 512, 8);
+  ctx.fillStyle = 'rgba(254, 240, 138, 0.55)';
+  ctx.fillRect(0, 15, 512, 2);
+  ctx.fillRect(0, 135, 512, 2);
+
+  // Subtle machined knurl/flute dark slots around circumference
+  for (let x = 16; x < 512; x += 64) {
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.52)';
+    ctx.fillRect(x, 30, 10, 14);
+    ctx.fillRect(x, 114, 10, 14);
+  }
+
+  // Crisp laser-etched 1103 8000KV markings (repeated twice around rotor bell)
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText('1103  8000KV', 32, 84);
+  ctx.fillText('1103  8000KV', 288, 84);
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 13px monospace';
+  ctx.fillText('3-PHASE BLDC • 1S-2S', 34, 104);
+  ctx.fillText('3-PHASE BLDC • 1S-2S', 290, 104);
+
+  return finalizeTexture(canvas, { srgb: true });
+}
+
+/**
+ * Matte-Black ENIG 4-in-1 12A BLHeli_S / Bluejay Brushless ESC Top Silkscreen Texture
+ */
+export function createBrushlessEscTexture() {
+  const { canvas, ctx } = createCanvas(512, 512);
+  ctx.fillStyle = '#11161f';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle dark-slate copper plane relief
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(18, 18, 476, 476);
+
+  // Copper trace aesthetics from corners toward center
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.lineWidth = 2;
+  for (const [cx, cy] of [[60, 60], [452, 60], [60, 452], [452, 452]] as const) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(256, 256);
+    ctx.stroke();
+  }
+
+  // White silkscreen corner labels (M1..M4 + U V W 3-phase labels)
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText('M1', 30, 54);
+  ctx.fillText('M2', 446, 54);
+  ctx.fillText('M3', 30, 476);
+  ctx.fillText('M4', 446, 476);
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 14px monospace';
+  ctx.fillText('U V W', 28, 76);
+  ctx.fillText('U V W', 432, 76);
+  ctx.fillText('U V W', 28, 450);
+  ctx.fillText('U V W', 432, 450);
+
+  // Center ESC branding silkscreen
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.85)';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText('4-IN-1 12A ESC', 256, 214);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 15px monospace';
+  ctx.fillText('BLHeli_S / BLUEJAY • DShot300', 256, 238);
+  ctx.fillStyle = '#f97316';
+  ctx.font = 'bold 14px monospace';
+  ctx.fillText('1S-2S LiHV • 3-PHASE ×4', 256, 260);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 13px monospace';
+  ctx.fillText('BT2.0 / A30  BAT+   GND', 256, 478);
+
+  return finalizeTexture(canvas, { srgb: true });
+}
+
+/**
  * Seeed Studio XIAO ESP32-C3 Matte-Black PCB Top Texture + Gold Castellated Pads & Silkscreen
  */
 export function createESP32Texture() {

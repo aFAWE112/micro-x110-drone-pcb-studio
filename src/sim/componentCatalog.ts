@@ -81,9 +81,9 @@ export const MOTOR_CATALOG: Record<MotorPresetId, MotorPresetSpec> = {
   },
   '1103_brushless': {
     id: '1103_brushless',
-    labelTh: '1103 8000KV Brushless + 4-in-1 ESC (อัปเกรดไร้แปรงถ่าน)',
-    labelEn: '1103 8000KV Brushless + 4-in-1 ESC',
-    descTh: 'ชุดขับไร้แปรงถ่านประสิทธิภาพสูง แรงยกพุ่ง 54g/ตัว (รวม 216g) ตอบสนองเฉียบคม 11ms รองรับ Payload เต็มพิกัด',
+    labelTh: '1103 8000KV Brushless 3 สาย + 4-in-1 ESC (ไร้แปรงถ่าน)',
+    labelEn: '1103 8000KV 3-Phase Brushless + 4-in-1 ESC',
+    descTh: 'มอเตอร์ไร้แปรงถ่าน 3 เฟส (3 สาย U/V/W ต่อตัว • ไม่ใช้ MOSFET SI2302/1N5819) คู่ 4-in-1 ESC 12A BLHeli_S/Bluejay แรงยกพุ่ง 54g/ตัว (รวม 216g) ตอบสนองเฉียบคม 11ms',
     massGramsEach: 4.3,
     escDeltaGrams: 3.5,
     maxThrustGramsAt4v2: 54.0,

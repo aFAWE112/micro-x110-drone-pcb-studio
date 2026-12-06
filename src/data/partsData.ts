@@ -314,6 +314,23 @@ export const WIRING_CONNECTIONS = [
   { signal: 'สายอากาศ Wi-Fi 2.4GHz', espPin: 'ขั้ว U.FL (มุมหน้าซ้าย)', target: 'เสียบสาย Coax ลอดร่องซ้าย Canopy แปะลงหลุม 20.0×7.4mm บนหลังคา', color: '#94a3b8' },
 ];
 
+export const WIRING_CONNECTIONS_BRUSHLESS = [
+  { signal: 'M1 Signal (หน้าซ้าย CW • DShot/PWM)', espPin: 'D4 (GPIO 6)', target: '4-in-1 ESC แพด S1 → ขับ 3 เฟส U/V/W (3 สาย) เข้า 1103 M1', color: '#f97316' },
+  { signal: 'M2 Signal (หน้าขวา CCW • DShot/PWM)', espPin: 'D2 (GPIO 4)', target: '4-in-1 ESC แพด S2 → ขับ 3 เฟส U/V/W (3 สาย) เข้า 1103 M2', color: '#38bdf8' },
+  { signal: 'M3 Signal (หลังซ้าย CCW • DShot/PWM)', espPin: 'D3 (GPIO 5)', target: '4-in-1 ESC แพด S3 → ขับ 3 เฟส U/V/W (3 สาย) เข้า 1103 M3', color: '#22d3ee' },
+  { signal: 'M4 Signal (หลังขวา CW • DShot/PWM)', espPin: 'D10 (GPIO 10)', target: '4-in-1 ESC แพด S4 → ขับ 3 เฟส U/V/W (3 สาย) เข้า 1103 M4', color: '#fbbf24' },
+  { signal: 'สายมอเตอร์ 3 เฟส (×12 เส้น = 4×3)', espPin: 'ESC U / V / W', target: 'ส้ม(U) / ฟ้า(V) / เงิน(W) • กลับทิศหมุน: สลับคู่สายใดก็ได้ 2 จาก 3 เส้น หรือตั้งใน Bluejay (⚠ ห้ามใส่ไดโอด 1N5819!)', color: '#fb923c' },
+  { signal: 'ไฟหลักแบตกระแสสูง (18–20AWG)', espPin: 'BT2.0 / A30', target: 'เข้าแพด BAT+ / GND ของ 4-in-1 ESC + Low-ESR Cap 330–470µF (แทน PH2.0 กันขั้วร้อน/ไฟตก)', color: '#dc2626' },
+  { signal: 'I2C SDA (IMU + VL53L0X • Boot-Safe)', espPin: 'D0 (GPIO 2)', target: 'MPU6050 SDA (Pull-up 4.7kΩ คงค่า HIGH ตอนบูต) + I2C-EXP', color: '#eab308' },
+  { signal: 'I2C SCL (IMU + VL53L0X)', espPin: 'D5 (GPIO 7)', target: 'MPU6050 SCL + (เสริม) VL53L0X / I2C-EXP SCL', color: '#22c55e' },
+  { signal: 'วัดไฟแบต Real-time (VBAT ADC)', espPin: 'D1 (GPIO 3)', target: 'จุดกลาง R 100kΩ (+VBAT) / R 100kΩ (GND) + Cap 0.1µF', color: '#a855f7' },
+  { signal: 'UART1 TX / Aux Servo 50Hz', espPin: 'D6 (GPIO 21)', target: 'UART/AUX-EXP: ต่อ TF-Luna / LD19 RX หรือ Micro Servo (เลือกใช้อย่างเดียว)', color: '#10b981' },
+  { signal: 'Nav LEDs / UART1 RX', espPin: 'D7 (GPIO 20)', target: '3× LED แยก R 220Ω ดวงละตัว → GND (แชร์ขา UART1 RX ของ LiDAR)', color: '#e0f2fe' },
+  { signal: 'ขาว่าง (Strapping Pins)', espPin: 'D8 / D9 (GPIO 8/9)', target: 'ไม่ใช้งาน (เว้นว่างเพื่อความปลอดภัยในการบูต 100%)', color: '#64748b' },
+  { signal: 'ไฟเลี้ยงบอร์ด XIAO (แท็ปแยก)', espPin: 'BAT+ / BAT- (ใต้บอร์ด)', target: 'จั๊มสายเล็กจากรางหลัก 1S + Cap กรองไฟ (⚠ หากอัปเกรดเป็น 2S ต้องผ่าน 5V BEC ห้ามต่อตรง!)', color: '#ef4444' },
+  { signal: 'สายอากาศ Wi-Fi 2.4GHz', espPin: 'ขั้ว U.FL (มุมหน้าซ้าย)', target: 'เสียบสาย Coax ลอดร่องซ้าย Canopy แปะลงหลุม 20.0×7.4mm บนหลังคา', color: '#94a3b8' },
+];
+
 export const SLICER_PROFILE_02MM = [
   { key: 'เครื่องพิมพ์ / หัวฉีด', val: 'Creality Ender-3 V3 Mega / 220×220 / 256×256mm • 0.2 mm Nozzle • Hyper PLA' },
   { key: 'Layer Height', val: '0.10 – 0.12 mm (First Layer 0.14 mm เพื่อการยึดเกาะฐาน)' },

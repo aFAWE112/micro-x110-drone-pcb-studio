@@ -232,6 +232,8 @@ export function resolveLiveBomItem(partId: string, ctx: LiveBomContext): LiveBom
         ? `4×M2 BCD ${p.brushlessBcdMm}mm`
         : `เบ้า Ø${p.motorBoreDiaMm.toFixed(1)}mm`;
       const prowTag = p.includeVl53l0xProw ? ' + แท่น VL53L0X' : '';
+      const blTrenchW = Math.min(2.25, Math.max(1.65, p.armWidthMm - 3.6));
+      const blSlotW = Math.min(2.35, Math.max(1.75, blTrenchW + 0.10));
       return {
         id: 'frame',
         group: 'printed',
@@ -246,11 +248,11 @@ export function resolveLiveBomItem(partId: string, ctx: LiveBomContext): LiveBom
         qty: `1 ชิ้น (${printedMassG.toFixed(2)}g ${filShort} • ${metric?.volumeCm3.toFixed(2) ?? '6.84'} cm³)`,
         spec: `ฐานล้อทแยง ${p.wheelbaseMm.toFixed(1)}mm • โครง${styleTh}${prowTag} • แขนกว้าง ${p.armWidthMm.toFixed(1)}mm • ฐานหนา ${p.plateThicknessMm.toFixed(1)}mm • เสา PCB ${p.standoffGapMm.toFixed(1)}mm • โค้งโคนแขน R${p.armFilletMm.toFixed(1)}mm • ${
           isBrushlessMount
-            ? `ฐานแฟลงจ์ Brushless 4×M2 (BCD ${p.brushlessBcdMm.toFixed(1)}mm, รูแกน Ø4.2mm)`
-            : `เบ้าบีบ Split-Clamp Ø${p.motorBoreDiaMm.toFixed(2)}mm (ผนัง ${p.motorPodWallMm.toFixed(2)}mm • สูง ${p.motorPodHeightMm.toFixed(1)}mm)`
+            ? `ฐานแฟลงจ์ Brushless 4×M2 (BCD ${p.brushlessBcdMm.toFixed(1)}mm, รู C-Clip Ø4.2mm) • ร่องสาย 3 เฟสกว้าง ${blTrenchW.toFixed(2)}mm + ช่องโคนแขน ${blSlotW.toFixed(2)}mm`
+            : `เบ้าบีบ Split-Clamp Ø${p.motorBoreDiaMm.toFixed(2)}mm (ผนัง ${p.motorPodWallMm.toFixed(2)}mm • สูง ${p.motorPodHeightMm.toFixed(1)}mm) • ร่องสาย 2 เส้นกว้าง 1.30mm`
         } • วัสดุ ${filament.labelEn}`,
         pinout: isBrushlessMount
-          ? 'เดินสายมอเตอร์ 3 เฟสตามร่องแขนเข้า 4-in-1 ESC • ร้อยสายรัดแบต ±16.0mm • รูเสา M2 ทะลุ Ø2.20mm 4 มุม'
+          ? `เรียงสายมอเตอร์ 3 เฟส (U/V/W • 3 เส้น/แขน) ขนานลงร่องแขนกว้าง ${blTrenchW.toFixed(2)}mm ลอดช่องโคนแขน ${blSlotW.toFixed(2)}mm ขึ้นแพด 4-in-1 ESC • ช่องสายรัดแบต ±16.0mm • รูเสา M2 ทะลุ Ø2.20mm 4 มุม`
           : base.pinout,
         tips: `วางหงายปกติบนฐานพิมพ์ (Z=0) เป็นเนื้อเดียวแบบ Watertight (${metric?.triangles.toLocaleString() ?? '15,002'} Tris • Support: OFF) • วัสดุแนะนำ: ${filament.labelEn} (${filament.densityGcm3.toFixed(2)} g/cm³)`,
         cadBadge: makeCadBadge(),
@@ -366,28 +368,30 @@ export function resolveLiveBomItem(partId: string, ctx: LiveBomContext): LiveBom
       };
       const trimTag = isTrimmed ? ` • Trim ${trimPct}%` : '';
       const specLine = motor.isBrushless
-        ? `4× 1103 + 4-in-1 ESC (${motor.escDeltaGrams.toFixed(1)}g) • BCD ${p.brushlessBcdMm}mm • ยก ${totalThrustG}g${trimTag}`
-        : `4× Ø${motor.canDiaMm}×${motor.canHeightMm}mm • ${motor.massGramsEach.toFixed(1)}g/ตัว • ยก ${totalThrustG}g${trimTag}`;
+        ? `4× 1103 (3 สาย U/V/W) + ESC 12A • BCD ${p.brushlessBcdMm}mm • ยก ${totalThrustG}g${trimTag}`
+        : `4× Ø${motor.canDiaMm}×${motor.canHeightMm}mm • 2 สาย • ${motor.massGramsEach.toFixed(1)}g/ตัว • ยก ${totalThrustG}g${trimTag}`;
       return {
         id: 'motors',
         group: 'propulsion',
         titleTh: titleMap[motor.id],
         specLine,
-        categoryBadge: motor.isBrushless ? 'Propulsion • Brushless' : 'Propulsion • Coreless',
+        categoryBadge: motor.isBrushless ? 'Propulsion • 3-Phase BLDC' : 'Propulsion • Coreless 2-Wire',
         costThb,
         weightG,
         isActive: true,
         isCustom: motorsCustom,
         isOwned: false,
         qty: motor.isBrushless
-          ? `4 มอเตอร์ (${motor.massGramsEach.toFixed(1)}g/ตัว) + 4-in-1 ESC (${motor.escDeltaGrams.toFixed(1)}g)`
-          : `4 ตัว (${motor.massGramsEach.toFixed(1)}g/ตัว • 2 CW + 2 CCW)`,
-        spec: `${motor.descTh} • แรงยกสูงสุด ${totalThrustG}g @4.2V${trimTag} • กระแสสูงสุด ${motor.maxAmpsEach.toFixed(2)}A/ตัว • ${motor.maxRpm.toLocaleString()} RPM • Spool ${Math.round(motor.spoolTauSec * 1000)}ms`,
+          ? `4 มอเตอร์ (3 สาย/ตัว = 12 เส้น • ${motor.massGramsEach.toFixed(1)}g/ตัว) + 4-in-1 ESC (${motor.escDeltaGrams.toFixed(1)}g)`
+          : `4 ตัว (2 สาย/ตัว • ${motor.massGramsEach.toFixed(1)}g/ตัว • 2 CW + 2 CCW)`,
+        spec: motor.isBrushless
+          ? `มอเตอร์ 3 เฟส BLDC 9N12P (ทั้ง 4 ตัวเหมือนกัน ไม่มีแยกสีสาย CW/CCW) + 4-in-1 ESC 12A 1S–2S (BLHeli_S/Bluejay) • แรงยกสูงสุด ${totalThrustG}g @4.2V${trimTag} • กระแสสูงสุด ${motor.maxAmpsEach.toFixed(2)}A/ตัว (รวม ${(4 * motor.maxAmpsEach).toFixed(1)}A) • ${motor.maxRpm.toLocaleString()} RPM • Spool ${Math.round(motor.spoolTauSec * 1000)}ms`
+          : `${motor.descTh} • แรงยกสูงสุด ${totalThrustG}g @4.2V${trimTag} • กระแสสูงสุด ${motor.maxAmpsEach.toFixed(2)}A/ตัว • ${motor.maxRpm.toLocaleString()} RPM • Spool ${Math.round(motor.spoolTauSec * 1000)}ms`,
         pinout: motor.isBrushless
-          ? `เชื่อมสาย 3 เฟสจากมอเตอร์เข้า 4-in-1 ESC และส่งสัญญาณ PWM/DShot จาก XIAO D4(M1), D2(M2), D3(M3), D10(M4) • ยึดน็อต M2 ระยะ BCD ${p.brushlessBcdMm.toFixed(1)}mm`
+          ? `บัดกรีสาย 3 เฟส U(ส้ม)/V(ฟ้า)/W(เงิน) ตัวละ 3 เส้น (รวม 12 เส้น) เข้าแพดทอง 4-in-1 ESC ทั้ง 4 มุม • สัญญาณ DShot300/OneShot125/PWM จาก XIAO: D4→S1(M1), D2→S2(M2), D3→S3(M3), D10→S4(M4) • กลับทิศหมุน CW/CCW โดยสลับสายเฟสคู่ใดก็ได้ 2 จาก 3 เส้น หรือตั้งค่าใน BLHeli_S/Bluejay`
           : base.pinout,
         tips: motor.isBrushless
-          ? `ขันสกรู M2 ผ่านฐานแฟลงจ์ BCD ${p.brushlessBcdMm.toFixed(1)}mm ระวังอย่าให้ปลายสกรูยาวชนขดลวดสเตเตอร์ • ใช้ใบพัดรูแกน Ø1.5mm`
+          ? `ขันสกรูยึดฐาน 16× M2×3–4mm (BCD ${p.brushlessBcdMm.toFixed(1)}mm) — ⚠ ห้ามใช้สกรูยาวเกินไปเดี๋ยวปลายชนขดลวดทองแดงสเตเตอร์ช็อต! • ใช้ใบพัดรูแกน Ø1.5mm`
           : `สวมลงเบ้า Ø${p.motorBoreDiaMm.toFixed(2)}mm ที่มีปากกรวยนำร่องด้านบนและลบคมกันตีนช้างด้านล่าง แน่นพอดีมือ`,
         cameraTarget: base.cameraTarget,
         cameraPos: base.cameraPos,
@@ -453,23 +457,34 @@ export function resolveLiveBomItem(partId: string, ctx: LiveBomContext): LiveBom
       const specLine = bat.isBenchSupply
         ? 'จ่ายไฟตรง 4.0V (ทดสอบบนโต๊ะ • ไม่นับน้ำหนักบิน)'
         : `${chem} • IR ${(bat.internalResOhm * 1000).toFixed(0)}mΩ • จ่าย ${bat.maxContAmps.toFixed(1)}A • ช่อง ${p.batteryBayWidthMm.toFixed(0)}×${p.batteryBayLengthMm.toFixed(0)}mm`;
+      const activeMotor = getMotorPreset(hw.motorId);
+      const activeProp = resolveEffectivePropSpec(hw.propId, getEffectiveCustomProp(p));
+      const peakDrawAmps = 4 * activeMotor.maxAmpsEach * activeProp.currentScale;
+      const underRated = !bat.isBenchSupply && peakDrawAmps > bat.maxContAmps * 0.92;
+      const plugLabel = isBrushlessMotor ? 'BT2.0 / A30' : 'PH2.0';
+      const batTipsBase = isLiHv
+        ? 'แบต LiHV ชาร์จเต็ม 4.35V ต้องใช้เครื่องชาร์จที่รองรับโหมด LiHV (วงจรชาร์จ XIAO ชาร์จเต็มที่ 4.20V ได้อย่างปลอดภัย)'
+        : base.tips;
+      const batWarnTip = underRated
+        ? `⚠ กระแสพีคชุดมอเตอร์ ~${peakDrawAmps.toFixed(1)}A สูงกว่าพิกัดจ่ายแบต (${bat.maxContAmps.toFixed(1)}A) แนะนำเปลี่ยนเป็น 550–650mAh 30–45C • `
+        : '';
       return {
         id: 'battery',
         group: 'propulsion',
         titleTh: titleMap[hw.batteryId],
         specLine,
-        categoryBadge: bat.isBenchSupply ? 'Power • Bench' : 'Power • 1S Battery',
+        categoryBadge: bat.isBenchSupply ? 'Power • Bench' : `Power • 1S ${plugLabel}`,
         costThb,
         weightG,
         isActive: true,
         isCustom: batCustom,
         isOwned: Boolean(bat.isBenchSupply),
-        qty: bat.isBenchSupply ? '1 แหล่งจ่ายไฟ (ทดสอบ)' : `1 ก้อน (${chem} • PH2.0)`,
-        spec: `${bat.descTh} • ความจุ ${Math.round(bat.capacityMah)}mAh • แรงดันชาร์จเต็ม ${(bat.fullVolts ?? 4.2).toFixed(2)}V • ขนาดช่องรังแบต CAD ปัจจุบัน ${p.batteryBayWidthMm.toFixed(1)}×${p.batteryBayLengthMm.toFixed(0)}mm`,
-        pinout: base.pinout,
-        tips: isLiHv
-          ? 'แบต LiHV ชาร์จเต็ม 4.35V ต้องใช้เครื่องชาร์จที่รองรับโหมด LiHV (วงจรชาร์จ XIAO ชาร์จเต็มที่ 4.20V ได้อย่างปลอดภัย)'
-          : base.tips,
+        qty: bat.isBenchSupply ? '1 แหล่งจ่ายไฟ (ทดสอบ)' : `1 ก้อน (${chem} • ${plugLabel})`,
+        spec: `${bat.descTh} • ความจุ ${Math.round(bat.capacityMah)}mAh • แรงดันชาร์จเต็ม ${(bat.fullVolts ?? 4.2).toFixed(2)}V • พิกัดจ่ายต่อเนื่อง ${bat.maxContAmps.toFixed(1)}A (พีคระบบ ~${peakDrawAmps.toFixed(1)}A) • ขนาดช่องรังแบต CAD ${p.batteryBayWidthMm.toFixed(1)}×${p.batteryBayLengthMm.toFixed(0)}mm`,
+        pinout: isBrushlessMotor
+          ? 'เสียบขั้ว BT2.0 / A30 (รองรับ 15A+ แทน PH2.0 ที่ทนแค่ ~4.5–5A ลดไฟตกวูบ) เข้าแพด BAT+/GND ของ 4-in-1 ESC (⚠ หากใช้แบต 2S ต้องต่อ 5V BEC เลี้ยง XIAO ห้ามต่อตรง!)'
+          : base.pinout,
+        tips: `${batWarnTip}${batTipsBase}`,
         cameraTarget: base.cameraTarget,
         cameraPos: base.cameraPos,
       };
@@ -480,23 +495,29 @@ export function resolveLiveBomItem(partId: string, ctx: LiveBomContext): LiveBom
         id: 'perfboard',
         group: 'electronics',
         titleTh: isBrushlessMotor
-          ? 'บอร์ดจ่ายไฟ & วัดแบต D1 + พอร์ตขยาย'
+          ? 'ฐาน PDB & 4-in-1 ESC + วัดแบต D1'
           : 'แผงขับ MOSFET 4 ช่อง + วัดแบต D1',
         specLine: isBrushlessMotor
-          ? 'ทำงานคู่ 4-in-1 ESC • VBAT D1 • I2C/UART-EXP'
+          ? 'ไม่ใช้ SI2302/1N5819 • 12 แพด U/V/W • VBAT D1'
           : '4× SI2302 + 1N5819 + 470µF • VBAT D1 • พอร์ตขยาย',
-        categoryBadge: 'Power & Driver',
+        categoryBadge: isBrushlessMotor ? 'PDB & 4-in-1 ESC' : 'Power & Driver',
         costThb,
         weightG,
         isActive: true,
         isCustom: isBrushlessMotor,
         isOwned: false,
-        qty: base.qty,
+        qty: isBrushlessMotor
+          ? '1 แผ่น PDB (32×34mm) + 4-in-1 ESC (รวมในชุด 1103)'
+          : base.qty,
         spec: isBrushlessMotor
-          ? 'โหมด Brushless: ใช้เป็นแผ่น PDB กระจายไฟ + Cap กรองไฟ 470µF + วงจรวัดแบต VBAT Divider → D1 + พอร์ตขยาย I2C/UART (หน้าที่ขับมอเตอร์ย้ายไปที่ 4-in-1 Brushless ESC)'
+          ? 'โหมด Brushless: ไม่ต้องบัดกรี SI2302 MOSFET, ไดโอด 1N5819 และ R 10kΩ! ใช้แผ่น Perfboard เป็นฐาน PDB วาง 4-in-1 ESC 12A (4 มุม × 3 แพดทอง U/V/W = 12 แพด) + Low-ESR Cap 330–470µF + วงจรวัดแบต VBAT Divider → D1 + พอร์ตขยาย I2C/UART'
           : base.spec,
-        pinout: base.pinout,
-        tips: base.tips,
+        pinout: isBrushlessMotor
+          ? 'ไฟหลัก BT2.0/A30 → ราง BAT+/GND ของ 4-in-1 ESC + Cap • แท็ปสายเล็ก BAT+/BAT- เข้า XIAO • สัญญาณ DShot/PWM: D4→S1, D2→S2, D3→S3, D10→S4 • VBAT Divider → D1'
+          : base.pinout,
+        tips: isBrushlessMotor
+          ? '⚠ ห้ามบัดกรีไดโอด 1N5819 คร่อมสายมอเตอร์ 3 เฟสเด็ดขาด! เพราะเอาต์พุต ESC เป็นไฟสลับ 3 เฟส จะทำให้ ESC ช็อตพังทันที • เชื่อม Cap Low-ESR ให้ชิดแพด BAT+/GND ที่สุด'
+          : base.tips,
         cameraTarget: base.cameraTarget,
         cameraPos: base.cameraPos,
       };
@@ -545,22 +566,36 @@ export function resolveLiveBomItem(partId: string, ctx: LiveBomContext): LiveBom
     case 'wiring': {
       const rawScrewMm = L.canopyScrewSeatZ - L.skidNutSeatZ + 1.55;
       const screwLen = rawScrewMm <= 10.05 ? 10 : Math.ceil((rawScrewMm - 1e-4) / 2) * 2;
-      const wiringCustom = screwLen !== 10;
+      const isBlWiring = isBrushlessMotor || isBrushlessMount;
+      const blTrenchW = Math.min(2.25, Math.max(1.65, p.armWidthMm - 3.6));
+      const wiringCustom = screwLen !== 10 || isBlWiring;
       return {
         id: 'wiring',
         group: 'electronics',
-        titleTh: `ปลั๊ก PH2.0 + น็อต M2×${screwLen}mm & สายไฟ`,
-        specLine: `4× M2×${screwLen}mm + 4× หกเหลี่ยม M2 • สาย 28AWG`,
-        categoryBadge: 'Wiring & Hardware',
+        titleTh: isBlWiring
+          ? `ปลั๊ก BT2.0/A30 + สาย 3 เฟส (×12) & น็อต M2`
+          : `ปลั๊ก PH2.0 + น็อต M2×${screwLen}mm & สายไฟ`,
+        specLine: isBlWiring
+          ? `4×3 สาย U/V/W (26–28AWG) • 16× M2×3–4mm • 4× M2×${screwLen}mm`
+          : `4×2 สายมอเตอร์ • 4× M2×${screwLen}mm + หกเหลี่ยม M2`,
+        categoryBadge: isBlWiring ? 'Wiring • 3-Phase & BT2.0' : 'Wiring & Hardware',
         costThb,
         weightG,
         isActive: true,
         isCustom: wiringCustom,
         isOwned: false,
-        qty: `1 ชุด (4× M2×${screwLen}mm + 4× DIN 934 M2 Nut)`,
-        spec: `ความยาวสกรูแนะนำ M2×${screwLen}mm (คำนวณจากความหนาฐาน ${p.plateThicknessMm.toFixed(1)}mm + เสา ${p.standoffGapMm.toFixed(1)}mm) • น็อตหกเหลี่ยม DIN 934 M2 4 ตัว • ปลั๊ก PH2.0 • สายซิลิโคน 28–30AWG`,
-        pinout: base.pinout,
-        tips: base.tips,
+        qty: isBlWiring
+          ? `1 ชุด (12 สาย 3 เฟส + 4 สาย Signal + 16× M2×3–4mm + 4× M2×${screwLen}mm)`
+          : `1 ชุด (8 สายมอเตอร์ + 4× M2×${screwLen}mm + 4× DIN 934 M2 Nut)`,
+        spec: isBlWiring
+          ? `ปลั๊กแบตกระแสสูง BT2.0 / A30 (ทน 15A+ แทน PH2.0) + สายแบตซิลิโคน 18–20AWG • สายมอเตอร์ 3 เฟส 26–28AWG รวม 12 เส้น (4 ตัว × 3 สาย: U ส้ม / V ฟ้า / W เงิน) • สายสัญญาณ DShot/PWM 30AWG ×4 เส้น • สกรูยึดมอเตอร์ 16× M2×3–4mm • สกรูโครงหลัก 4× M2×${screwLen}mm + 4× น็อตหกเหลี่ยม DIN 934 M2`
+          : `ความยาวสกรูแนะนำ M2×${screwLen}mm (คำนวณจากความหนาฐาน ${p.plateThicknessMm.toFixed(1)}mm + เสา ${p.standoffGapMm.toFixed(1)}mm) • น็อตหกเหลี่ยม DIN 934 M2 4 ตัว • ปลั๊ก PH2.0 • สายมอเตอร์ 2 เส้น/ตัว (รวม 8 เส้น) ซิลิโคน 28–30AWG`,
+        pinout: isBlWiring
+          ? `เรียงสาย 3 เฟส U/V/W ขนานกันลงร่องแขนกว้าง ${blTrenchW.toFixed(2)}mm → ลอดช่องโคนแขน → บัดกรีเข้า 12 แพดทองบน 4-in-1 ESC • สลับคู่สายใดก็ได้ 2 เส้นเพื่อกลับทิศหมุน CW/CCW`
+          : base.pinout,
+        tips: isBlWiring
+          ? 'ตรวจมัลติมิเตอร์ขั้ว BT2.0 (+/-) ต้องไม่ช็อต และวัดความต้านทานระหว่างสกรูยึดมอเตอร์กับสายเฟส (ต้องเป็น OL = ไม่ชนขดลวด!) แนะนำใช้ Smoke Stopper ก่อนเสียบแบตครั้งแรก'
+          : base.tips,
         cameraTarget: base.cameraTarget,
         cameraPos: base.cameraPos,
       };
