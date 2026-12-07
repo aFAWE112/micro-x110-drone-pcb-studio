@@ -348,6 +348,15 @@
             </div>
           </section>
 
+          <!-- 5-Slot User Saved Build Profiles (localStorage) -->
+          <section class="control-block cad-block cad-slots-card" id="cad-saved-slots-card" aria-label="บันทึกแบบปรับแต่งได้ 5 แบบ">
+            <div class="block-head">
+              <span>💾 รูปแบบที่บันทึกไว้</span>
+              <span id="cad-slots-count" class="cad-part-tag">0 / 5 ช่อง</span>
+            </div>
+            <div id="cad-saved-slots-list" class="cad-slots-list"></div>
+          </section>
+
           <!-- DEDICATED PROPELLER STUDIO (Standard vs Stealth Low-Noise, 2/3/4 Blades, Pitch, Chord, Bore) -->
           <section class="control-block cad-block cad-prop-studio" id="cad-prop-studio">
             <div class="block-head">
@@ -725,8 +734,11 @@
             </div>
           </section>
 
-          <!-- CAD Profile Actions: Launch Simulator, Export Custom STL/3MF, Copy/Import JSON, Reset Stock -->
+          <!-- CAD Profile Actions: Quick Save Slot, Launch Simulator, Export Custom STL/3MF, Copy/Import JSON, Reset Stock -->
           <section class="control-block cad-block">
+            <button id="cad-btn-quick-save" class="btn btn-cad-save" style="width:100%; justify-content:center;" title="บันทึกแบบที่ปรับแต่งปัจจุบันลงช่องว่างถัดไป (สูงสุด 5 แบบ)">
+              💾 บันทึกแบบปัจจุบันลงช่อง (0/5)
+            </button>
             <button id="cad-btn-launch-sim" class="btn btn-sim" style="width:100%; justify-content:center;">
               🎮 นำลำที่แต่งนี้ไปทดลองบิน (Simulator 3D)
             </button>

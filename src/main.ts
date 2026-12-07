@@ -38,6 +38,19 @@ import {
   type LiveBomItem,
 } from './data/liveBomResolver';
 import {
+  buildDefaultSlotName,
+  createSavedBuildSlot,
+  formatSlotTimeTh,
+  isBuildMatchingSlot,
+  loadSavedBuildSlots,
+  persistSavedBuildSlots,
+  sanitizeSlotName,
+  SAVED_BUILD_SLOT_COUNT,
+  type CurrentBuildSnapshot,
+  type SavedBuildMetricsSnapshot,
+  type SavedBuildSlot,
+} from './data/savedBuilds';
+import {
   FILAMENT_PRESET_LIST,
   getFilamentPreset,
   getMotorPreset,
@@ -916,6 +929,7 @@ async function initStudio() {
     panelRightEl.dataset.powertrain = isBl ? 'brushless' : 'coreless';
     panelRightEl.dataset.motorWires = String(drone.wiringGroup.userData.wiresPerMotor ?? (isBl ? 3 : 2));
     panelRightEl.dataset.motorWireTotal = String(drone.wiringGroup.userData.motorWireCount ?? (isBl ? 12 : 8));
+    syncSavedSlotActiveClasses();
   }
 
   function selectPart(partId: string | null, focusCamera = false) {
@@ -1166,12 +1180,14 @@ async function initStudio() {
   FILAMENT_COLORS.forEach((c, idx) => {
     const dot = document.createElement('button');
     dot.className = `swatch${idx === 0 ? ' active' : ''}`;
+    dot.dataset.colorId = c.id;
     dot.title = `${c.nameTh} (${c.name})`;
     dot.style.background = `#${c.hex.toString(16).padStart(6, '0')}`;
     dot.addEventListener('click', () => {
       swatchWrap.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
       dot.classList.add('active');
       drone.setFilamentColor(c.id);
+      syncSavedSlotActiveClasses();
       showToast(`เปลี่ยนสีเส้น Hyper PLA เป็น "${c.nameTh}"`);
     });
     swatchWrap.appendChild(dot);
@@ -1452,6 +1468,13 @@ async function initStudio() {
 
   const stockPerfBaseline = computeBuildSummary(createDefaultSimConfig());
   const STOCK_BOM_COST_THB = 375;
+  let lastPerfSnapshot: SavedBuildMetricsSnapshot = {
+    totalMassG: stockPerfBaseline.totalMassGrams,
+    twrMax: stockPerfBaseline.twrMax,
+    estFlightMin: stockPerfBaseline.estHoverFlightMin,
+    costThb: STOCK_BOM_COST_THB,
+    isBench: false,
+  };
   let cadPerfMini = false;
   let cadPerfDetailOpen = false;
 
@@ -1549,6 +1572,13 @@ async function initStudio() {
     );
 
     const massG = summary.totalMassGrams;
+    lastPerfSnapshot = {
+      totalMassG: Number(massG.toFixed(1)),
+      twrMax: Number(summary.twrMax.toFixed(2)),
+      estFlightMin: Number(summary.estHoverFlightMin.toFixed(1)),
+      costThb: Math.round(bomCostThb),
+      isBench: Boolean(bat.isBenchSupply),
+    };
     const headroomG = limitG - massG;
     const overMtow = massG > limitG;
     const nearMtow = !overMtow && massG > warnG;
@@ -1789,7 +1819,342 @@ async function initStudio() {
     const matchedId = matchCadPresetId(cadParams, cadHardware);
     cadPresetBtns.forEach((b) => b.classList.toggle('active', b.dataset.cadPreset === matchedId));
     elCadBadge.textContent = getActiveCadProfileLabel(cadParams, cadHardware);
+    syncSavedSlotActiveClasses();
   }
+
+  // ---------------------------------------------------------------------------
+  // 3B-ii. 5-Slot Saved Build Profiles (localStorage • Save / Load / Rename / Delete)
+  // ---------------------------------------------------------------------------
+  const elSavedSlotsCard = $('cad-saved-slots-card');
+  const elSavedSlotsList = $('cad-saved-slots-list');
+  const elSavedSlotsCount = $('cad-slots-count');
+  const btnCadQuickSave = $('cad-btn-quick-save');
+
+  let savedBuildSlots: (SavedBuildSlot | null)[] = loadSavedBuildSlots();
+  let editingSlotIdx: number | null = null;
+  let armedSlotAction: { idx: number; kind: 'save' | 'del' } | null = null;
+  let armedSlotTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function clearArmedSlotAction() {
+    armedSlotAction = null;
+    if (armedSlotTimer) {
+      clearTimeout(armedSlotTimer);
+      armedSlotTimer = undefined;
+    }
+  }
+
+  function armSlotAction(idx: number, kind: 'save' | 'del') {
+    clearArmedSlotAction();
+    armedSlotAction = { idx, kind };
+    renderSavedBuildSlots();
+    armedSlotTimer = setTimeout(() => {
+      armedSlotAction = null;
+      renderSavedBuildSlots();
+    }, 3600);
+  }
+
+  function captureCurrentBuildSnapshot(): CurrentBuildSnapshot {
+    const toggles = getActiveCadVisualToggles();
+    return {
+      params: sanitizeCadParams(cadParams),
+      hardware: sanitizeCadHardware(cadHardware),
+      payloadMode: toggles.payloadMode,
+      guardsEnabled: toggles.guardsEnabled,
+      canopyEnabled: simModeActive ? savedCadState.canopyEnabled : drone.canopyEnabled,
+      tofEnabled: toggles.tofEnabled,
+      filamentColorId: drone.currentCadFilamentId,
+    };
+  }
+
+  function syncSavedSlotActiveClasses() {
+    const cur = captureCurrentBuildSnapshot();
+    elSavedSlotsList.querySelectorAll<HTMLElement>('.cad-slot-row.filled').forEach((row) => {
+      const idx = Number(row.dataset.slotIdx);
+      const isMatch = isBuildMatchingSlot(savedBuildSlots[idx] ?? null, cur);
+      row.classList.toggle('active', isMatch);
+      const tag = row.querySelector<HTMLElement>('.cad-slot-live-tag');
+      if (tag) tag.style.display = isMatch ? 'inline-block' : 'none';
+    });
+  }
+
+  function saveCurrentBuildToSlot(idx: number) {
+    if (idx < 0 || idx >= SAVED_BUILD_SLOT_COUNT) return;
+    clearArmedSlotAction();
+    editingSlotIdx = null;
+    const isOverwrite = Boolean(savedBuildSlots[idx]);
+    const nextSlot = createSavedBuildSlot(
+      idx,
+      captureCurrentBuildSnapshot(),
+      lastPerfSnapshot,
+      savedBuildSlots[idx]
+    );
+    savedBuildSlots[idx] = nextSlot;
+    const persisted = persistSavedBuildSlots(savedBuildSlots);
+    renderSavedBuildSlots();
+    showToast(
+      persisted
+        ? `💾 ${isOverwrite ? 'บันทึกทับ' : 'บันทึก'}ช่อง #${idx + 1} "${nextSlot.name}" เรียบร้อย!`
+        : `⚠ บันทึกช่อง #${idx + 1} ชั่วคราว (เบราว์เซอร์ปิด localStorage)`
+    );
+  }
+
+  function loadBuildFromSlot(idx: number) {
+    const slot = savedBuildSlots[idx];
+    if (!slot) return;
+    clearArmedSlotAction();
+    editingSlotIdx = null;
+    if (drone.printBedMode) setPrintBedUI(false);
+
+    cadHardware = sanitizeCadHardware(slot.hardware);
+    if (slot.filamentColorId) {
+      drone.setFilamentColor(slot.filamentColorId);
+      swatchWrap.querySelectorAll<HTMLElement>('.swatch').forEach((s) => {
+        s.classList.toggle('active', s.dataset.colorId === slot.filamentColorId);
+      });
+    }
+    drone.applyCadHardwarePreview(cadHardware, cadHardware.filamentId !== 'hyper_pla');
+    drone.rebuildPropellersForSpec(getActiveCustomPropSpec(sanitizeCadParams(slot.params)));
+    syncCadHardwareUi(cadHardware);
+
+    drone.setGuardsVisible(slot.guardsEnabled);
+    $('tog-guards').classList.toggle('active', slot.guardsEnabled);
+    drone.setCanopyVisible(slot.canopyEnabled);
+    $('tog-canopy').classList.toggle('active', slot.canopyEnabled);
+    drone.setTofVisible(slot.tofEnabled);
+    $('tog-tof').classList.toggle('active', slot.tofEnabled);
+
+    if (slot.payloadMode !== drone.payloadMode) {
+      setPayloadModeUI(slot.payloadMode, false);
+    }
+
+    scheduleCadRebuild(
+      { ...slot.params },
+      true,
+      `📂 โหลดช่อง #${idx + 1} "${slot.name}" (${slot.summaryLine}) เรียบร้อย!`
+    );
+    syncSavedSlotActiveClasses();
+  }
+
+  function deleteSavedBuildSlot(idx: number) {
+    const prev = savedBuildSlots[idx];
+    if (!prev) return;
+    clearArmedSlotAction();
+    if (editingSlotIdx === idx) editingSlotIdx = null;
+    savedBuildSlots[idx] = null;
+    persistSavedBuildSlots(savedBuildSlots);
+    renderSavedBuildSlots();
+    showToast(`🗑 ล้างข้อมูลช่อง #${idx + 1} ("${prev.name}") เรียบร้อย`);
+  }
+
+  function commitSlotRename(idx: number, rawName: string) {
+    const slot = savedBuildSlots[idx];
+    editingSlotIdx = null;
+    if (!slot) {
+      renderSavedBuildSlots();
+      return;
+    }
+    const fallback = buildDefaultSlotName(idx, slot.params, slot.hardware, slot.payloadMode);
+    const cleaned = sanitizeSlotName(rawName, fallback);
+    const isCustom = cleaned !== fallback;
+    savedBuildSlots[idx] = { ...slot, name: cleaned, customNamed: isCustom };
+    persistSavedBuildSlots(savedBuildSlots);
+    renderSavedBuildSlots();
+    showToast(`✏️ เปลี่ยนชื่อช่อง #${idx + 1} เป็น "${cleaned}"`);
+  }
+
+  function renderSavedBuildSlots() {
+    const usedCount = savedBuildSlots.filter(Boolean).length;
+    elSavedSlotsCount.textContent = `${usedCount} / ${SAVED_BUILD_SLOT_COUNT} ช่อง`;
+    btnCadQuickSave.textContent =
+      usedCount < SAVED_BUILD_SLOT_COUNT
+        ? `💾 บันทึกแบบปัจจุบันลงช่อง (${usedCount}/${SAVED_BUILD_SLOT_COUNT})`
+        : `💾 บันทึกทับช่องที่เลือก (เต็ม ${SAVED_BUILD_SLOT_COUNT}/${SAVED_BUILD_SLOT_COUNT})`;
+
+    const cur = captureCurrentBuildSnapshot();
+    elSavedSlotsList.innerHTML = '';
+
+    for (let i = 0; i < SAVED_BUILD_SLOT_COUNT; i++) {
+      const slot = savedBuildSlots[i];
+      const row = document.createElement('div');
+      row.dataset.slotIdx = String(i);
+
+      if (!slot) {
+        row.className = 'cad-slot-row empty';
+        row.title = `คลิกเพื่อบันทึกแบบปัจจุบันลงช่องที่ ${i + 1}`;
+        row.innerHTML = `
+          <div class="cad-slot-top" style="flex:1;">
+            <span class="cad-slot-num">${i + 1}</span>
+            <span class="cad-slot-empty-lbl">ช่องว่าง — กดบันทึกแบบปัจจุบัน</span>
+          </div>
+          <button type="button" class="cad-slot-save-pill" data-slot-action="save">💾 บันทึก</button>
+        `;
+        row.addEventListener('click', () => saveCurrentBuildToSlot(i));
+        elSavedSlotsList.appendChild(row);
+        continue;
+      }
+
+      const isMatch = isBuildMatchingSlot(slot, cur);
+      const isEditing = editingSlotIdx === i;
+      const isArmedSave = armedSlotAction?.idx === i && armedSlotAction.kind === 'save';
+      const isArmedDel = armedSlotAction?.idx === i && armedSlotAction.kind === 'del';
+      row.className = `cad-slot-row filled${isMatch ? ' active' : ''}`;
+      const savedTime = formatSlotTimeTh(slot.savedAt);
+      const flightTxt = slot.metrics.isBench ? '∞' : `~${slot.metrics.estFlightMin.toFixed(1)}น.`;
+
+      if (isEditing) {
+        const headWrap = document.createElement('div');
+        headWrap.className = 'cad-slot-head';
+        const topWrap = document.createElement('div');
+        topWrap.className = 'cad-slot-top';
+        topWrap.style.flex = '1';
+        topWrap.innerHTML = `<span class="cad-slot-num">${i + 1}</span>`;
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = 32;
+        input.className = 'cad-slot-rename-input';
+        input.value = slot.name;
+        input.setAttribute('aria-label', `ตั้งชื่อช่องที่ ${i + 1}`);
+        let settled = false;
+        const finish = (save: boolean) => {
+          if (settled) return;
+          settled = true;
+          if (save) commitSlotRename(i, input.value);
+          else {
+            editingSlotIdx = null;
+            renderSavedBuildSlots();
+          }
+        };
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            finish(true);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            finish(false);
+          }
+        });
+        input.addEventListener('blur', () => finish(true));
+        topWrap.appendChild(input);
+
+        const actions = document.createElement('div');
+        actions.className = 'cad-slot-actions';
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'cad-slot-btn';
+        okBtn.textContent = '✓';
+        okBtn.title = 'บันทึกชื่อ';
+        okBtn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          finish(true);
+        });
+        actions.appendChild(okBtn);
+        headWrap.append(topWrap, actions);
+        row.append(headWrap);
+        elSavedSlotsList.appendChild(row);
+        requestAnimationFrame(() => {
+          input.focus();
+          input.select();
+        });
+        continue;
+      }
+
+      const head = document.createElement('div');
+      head.className = 'cad-slot-head';
+
+      const titleBtn = document.createElement('button');
+      titleBtn.type = 'button';
+      titleBtn.className = 'cad-slot-main';
+      titleBtn.title = `คลิกเพื่อโหลด "${slot.name}" • ${slot.summaryLine}${savedTime ? ` (บันทึกเมื่อ ${savedTime})` : ''}`;
+      titleBtn.innerHTML = `
+        <div class="cad-slot-top">
+          <span class="cad-slot-num">${i + 1}</span>
+          <span class="cad-slot-name">${escapeHtml(slot.name)}</span>
+          <span class="cad-slot-live-tag" style="display:${isMatch ? 'inline-block' : 'none'};">ใช้อยู่</span>
+        </div>
+      `;
+      titleBtn.addEventListener('click', () => loadBuildFromSlot(i));
+
+      const actions = document.createElement('div');
+      actions.className = 'cad-slot-actions';
+
+      const btnOverwrite = document.createElement('button');
+      btnOverwrite.type = 'button';
+      btnOverwrite.className = `cad-slot-btn${isArmedSave ? ' armed-save' : ''}`;
+      btnOverwrite.dataset.slotAction = 'overwrite';
+      btnOverwrite.textContent = isArmedSave ? 'ทับ?' : '💾';
+      btnOverwrite.title = isArmedSave
+        ? 'กดซ้ำเพื่อยืนยันบันทึกทับช่องนี้'
+        : `บันทึกทับช่อง #${i + 1} ด้วยแบบปัจจุบัน`;
+      btnOverwrite.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isArmedSave) saveCurrentBuildToSlot(i);
+        else armSlotAction(i, 'save');
+      });
+
+      const btnRename = document.createElement('button');
+      btnRename.type = 'button';
+      btnRename.className = 'cad-slot-btn';
+      btnRename.dataset.slotAction = 'rename';
+      btnRename.textContent = '✏️';
+      btnRename.title = `ตั้งชื่อช่อง #${i + 1}`;
+      btnRename.addEventListener('click', (e) => {
+        e.stopPropagation();
+        clearArmedSlotAction();
+        editingSlotIdx = i;
+        renderSavedBuildSlots();
+      });
+
+      const btnDel = document.createElement('button');
+      btnDel.type = 'button';
+      btnDel.className = `cad-slot-btn del${isArmedDel ? ' armed-del' : ''}`;
+      btnDel.dataset.slotAction = 'delete';
+      btnDel.textContent = isArmedDel ? 'ลบ?' : '🗑';
+      btnDel.title = isArmedDel ? 'กดซ้ำเพื่อยืนยันลบช่องนี้' : `ลบช่อง #${i + 1}`;
+      btnDel.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isArmedDel) deleteSavedBuildSlot(i);
+        else armSlotAction(i, 'del');
+      });
+
+      actions.append(btnOverwrite, btnRename, btnDel);
+      head.append(titleBtn, actions);
+
+      const detailsBtn = document.createElement('button');
+      detailsBtn.type = 'button';
+      detailsBtn.className = 'cad-slot-main';
+      detailsBtn.title = titleBtn.title;
+      detailsBtn.innerHTML = `
+        <div class="cad-slot-spec">${escapeHtml(slot.summaryLine)}</div>
+        <div class="cad-slot-metrics">
+          <span class="cad-slot-metrics-left">
+            <span>${slot.metrics.totalMassG.toFixed(1)}g</span>
+            <span class="m-sep">•</span>
+            <span class="m-twr">${slot.metrics.twrMax.toFixed(2)}:1</span>
+            <span class="m-sep">•</span>
+            <span>${escapeHtml(flightTxt)}</span>
+          </span>
+          <span class="m-cost">฿${slot.metrics.costThb}</span>
+        </div>
+      `;
+      detailsBtn.addEventListener('click', () => loadBuildFromSlot(i));
+
+      row.append(head, detailsBtn);
+      elSavedSlotsList.appendChild(row);
+    }
+  }
+
+  btnCadQuickSave.addEventListener('click', () => {
+    const firstEmpty = savedBuildSlots.findIndex((s) => s === null);
+    if (firstEmpty !== -1) {
+      saveCurrentBuildToSlot(firstEmpty);
+      elSavedSlotsCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      elSavedSlotsCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showToast('💾 บันทึกครบ 5 ช่องแล้ว — กดปุ่ม 💾 ที่ช่องที่ต้องการบันทึกทับได้เลยครับ');
+    }
+  });
+
+  renderSavedBuildSlots();
 
   function setCadLeftTab(tabId: string) {
     cadLeftTabBtns.forEach((b) => b.classList.toggle('active', b.dataset.cadTab === tabId));
